@@ -15,14 +15,24 @@ class Conversation extends Model
         'contact_id',
         'platform',
         'status',
+        'ai_enabled',
+        'ai_paused_until',
         'unread_count',
         'assigned_to',
         'last_message_at',
+        'first_response_at',
+    ];
+
+    protected $attributes = [
+        'ai_enabled' => true,
     ];
 
     protected $casts = [
+        'ai_enabled' => 'boolean',
+        'ai_paused_until' => 'datetime',
         'unread_count' => 'integer',
         'last_message_at' => 'datetime',
+        'first_response_at' => 'datetime',
     ];
 
     public function contact()

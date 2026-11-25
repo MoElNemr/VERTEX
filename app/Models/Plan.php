@@ -16,20 +16,24 @@ class Plan extends Model
         'max_businesses',
         'monthly_message_quota',
         'monthly_ai_quota',
+        'daily_summarize_limit',
         'price_monthly',
         'price_yearly',
         'features',
         'is_active',
+        'is_trial_default',
     ];
 
     protected $casts = [
         'max_businesses' => 'integer',
         'monthly_message_quota' => 'integer',
         'monthly_ai_quota' => 'integer',
+        'daily_summarize_limit' => 'integer',
         'price_monthly' => 'decimal:2',
         'price_yearly' => 'decimal:2',
         'features' => 'array',
         'is_active' => 'boolean',
+        'is_trial_default' => 'boolean',
     ];
 
     public function subscriptions()

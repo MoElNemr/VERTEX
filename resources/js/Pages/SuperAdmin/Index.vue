@@ -586,72 +586,78 @@ const restartSession = async (sessionId) => {
             <!-- ========================================== -->
             <!-- 2. BENTO GRID METRICS: Platform Highlights -->
             <!-- ========================================== -->
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
                 <!-- Total Stores -->
-                <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition">
-                    <div class="flex items-center justify-between text-slate-400 mb-2">
-                        <span class="text-xs font-medium">المتاجر</span>
-                        <Store class="w-4 h-4 text-blue-400" />
+                <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
+                        <span class="text-xs font-medium truncate">المتاجر</span>
+                        <Store class="w-4 h-4 text-blue-400 shrink-0" />
                     </div>
-                    <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_businesses }}</div>
-                    <div class="text-[11px] text-slate-500 mt-1">
-                        <span>إجمالي المتاجر المسجلة</span>
+                    <div>
+                        <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_businesses }}</div>
+                        <div class="text-[11px] text-slate-500 mt-1">
+                            <span>إجمالي المتاجر المسجلة</span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Total Users -->
-                <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition">
-                    <div class="flex items-center justify-between text-slate-400 mb-2">
-                        <span class="text-xs font-medium">المستخدمين</span>
-                        <Users class="w-4 h-4 text-purple-400" />
+                <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
+                        <span class="text-xs font-medium truncate">المستخدمين</span>
+                        <Users class="w-4 h-4 text-purple-400 shrink-0" />
                     </div>
-                    <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_users }}</div>
-                    <div class="text-[11px] text-slate-500 mt-1">
-                        <span>أصحاب المتاجر والمشرفين</span>
+                    <div>
+                        <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_users }}</div>
+                        <div class="text-[11px] text-slate-500 mt-1">
+                            <span>أصحاب المتاجر والمشرفين</span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Connected Channels -->
-                <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition">
-                    <div class="flex items-center justify-between text-slate-400 mb-2">
-                        <span class="text-xs font-medium">القنوات النشطة</span>
-                        <Radio class="w-4 h-4 text-emerald-400" />
+                <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
+                        <span class="text-xs font-medium truncate">القنوات النشطة</span>
+                        <Radio class="w-4 h-4 text-emerald-400 shrink-0" />
                     </div>
-                    <div class="text-2xl font-black text-emerald-400 tracking-tight">{{ metrics.channels.total }}</div>
-                    <div class="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
-                        <span>WA: {{ metrics.channels.whatsapp }}</span>
-                        <span>•</span>
-                        <span>TG: {{ metrics.channels.telegram }}</span>
-                        <span>•</span>
-                        <span>FB: {{ metrics.channels.facebook }}</span>
-                        <span>•</span>
-                        <span>IG: {{ metrics.channels.instagram }}</span>
-                        <span>•</span>
-                        <span>TT: {{ metrics.channels.tiktok || 0 }}</span>
+                    <div>
+                        <div class="text-2xl font-black text-emerald-400 tracking-tight">{{ metrics.channels.total }}</div>
+                        <div class="mt-2 flex flex-wrap items-center gap-1">
+                            <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">WA:{{ metrics.channels.whatsapp }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">TG:{{ metrics.channels.telegram }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">FB:{{ metrics.channels.facebook }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">IG:{{ metrics.channels.instagram }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">TT:{{ metrics.channels.tiktok || 0 }}</span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Total Messages -->
-                <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition">
-                    <div class="flex items-center justify-between text-slate-400 mb-2">
-                        <span class="text-xs font-medium">إجمالي الرسائل</span>
-                        <MessageSquare class="w-4 h-4 text-sky-400" />
+                <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
+                    <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
+                        <span class="text-xs font-medium truncate">إجمالي الرسائل</span>
+                        <MessageSquare class="w-4 h-4 text-sky-400 shrink-0" />
                     </div>
-                    <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_messages.toLocaleString() }}</div>
-                    <div class="text-[11px] text-slate-500 mt-1">
-                        <span>في {{ metrics.total_contacts }} جهة اتصال</span>
+                    <div>
+                        <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_messages.toLocaleString() }}</div>
+                        <div class="text-[11px] text-slate-500 mt-1">
+                            <span>في {{ metrics.total_contacts }} جهة اتصال</span>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Total Plans -->
-                <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition col-span-2 md:col-span-1">
-                    <div class="flex items-center justify-between text-slate-400 mb-2">
-                        <span class="text-xs font-medium">خطط التسعير</span>
-                        <CreditCard class="w-4 h-4 text-amber-400" />
+                <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between sm:col-span-2 lg:col-span-1">
+                    <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
+                        <span class="text-xs font-medium truncate">خطط التسعير</span>
+                        <CreditCard class="w-4 h-4 text-amber-400 shrink-0" />
                     </div>
-                    <div class="text-2xl font-black text-amber-400 tracking-tight">{{ plans.length }}</div>
-                    <div class="text-[11px] text-slate-500 mt-1">
-                        <span>باقات الاشتراك الفعالة</span>
+                    <div>
+                        <div class="text-2xl font-black text-amber-400 tracking-tight">{{ plans.length }}</div>
+                        <div class="text-[11px] text-slate-500 mt-1">
+                            <span>باقات الاشتراك الفعالة</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -659,7 +665,7 @@ const restartSession = async (sessionId) => {
             <!-- ========================================== -->
             <!-- 3. NAVIGATION TABS                         -->
             <!-- ========================================== -->
-            <div class="flex items-center gap-1.5 border-b border-slate-800 pb-2 overflow-x-auto scrollbar-none">
+            <div class="flex flex-wrap items-center gap-1.5 border-b border-slate-800 pb-3">
                 <button
                     type="button"
                     @click="activeTab = 'overview'"
@@ -677,7 +683,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Key class="w-3.5 h-3.5 text-amber-400" />
                     <span>تطبيقات المنصات والربط (APPs)</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300">5</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300">5</span>
                 </button>
                 <button
                     type="button"
@@ -687,7 +693,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Store class="w-3.5 h-3.5" />
                     <span>المتاجر والأنشطة</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-800">{{ businesses.total || businesses.data.length }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-800">{{ businesses.total || businesses.data.length }}</span>
                 </button>
                 <button
                     type="button"
@@ -697,7 +703,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Users class="w-3.5 h-3.5" />
                     <span>المستخدمين والحسابات</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-800">{{ users.total || users.data.length }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-800">{{ users.total || users.data.length }}</span>
                 </button>
                 <button
                     type="button"
@@ -707,7 +713,7 @@ const restartSession = async (sessionId) => {
                 >
                     <CreditCard class="w-3.5 h-3.5" />
                     <span>باقات الاشتراك</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300">{{ plans.length }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300">{{ plans.length }}</span>
                 </button>
                 <button
                     type="button"
@@ -717,7 +723,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Clock class="w-3.5 h-3.5" />
                     <span>المعاملات المالية</span>
-                    <span v-if="paymentTransactions.length > 0" class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
+                    <span v-if="paymentTransactions.length > 0" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
                         {{ paymentTransactions.length }}
                     </span>
                 </button>
@@ -729,7 +735,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Radio class="w-3.5 h-3.5" />
                     <span>جلسات واتساب</span>
-                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
                         {{ Object.keys(health.live_sessions || {}).length }}
                     </span>
                 </button>
@@ -741,68 +747,68 @@ const restartSession = async (sessionId) => {
             <div v-if="activeTab === 'overview'" class="space-y-6">
                 <!-- Row 1: Channels Network Health (5 Platforms) -->
                 <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                                <Radio class="w-4 h-4 text-emerald-400" />
+                                <Radio class="w-4 h-4 text-emerald-400 shrink-0" />
                                 <span>حالة شبكة قنوات التواصل المربوطة (5 قنوات معتمدة)</span>
                             </h3>
                             <p class="text-xs text-slate-400 mt-0.5">الحسابات والصفحات النشطة والمتصلة حالياً عبر كافة المتاجر</p>
                         </div>
-                        <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shrink-0">
                             {{ metrics.channels.total }} قناة متصلة
                         </span>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
                         <!-- WhatsApp -->
-                        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-emerald-800/40 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-emerald-400">واتساب</span>
-                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-emerald-800/40 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-emerald-400 truncate">واتساب</span>
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
                             </div>
                             <div class="text-xl font-black text-white font-mono">{{ metrics.channels.whatsapp }}</div>
-                            <div class="text-[10px] text-slate-400">جلسات نشطة</div>
+                            <div class="text-[11px] text-slate-400 whitespace-nowrap">جلسات نشطة</div>
                         </div>
 
                         <!-- Telegram -->
-                        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-sky-850/40 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-sky-400">تيليجرام</span>
-                                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                        <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-sky-800/40 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-sky-400 truncate">تيليجرام</span>
+                                <span class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
                             </div>
                             <div class="text-xl font-black text-white font-mono">{{ metrics.channels.telegram }}</div>
-                            <div class="text-[10px] text-slate-400">بوتات متصلة</div>
+                            <div class="text-[11px] text-slate-400 whitespace-nowrap">بوتات متصلة</div>
                         </div>
 
                         <!-- Facebook -->
-                        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-blue-800/40 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-blue-400">فيسبوك</span>
-                                <span class="w-2 h-2 rounded-full bg-blue-400"></span>
+                        <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-blue-800/40 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-blue-400 truncate">فيسبوك</span>
+                                <span class="w-2 h-2 rounded-full bg-blue-400 shrink-0"></span>
                             </div>
                             <div class="text-xl font-black text-white font-mono">{{ metrics.channels.facebook }}</div>
-                            <div class="text-[10px] text-slate-400">صفحات مربوطة</div>
+                            <div class="text-[11px] text-slate-400 whitespace-nowrap">صفحات مربوطة</div>
                         </div>
 
                         <!-- Instagram -->
-                        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-pink-850/40 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-pink-400">إنستجرام</span>
-                                <span class="w-2 h-2 rounded-full bg-pink-400"></span>
+                        <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-pink-800/40 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-pink-400 truncate">إنستجرام</span>
+                                <span class="w-2 h-2 rounded-full bg-pink-400 shrink-0"></span>
                             </div>
                             <div class="text-xl font-black text-white font-mono">{{ metrics.channels.instagram }}</div>
-                            <div class="text-[10px] text-slate-400">حسابات أعمال</div>
+                            <div class="text-[11px] text-slate-400 whitespace-nowrap">حسابات أعمال</div>
                         </div>
 
                         <!-- TikTok -->
-                        <div class="p-3.5 rounded-xl bg-slate-950/80 border border-cyan-850/40 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-cyan-400">تيك توك</span>
-                                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                        <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-cyan-800/40 space-y-1 col-span-2 sm:col-span-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-cyan-400 truncate">تيك توك</span>
+                                <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
                             </div>
                             <div class="text-xl font-black text-white font-mono">{{ metrics.channels.tiktok }}</div>
-                            <div class="text-[10px] text-slate-400">حسابات أعمال</div>
+                            <div class="text-[11px] text-slate-400 whitespace-nowrap">حسابات أعمال</div>
                         </div>
                     </div>
                 </div>

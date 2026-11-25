@@ -11,10 +11,19 @@ class MessageAttachment extends Model
 
     protected $fillable = [
         'message_id',
+        'disk',
         'file_path',
         'file_type',
         'file_size',
         'file_name',
+        'expires_at',
+        'is_expired',
+    ];
+
+    protected $casts = [
+        'file_size' => 'integer',
+        'expires_at' => 'datetime',
+        'is_expired' => 'boolean',
     ];
 
     public function message()

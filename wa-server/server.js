@@ -18,6 +18,17 @@ const allowedOrigins = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split('
 app.use(cors(allowedOrigins ? { origin: allowedOrigins } : { origin: false }));
 app.use(express.json());
 
+// Load environment variables if available
+if (typeof process.loadEnvFile === 'function') {
+    const localEnv = path.join(__dirname, '.env');
+    const rootEnv = path.join(__dirname, '..', '.env');
+    if (fs.existsSync(localEnv)) {
+        process.loadEnvFile(localEnv);
+    } else if (fs.existsSync(rootEnv)) {
+        process.loadEnvFile(rootEnv);
+    }
+}
+
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.WHATSAPP_SERVER_API_KEY || process.env.API_KEY;
 

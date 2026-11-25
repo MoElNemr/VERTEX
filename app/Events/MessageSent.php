@@ -9,12 +9,11 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
-use Spatie\Multitenancy\Jobs\NotTenantAware;
 
 /**
  * حدث بث إرسال أو استقبال رسالة جديدة في المحادثة عبر WebSockets
  */
-class MessageSent implements NotTenantAware, ShouldBroadcastNow
+class MessageSent implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

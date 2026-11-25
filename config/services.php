@@ -14,6 +14,8 @@ return [
     |
     */
 
+    'channel_mock_mode' => (bool) env('CHANNEL_MOCK_MODE', false),
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

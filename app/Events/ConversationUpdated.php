@@ -8,12 +8,11 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
-use Spatie\Multitenancy\Jobs\NotTenantAware;
 
 /**
  * حدث بث تحديث بيانات المحادثة (الحالة، تعيين الوكيل، إلخ)
  */
-class ConversationUpdated implements NotTenantAware, ShouldBroadcastNow
+class ConversationUpdated implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 

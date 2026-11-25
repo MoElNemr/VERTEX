@@ -34,14 +34,22 @@ class Subscription extends Model
 
     protected static function booted(): void
     {
-        static::saving(function (Subscription $sub) {
-            if ($sub->isDirty('plan_id') || (! $sub->exists && $sub->messages_limit === null)) {
+        static::creating(function (Subscription $sub) {
+            $attributes = $sub->getAttributes();
+            if (! array_key_exists('messages_limit', $attributes) || ! array_key_exists('ai_messages_limit', $attributes)) {
                 $plan = $sub->relationLoaded('plan') ? $sub->plan : Plan::find($sub->plan_id);
                 if ($plan) {
-                    $sub->messages_limit = $plan->monthly_message_quota;
-                    $sub->ai_messages_limit = $plan->monthly_ai_quota;
+                    if (! array_key_exists('messages_limit', $attributes)) {
+                        $sub->messages_limit = $plan->monthly_message_quota;
+                    }
+                    if (! array_key_exists('ai_messages_limit', $attributes)) {
+                        $sub->ai_messages_limit = $plan->monthly_ai_quota;
+                    }
                 }
             }
+        });
+
+        static::saving(function (Subscription $sub) {
             if (empty($sub->quota_resets_at)) {
                 $sub->quota_resets_at = now()->addMonth();
             }
