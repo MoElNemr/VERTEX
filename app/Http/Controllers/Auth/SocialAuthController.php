@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\Plan;
 use App\Models\User;
 use App\Services\GoogleAuthService;
 use App\Services\MetaOAuthService;
+use App\Services\OnboardingService;
+use App\Services\TenantContext;
 use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,8 @@ class SocialAuthController extends Controller
 {
     public function __construct(
         protected MetaOAuthService $metaOAuthService,
-        protected GoogleAuthService $googleAuthService
+        protected GoogleAuthService $googleAuthService,
+        protected OnboardingService $onboardingService
     ) {}
 
     /**
@@ -75,32 +77,14 @@ class SocialAuthController extends Controller
             $profile = $this->metaOAuthService->getUserProfile($userAccessToken);
             $fbId = (string) ($profile['id'] ?? '');
             $name = $profile['name'] ?? 'Facebook User';
-            $email = $profile['email'] ?? "fb_{$fbId}@facebook.vertex.local";
+            $rawEmail = isset($profile['email']) ? strtolower(trim((string) $profile['email'])) : '';
             $avatar = $profile['picture']['data']['url'] ?? null;
 
-            if (empty($fbId)) {
+            if ($fbId === '') {
                 throw new Exception('Facebook profile ID missing.');
             }
 
             $user = User::where('facebook_id', $fbId)->first();
-
-            if (! $user) {
-                // Check if user exists by email
-                $user = User::where('email', $email)->first();
-
-                if ($user) {
-                    if ($user->is_super_admin) {
-                        return redirect()->route('admin.login')->withErrors([
-                            'email' => 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.',
-                        ]);
-                    }
-
-                    $user->update([
-                        'facebook_id' => $fbId,
-                        'avatar' => $user->avatar ?: $avatar,
-                    ]);
-                }
-            }
 
             if ($user && $user->is_super_admin) {
                 return redirect()->route('admin.login')->withErrors([
@@ -109,31 +93,33 @@ class SocialAuthController extends Controller
             }
 
             if (! $user) {
-                $user = DB::transaction(function () use ($name, $email, $fbId, $avatar) {
+                if ($rawEmail === '') {
+                    return redirect()->route('login')->with('error', 'لم يتم توفير البريد الإلكتروني من حساب فيسبوك. يرجى الموافقة على مشاركة البريد الإلكتروني أو التسجيل بالبريد وكلمة المرور.');
+                }
+
+                $existingByEmail = User::where('email', $rawEmail)->first();
+
+                if ($existingByEmail) {
+                    if ($existingByEmail->is_super_admin) {
+                        return redirect()->route('admin.login')->withErrors([
+                            'email' => 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.',
+                        ]);
+                    }
+
+                    return redirect()->route('login')->with('error', 'يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل. يرجى تسجيل الدخول بالبريد وكلمة المرور أو عبر Google.');
+                }
+
+                $user = DB::transaction(function () use ($name, $rawEmail, $fbId, $avatar): User {
                     $newUser = User::create([
                         'name' => $name,
-                        'email' => $email,
+                        'email' => $rawEmail,
                         'facebook_id' => $fbId,
                         'avatar' => $avatar,
-                        'email_verified_at' => now(),
+                        'email_verified_at' => null,
                         'password' => null,
                     ]);
 
-                    $business = $newUser->businesses()->create([
-                        'name' => $name.' Store',
-                    ]);
-
-                    $plan = Plan::where('is_active', true)->orderBy('price_monthly')->first();
-                    if ($plan) {
-                        $newUser->subscriptions()->create([
-                            'plan_id' => $plan->id,
-                            'status' => 'trial',
-                            'messages_limit' => $plan->monthly_message_quota,
-                            'quota_resets_at' => now()->addMonth(),
-                            'starts_at' => now(),
-                            'ends_at' => now()->addDays(14),
-                        ]);
-                    }
+                    $this->onboardingService->provisionMerchant($newUser);
 
                     return $newUser;
                 });
@@ -146,6 +132,7 @@ class SocialAuthController extends Controller
             $business = $user->businesses()->first();
             if ($business) {
                 session(['current_business_id' => $business->id]);
+                app(TenantContext::class)->set($business->id);
             }
 
             return redirect()->intended(route('dashboard'));
@@ -216,7 +203,6 @@ class SocialAuthController extends Controller
             $user = User::where('email', $email)->first();
 
             if ($user) {
-                // If user is super admin, do not allow standard merchant login
                 if ($user->is_super_admin) {
                     return redirect()->route('admin.login')->withErrors([
                         'email' => 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.',
@@ -227,7 +213,7 @@ class SocialAuthController extends Controller
                     $user->update(['avatar' => $avatar]);
                 }
             } else {
-                $user = DB::transaction(function () use ($name, $email, $avatar) {
+                $user = DB::transaction(function () use ($name, $email, $avatar): User {
                     $newUser = User::create([
                         'name' => $name,
                         'email' => $email,
@@ -237,23 +223,7 @@ class SocialAuthController extends Controller
                         'is_super_admin' => false,
                     ]);
 
-                    $newUser->businesses()->create([
-                        'name' => 'متجر '.$name,
-                    ]);
-
-                    $plan = Plan::where('type', 'standard')->where('is_active', true)->first()
-                        ?? Plan::where('is_active', true)->orderBy('price_monthly')->first();
-
-                    if ($plan) {
-                        $newUser->subscriptions()->create([
-                            'plan_id' => $plan->id,
-                            'status' => 'trial',
-                            'messages_limit' => $plan->monthly_message_quota,
-                            'quota_resets_at' => now()->addMonth(),
-                            'starts_at' => now(),
-                            'ends_at' => now()->addDays(14),
-                        ]);
-                    }
+                    $this->onboardingService->provisionMerchant($newUser);
 
                     return $newUser;
                 });
@@ -266,6 +236,7 @@ class SocialAuthController extends Controller
             $business = $user->businesses()->first();
             if ($business) {
                 session(['current_business_id' => $business->id]);
+                app(TenantContext::class)->set($business->id);
             }
 
             return redirect()->intended(route('dashboard'));

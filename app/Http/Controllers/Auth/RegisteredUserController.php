@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\User;
-use App\Services\FawryService;
+use App\Services\OnboardingService;
+use App\Services\TenantContext;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +21,7 @@ use Inertia\Response;
 class RegisteredUserController extends Controller
 {
     public function __construct(
-        protected FawryService $fawryService
+        protected OnboardingService $onboardingService
     ) {}
 
     /**
@@ -35,59 +37,43 @@ class RegisteredUserController extends Controller
     }
 
     /**
-     * Handle an incoming registration request.
+     * Handle an incoming registration request with unified 14-day free trial onboarding.
      *
      * @throws ValidationException
      */
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|lowercase|email|max:255|unique:'.User::class,
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'plan_id' => 'required|exists:plans,id',
-            'billing_cycle' => 'required|in:monthly,yearly',
+            'plan_id' => ['nullable', 'exists:plans,id'],
+            'billing_cycle' => ['nullable', 'in:monthly,yearly'],
         ]);
 
-        $selectedPlan = Plan::findOrFail($request->plan_id);
-        $billingCycle = $request->billing_cycle;
-        $price = ($billingCycle === 'yearly' ? (float) $selectedPlan->price_yearly : (float) $selectedPlan->price_monthly);
-
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-        ]);
-
-        // Create initial default business
-        $business = $user->businesses()->create([
-            'name' => $user->name.' Store',
-        ]);
-        session(['current_business_id' => $business->id]);
-
-        event(new Registered($user));
-        Auth::login($user);
-
-        // If completely free plan (0.00 EGP)
-        if ($price <= 0) {
-            $user->subscriptions()->create([
-                'plan_id' => $selectedPlan->id,
-                'status' => 'trial',
-                'messages_limit' => $selectedPlan->monthly_message_quota,
-                'quota_resets_at' => now()->addMonth(),
-                'starts_at' => now(),
-                'ends_at' => now()->addDays(14),
+        [$user, $business] = DB::transaction(function () use ($validated): array {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
             ]);
 
-            return redirect()->route('businesses.index')->with('success', 'تم إنشاء حسابك وتفعيل باقتك المجانية بنجاح!');
-        }
+            $planId = isset($validated['plan_id']) ? (int) $validated['plan_id'] : null;
+            $business = $this->onboardingService->provisionMerchant($user, $planId);
 
-        // Paid plan: generate Fawry charge and redirect to payment
-        $charge = $this->fawryService->createSubscriptionCharge($user, $selectedPlan, $billingCycle);
+            return [$user, $business];
+        });
 
-        return redirect()->route('subscription.index')->with([
-            'success' => 'تم إنشاء حسابك بنجاح! يرجى إتمام السداد عبر فوري لتفعيل باقتك والبدء في استخدام كافة خدمات المنصة.',
-            'pendingCharge' => $charge,
-        ]);
+        event(new Registered($user));
+
+        Auth::guard('web')->login($user);
+        Auth::guard('team')->logout();
+        $request->session()->regenerate();
+
+        session(['current_business_id' => $business->id]);
+        app(TenantContext::class)->set($business->id);
+
+        return redirect()->route('dashboard')
+            ->with('success', 'تم إنشاء حسابك وتفعيل الفترة التجريبية المجانية لمدة 14 يوماً بنجاح!');
     }
 }

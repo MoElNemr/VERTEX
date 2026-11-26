@@ -54,16 +54,23 @@ class SubscriptionController extends Controller
         $user = $request->user('web');
         $plan = Plan::findOrFail($validated['plan_id']);
 
-        $chargeData = $this->fawryService->createSubscriptionCharge(
-            $user,
-            $plan,
-            $validated['billing_cycle']
-        );
+        try {
+            $chargeData = $this->fawryService->createSubscriptionCharge(
+                $user,
+                $plan,
+                $validated['billing_cycle']
+            );
 
-        return response()->json([
-            'status' => 'success',
-            'charge' => $chargeData,
-        ]);
+            return response()->json([
+                'status' => 'success',
+                'charge' => $chargeData,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'تعذر الاتصال ببوابة الدفع فوري. يرجى المحاولة مرة أخرى.',
+            ], 502);
+        }
     }
 
     /**

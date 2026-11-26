@@ -34,7 +34,6 @@ import {
     Check,
     X,
     Sparkles,
-    Shield,
     Copy,
     Eye,
     EyeOff,
@@ -230,7 +229,6 @@ const userForm = useForm({
     name: '',
     email: '',
     password: '',
-    is_super_admin: false,
     plan_id: '',
 });
 
@@ -239,7 +237,6 @@ const openCreateUserModal = () => {
     editingUserId.value = null;
     userForm.reset();
     userForm.clearErrors();
-    userForm.is_super_admin = false;
     userForm.plan_id = props.plans[0]?.id || '';
     userModalOpen.value = true;
 };
@@ -251,7 +248,6 @@ const openEditUserModal = (u) => {
     userForm.name = u.name;
     userForm.email = u.email;
     userForm.password = '';
-    userForm.is_super_admin = !!u.is_super_admin;
     userForm.plan_id = u.active_subscription?.plan_id || '';
     userModalOpen.value = true;
 };
@@ -286,13 +282,6 @@ const deleteUser = (u) => {
             onError: (err) => showNotice(err.error || 'فشل حذف المستخدم', 'error')
         });
     }
-};
-
-const toggleSuperAdmin = (userId) => {
-    router.post(route('superadmin.users.toggle-admin', userId), {}, {
-        preserveScroll: true,
-        onSuccess: () => showNotice('تم تحديث صلاحيات المستخدم بنجاح')
-    });
 };
 
 // User Plan Assignment Modal
@@ -847,7 +836,7 @@ const restartSession = async (sessionId) => {
                         >
                             <Users class="w-4 h-4 text-emerald-400 mb-1 group-hover:scale-110 transition" />
                             <div class="text-xs font-bold text-white">إضافة مستخدم جديد</div>
-                            <div class="text-[10px] text-slate-400">إنشاء حساب تاجر أو أدمن</div>
+                            <div class="text-[10px] text-slate-400">إنشاء حساب تاجر جديد</div>
                         </button>
 
                         <button
@@ -1705,15 +1694,6 @@ const restartSession = async (sessionId) => {
                                         </button>
                                         <button
                                             type="button"
-                                            @click="toggleSuperAdmin(u.id)"
-                                            class="p-1.5 rounded-lg transition"
-                                            :class="u.is_super_admin ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300' : 'bg-purple-500/10 hover:bg-purple-500/20 text-purple-300'"
-                                            :title="u.is_super_admin ? 'إلغاء Super Admin' : 'ترقية لـ Super Admin'"
-                                        >
-                                            <Shield class="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
                                             @click="openEditUserModal(u)"
                                             class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white transition"
                                             title="تعديل المستخدم"
@@ -1993,18 +1973,6 @@ const restartSession = async (sessionId) => {
                                 {{ p.name }} (${{ p.price_monthly }}/شهر)
                             </option>
                         </select>
-                    </div>
-
-                    <div class="flex items-center gap-2 pt-2">
-                        <input
-                            id="is_super_admin_check"
-                            v-model="userForm.is_super_admin"
-                            type="checkbox"
-                            class="w-4 h-4 rounded bg-slate-950 border-slate-800 text-purple-600 focus:ring-purple-500 focus:ring-offset-slate-900"
-                        />
-                        <label for="is_super_admin_check" class="text-xs text-slate-300 font-medium">
-                            صلاحية Super Admin (وصول كامل للنظام)
-                        </label>
                     </div>
 
                     <div class="pt-4 flex items-center justify-end gap-2">

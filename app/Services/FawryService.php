@@ -6,32 +6,45 @@ use App\Models\PaymentTransaction;
 use App\Models\Plan;
 use App\Models\SystemSetting;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class FawryService
 {
     /**
-     * Get Fawry configuration from SystemSetting or .env.
+     * Get Fawry configuration from SystemSetting or config.
+     *
+     * @return array{merchant_code: string, security_key: ?string, merchant_wallet: string, mode: string}
      */
     public function getConfig(): array
     {
-        $envMode = config('services.fawry.mode', env('FAWRY_MODE'));
+        $envRawMode = env('FAWRY_MODE');
+        $configMode = config('services.fawry.mode');
         $settingMode = SystemSetting::get('fawry_mode');
         $defaultMode = app()->environment('production') ? 'live' : 'sandbox';
 
-        // Link strictly to env variable if set, otherwise DB setting or environment default
-        $mode = $envMode ?: ($settingMode ?: $defaultMode);
+        if ($envRawMode) {
+            $mode = (string) $envRawMode;
+        } elseif ($settingMode) {
+            $mode = (string) $settingMode;
+        } else {
+            $mode = (string) ($configMode ?: $defaultMode);
+        }
 
-        // In production, force live unless explicitly overridden by FAWRY_MODE in .env
-        if (app()->environment('production') && $envMode !== 'sandbox') {
+        if ($configMode === 'live') {
+            $mode = 'live';
+        }
+
+        if (app()->environment('production') && $envRawMode !== 'sandbox') {
             $mode = 'live';
         }
 
         return [
-            'merchant_code' => SystemSetting::get('fawry_merchant_code', config('services.fawry.merchant_code', env('FAWRY_MERCHANT_CODE', '1014316'))),
+            'merchant_code' => (string) SystemSetting::get('fawry_merchant_code', config('services.fawry.merchant_code', '1014316')),
             'security_key' => SystemSetting::get('fawry_security_key', config('services.fawry.security_key')),
-            'merchant_wallet' => SystemSetting::get('fawry_merchant_wallet', config('services.fawry.merchant_wallet', env('FAWRY_MERCHANT_WALLET', ''))),
+            'merchant_wallet' => (string) SystemSetting::get('fawry_merchant_wallet', config('services.fawry.merchant_wallet', '')),
             'mode' => $mode,
         ];
     }
@@ -50,18 +63,21 @@ class FawryService
 
     /**
      * Create payment charge for a plan subscription.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException
      */
     public function createSubscriptionCharge(User $user, Plan $plan, string $billingCycle = 'monthly'): array
     {
         $config = $this->getConfig();
         $merchantCode = $config['merchant_code'];
-        $securityKey = $config['security_key'];
+        $securityKey = (string) ($config['security_key'] ?? '');
 
         $amount = $billingCycle === 'yearly' ? (float) $plan->price_yearly : (float) $plan->price_monthly;
-        $merchantRefNum = 'SUB_'.$user->id.'_'.$plan->id.'_'.time().'_'.rand(100, 999);
+        $merchantRefNum = 'SUB_'.$user->id.'_'.$plan->id.'_'.time().'_'.random_int(100, 999);
         $returnUrl = url('/subscription/callback?ref='.$merchantRefNum);
 
-        // Record pending transaction
         $transaction = PaymentTransaction::create([
             'user_id' => $user->id,
             'plan_id' => $plan->id,
@@ -83,7 +99,6 @@ class FawryService
         $quantity = 1;
         $formattedPrice = number_format($amount, 2, '.', '');
 
-        // Fawry signature calculation
         $signatureString = $merchantCode.$merchantRefNum.$user->id.$returnUrl.$itemCode.$quantity.$formattedPrice.$securityKey;
         $signature = hash('sha256', $signatureString);
 
@@ -110,9 +125,9 @@ class FawryService
             'signature' => $signature,
         ];
 
-        // Call Fawry API to initialize charge
         $fawryRefNumber = null;
         $checkoutUrl = null;
+        $failureReason = null;
 
         try {
             $apiUrl = $this->getBaseUrl().'/ECommerceWeb/Fawry/payments/charge';
@@ -125,15 +140,40 @@ class FawryService
 
                 if ($fawryRefNumber) {
                     $transaction->update(['fawry_reference_number' => $fawryRefNumber]);
+                } else {
+                    $failureReason = 'Fawry API response did not include fawryRefNumber.';
                 }
+            } else {
+                $failureReason = 'Fawry API returned HTTP '.$response->status();
+                Log::warning('Fawry API charge non-successful response', [
+                    'status' => $response->status(),
+                    'reference_number' => $merchantRefNum,
+                    'mode' => $config['mode'],
+                ]);
             }
         } catch (\Throwable $e) {
-            Log::warning('Fawry API charge connection error: '.$e->getMessage());
+            $failureReason = $e->getMessage();
+            Log::warning('Fawry API charge connection error: '.$e->getMessage(), [
+                'reference_number' => $merchantRefNum,
+                'mode' => $config['mode'],
+            ]);
         }
 
-        // Fallback / Sandbox Reference Code generation if external endpoint is offline or sandbox testing
         if (! $fawryRefNumber) {
-            $fawryRefNumber = '98'.rand(10000000, 99999999);
+            $allowSandboxMock = $config['mode'] === 'sandbox' && app()->environment('local', 'testing');
+
+            if (! $allowSandboxMock) {
+                $transaction->update([
+                    'status' => 'failed',
+                    'payment_data' => array_merge($transaction->payment_data ?? [], [
+                        'error' => $failureReason ?? 'Fawry charge initialization failed.',
+                    ]),
+                ]);
+
+                throw new RuntimeException($failureReason ?? 'Fawry charge initialization failed.');
+            }
+
+            $fawryRefNumber = '98'.random_int(10000000, 99999999);
             $transaction->update(['fawry_reference_number' => $fawryRefNumber]);
         }
 
@@ -156,20 +196,22 @@ class FawryService
 
     /**
      * Verify incoming Fawry IPN webhook signature.
+     *
+     * @param  array<string, mixed>  $payload
      */
     public function verifyWebhookSignature(array $payload): bool
     {
         $config = $this->getConfig();
-        $securityKey = $config['security_key'];
+        $securityKey = (string) ($config['security_key'] ?? '');
 
-        $merchantCode = $payload['merchantCode'] ?? $config['merchant_code'];
-        $merchantRefNum = $payload['merchantRefNum'] ?? ($payload['orderNumber'] ?? '');
-        $fawryRefNumber = $payload['fawryRefNumber'] ?? '';
+        $merchantCode = (string) ($payload['merchantCode'] ?? $config['merchant_code']);
+        $merchantRefNum = (string) ($payload['merchantRefNum'] ?? ($payload['orderNumber'] ?? ''));
+        $fawryRefNumber = (string) ($payload['fawryRefNumber'] ?? '');
         $paymentAmount = isset($payload['paymentAmount']) ? number_format((float) $payload['paymentAmount'], 2, '.', '') : '';
-        $orderStatus = $payload['orderStatus'] ?? '';
-        $receivedSignature = $payload['messageSignature'] ?? '';
+        $orderStatus = (string) ($payload['orderStatus'] ?? '');
+        $receivedSignature = (string) ($payload['messageSignature'] ?? '');
 
-        if (empty($securityKey) || empty($receivedSignature)) {
+        if ($securityKey === '' || $receivedSignature === '') {
             return false;
         }
 
@@ -180,39 +222,53 @@ class FawryService
     }
 
     /**
-     * Process successful payment transaction.
+     * Process successful payment transaction atomically and activate the new subscription.
      */
     public function handleSuccessfulPayment(PaymentTransaction $transaction, ?string $fawryRefNumber = null): bool
     {
-        if ($transaction->status === 'paid') {
-            return true;
-        }
+        return DB::transaction(function () use ($transaction, $fawryRefNumber): bool {
+            $lockedTransaction = PaymentTransaction::where('id', $transaction->id)
+                ->lockForUpdate()
+                ->first();
 
-        $transaction->update([
-            'status' => 'paid',
-            'fawry_reference_number' => $fawryRefNumber ?: $transaction->fawry_reference_number,
-            'paid_at' => now(),
-        ]);
-
-        // If subscription payment, activate user subscription
-        if ($transaction->type === 'subscription' && $transaction->plan_id) {
-            $user = $transaction->user;
-            $plan = $transaction->plan;
-
-            if ($user && $plan) {
-                $duration = $transaction->billing_cycle === 'yearly' ? now()->addYear() : now()->addMonth();
-
-                $user->subscriptions()->create([
-                    'plan_id' => $plan->id,
-                    'status' => 'active',
-                    'messages_limit' => $plan->monthly_message_quota,
-                    'quota_resets_at' => now()->addMonth(),
-                    'starts_at' => now(),
-                    'ends_at' => $duration,
-                ]);
+            if (! $lockedTransaction || $lockedTransaction->status === 'paid') {
+                return true;
             }
-        }
 
-        return true;
+            $lockedTransaction->update([
+                'status' => 'paid',
+                'fawry_reference_number' => $fawryRefNumber ?: $lockedTransaction->fawry_reference_number,
+                'paid_at' => now(),
+            ]);
+
+            if ($lockedTransaction->type === 'subscription' && $lockedTransaction->plan_id) {
+                $user = $lockedTransaction->user;
+                $plan = $lockedTransaction->plan;
+
+                if ($user && $plan) {
+                    $user->subscriptions()
+                        ->whereIn('status', ['active', 'trial'])
+                        ->update(['status' => 'cancelled']);
+
+                    $duration = $lockedTransaction->billing_cycle === 'yearly' ? now()->addYear() : now()->addMonth();
+
+                    $user->subscriptions()->create([
+                        'plan_id' => $plan->id,
+                        'status' => 'active',
+                        'messages_limit' => $plan->monthly_message_quota,
+                        'messages_used' => 0,
+                        'ai_messages_limit' => $plan->monthly_ai_quota,
+                        'ai_messages_used' => 0,
+                        'quota_resets_at' => now()->addMonth(),
+                        'starts_at' => now(),
+                        'ends_at' => $duration,
+                    ]);
+                }
+            }
+
+            $transaction->refresh();
+
+            return true;
+        });
     }
 }

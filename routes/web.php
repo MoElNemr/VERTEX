@@ -142,7 +142,6 @@ Route::middleware(['super_admin'])->prefix('admin')->name('superadmin.')->group(
     Route::post('/logout', [AdminAuthController::class, 'destroy'])->name('logout');
     Route::get('/', [SuperAdminController::class, 'index'])->name('index');
     Route::post('/businesses/{business}/impersonate', [SuperAdminController::class, 'impersonateBusiness'])->name('businesses.impersonate');
-    Route::post('/users/{user}/toggle-super-admin', [SuperAdminController::class, 'toggleSuperAdmin'])->name('users.toggle-admin');
     Route::post('/whatsapp/{sessionId}/restart', [SuperAdminController::class, 'restartWhatsAppSession'])->name('whatsapp.restart');
 
     // Super Admin Users Management

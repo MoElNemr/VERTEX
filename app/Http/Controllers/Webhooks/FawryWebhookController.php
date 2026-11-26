@@ -8,6 +8,7 @@ use App\Services\FawryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class FawryWebhookController extends Controller
@@ -22,42 +23,77 @@ class FawryWebhookController extends Controller
     public function handle(Request $request): JsonResponse
     {
         $payload = $request->all();
-        Log::info('Fawry IPN Webhook received', $payload);
 
         $merchantRefNum = $payload['merchantRefNum'] ?? ($payload['orderNumber'] ?? null);
-        $orderStatus = strtoupper($payload['orderStatus'] ?? '');
-        $fawryRefNumber = $payload['fawryRefNumber'] ?? null;
+        $orderStatus = strtoupper((string) ($payload['orderStatus'] ?? ''));
+        $fawryRefNumber = isset($payload['fawryRefNumber']) ? (string) $payload['fawryRefNumber'] : null;
 
-        if (! $merchantRefNum) {
-            return response()->json(['error' => 'Missing merchantRefNum'], 400);
+        // 1. Validate required payload fields first
+        if (empty($merchantRefNum) || $orderStatus === '') {
+            return response()->json(['error' => 'Missing required webhook fields'], 400);
         }
 
-        $transaction = PaymentTransaction::where('reference_number', $merchantRefNum)->first();
-
-        if (! $transaction) {
-            return response()->json(['error' => 'Transaction not found'], 404);
-        }
-
-        // Verify signature (fail closed in all modes)
+        // 2. Verify signature BEFORE querying DB (Fail Fast)
         if (! $this->fawryService->verifyWebhookSignature($payload)) {
-            Log::warning('Fawry Webhook invalid signature for transaction: '.$merchantRefNum);
+            Log::warning('Fawry Webhook invalid signature', [
+                'reference_number' => $merchantRefNum,
+            ]);
 
             return response()->json(['error' => 'Invalid signature'], 403);
         }
 
-        if (in_array($orderStatus, ['PAID', 'SUCCESS'])) {
-            $this->fawryService->handleSuccessfulPayment($transaction, $fawryRefNumber);
+        Log::info('Fawry IPN Webhook verified', [
+            'reference_number' => $merchantRefNum,
+            'order_status' => $orderStatus,
+        ]);
 
-            return response()->json(['status' => 'success', 'message' => 'Payment processed']);
-        }
+        // 3. Process atomically inside DB transaction with row lock
+        $result = DB::transaction(function () use ($merchantRefNum, $orderStatus, $fawryRefNumber, $payload): array {
+            $transaction = PaymentTransaction::where('reference_number', (string) $merchantRefNum)
+                ->lockForUpdate()
+                ->first();
 
-        if (in_array($orderStatus, ['FAILED', 'CANCELLED', 'EXPIRED'])) {
-            $transaction->update(['status' => strtolower($orderStatus)]);
+            if (! $transaction) {
+                return ['code' => 404, 'body' => ['error' => 'Transaction not found']];
+            }
 
-            return response()->json(['status' => 'updated', 'message' => 'Status set to '.$orderStatus]);
-        }
+            if ($transaction->status === 'paid') {
+                return ['code' => 200, 'body' => ['status' => 'success', 'message' => 'Payment already processed']];
+            }
 
-        return response()->json(['status' => 'acknowledged']);
+            if (in_array($orderStatus, ['PAID', 'SUCCESS'], true)) {
+                if (! isset($payload['paymentAmount']) || ! is_numeric($payload['paymentAmount'])) {
+                    return ['code' => 400, 'body' => ['error' => 'Missing or invalid paymentAmount']];
+                }
+
+                $paidAmount = (float) $payload['paymentAmount'];
+                $expectedAmount = (float) $transaction->amount;
+
+                if ($paidAmount + 0.01 < $expectedAmount) {
+                    Log::warning('Fawry Webhook amount mismatch', [
+                        'reference_number' => $merchantRefNum,
+                        'expected' => $expectedAmount,
+                        'received' => $paidAmount,
+                    ]);
+
+                    return ['code' => 400, 'body' => ['error' => 'Payment amount mismatch']];
+                }
+
+                $this->fawryService->handleSuccessfulPayment($transaction, $fawryRefNumber);
+
+                return ['code' => 200, 'body' => ['status' => 'success', 'message' => 'Payment processed']];
+            }
+
+            if (in_array($orderStatus, ['FAILED', 'CANCELLED', 'EXPIRED'], true)) {
+                $transaction->update(['status' => strtolower($orderStatus)]);
+
+                return ['code' => 200, 'body' => ['status' => 'updated', 'message' => 'Status set to '.$orderStatus]];
+            }
+
+            return ['code' => 200, 'body' => ['status' => 'acknowledged']];
+        });
+
+        return response()->json($result['body'], $result['code']);
     }
 
     /**

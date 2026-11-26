@@ -101,17 +101,21 @@ class FawryPaymentAndRegistrationTest extends TestCase
         $user = User::where('email', 'tarek@example.com')->first();
         $this->assertNotNull($user);
 
-        // Check active trial subscription created
+        // Check active 14-day trial subscription and default store created
         $this->assertDatabaseHas('subscriptions', [
             'user_id' => $user->id,
             'plan_id' => $standardPlan->id,
             'status' => 'trial',
         ]);
+        $this->assertDatabaseHas('businesses', [
+            'user_id' => $user->id,
+            'name' => 'متجر Tarek Ahmed',
+        ]);
 
-        $response->assertRedirect(route('businesses.index'));
+        $response->assertRedirect(route('dashboard'));
     }
 
-    public function test_user_can_register_with_paid_plan_and_fawry_charge(): void
+    public function test_user_registering_with_email_receives_unified_free_trial_without_upfront_fawry_charge(): void
     {
         $premiumPlan = Plan::where('type', 'premium')->first();
 
@@ -128,16 +132,18 @@ class FawryPaymentAndRegistrationTest extends TestCase
         $user = User::where('email', 'khaled@example.com')->first();
         $this->assertNotNull($user);
 
-        // Check payment transaction generated
-        $this->assertDatabaseHas('payment_transactions', [
+        $this->assertDatabaseCount('payment_transactions', 0);
+        $this->assertDatabaseHas('subscriptions', [
             'user_id' => $user->id,
             'plan_id' => $premiumPlan->id,
-            'status' => 'pending',
-            'amount' => 99.00,
-            'payment_method' => 'fawry',
+            'status' => 'trial',
+        ]);
+        $this->assertDatabaseHas('businesses', [
+            'user_id' => $user->id,
+            'name' => 'متجر Khaled Omar',
         ]);
 
-        $response->assertRedirect(route('subscription.index'));
+        $response->assertRedirect(route('dashboard'));
     }
 
     public function test_fawry_ipn_webhook_activates_subscription_on_payment(): void
@@ -268,7 +274,7 @@ class FawryPaymentAndRegistrationTest extends TestCase
         ]);
     }
 
-    public function test_registration_requires_plan_id_and_billing_cycle(): void
+    public function test_registration_succeeds_without_plan_id_and_uses_default_trial_plan(): void
     {
         $response = $this->post('/register', [
             'name' => 'Adel Mahmoud',
@@ -277,7 +283,12 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'password_confirmation' => 'password123',
         ]);
 
-        $response->assertSessionHasErrors(['plan_id', 'billing_cycle']);
+        $this->assertAuthenticated();
+        $response->assertRedirect(route('dashboard'));
+        $user = User::where('email', 'adel@example.com')->first();
+        $this->assertNotNull($user);
+        $this->assertNotNull($user->activeSubscription);
+        $this->assertEquals('trial', $user->activeSubscription->status);
     }
 
     public function test_unpaid_user_enters_read_only_mode_and_cannot_create_business(): void
