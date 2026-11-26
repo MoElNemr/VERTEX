@@ -140,6 +140,8 @@ class SocialAuthController extends Controller
             }
 
             Auth::guard('web')->login($user, true);
+            Auth::guard('team')->logout();
+            $request->session()->regenerate();
 
             $business = $user->businesses()->first();
             if ($business) {
@@ -258,6 +260,8 @@ class SocialAuthController extends Controller
             }
 
             Auth::guard('web')->login($user, true);
+            Auth::guard('team')->logout();
+            $request->session()->regenerate();
 
             $business = $user->businesses()->first();
             if ($business) {

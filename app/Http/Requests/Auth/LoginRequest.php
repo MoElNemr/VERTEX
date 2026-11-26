@@ -47,13 +47,15 @@ class LoginRequest extends FormRequest
 
         // أولاً نجرب كصاحب حساب (User)
         if (Auth::guard('web')->attempt($credentials, $remember)) {
+            Auth::guard('team')->logout();
             RateLimiter::clear($this->throttleKey());
 
             return;
         }
 
-        // ثانياً نجرب كعضو فريق (TeamMember)
-        if (Auth::guard('team')->attempt($credentials, $remember)) {
+        // ثانياً نجرب كعضو فريق نشط فقط (TeamMember)
+        if (Auth::guard('team')->attempt([...$credentials, 'is_active' => true], $remember)) {
+            Auth::guard('web')->logout();
             RateLimiter::clear($this->throttleKey());
 
             return;

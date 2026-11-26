@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\MetaOAuthService;
+use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
@@ -632,6 +633,7 @@ class MetaOAuthSystemTest extends TestCase
         ]);
 
         // BelongsToBusiness global scope when session is active
+        app(TenantContext::class)->clear();
         session(['current_business_id' => $this->business->id]);
         $scopedAccount = FacebookAccount::first();
         $this->assertEquals('page_tenant_1', $scopedAccount->page_id);

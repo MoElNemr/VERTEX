@@ -77,7 +77,7 @@ class PhaseZeroSecurityTest extends TestCase
         $this->assertTrue(str_contains($msg, 'seconds') || str_contains($msg, 'ثانية') || str_contains($msg, 'Too many'));
     }
 
-    public function test_team_member_cannot_access_platform_without_owner_active_subscription(): void
+    public function test_team_member_enters_read_only_mode_without_owner_active_subscription(): void
     {
         $owner = User::factory()->create();
         $owner->subscriptions()->delete();
@@ -96,14 +96,32 @@ class PhaseZeroSecurityTest extends TestCase
             'role' => 'agent',
             'is_active' => true,
         ]);
-        $team->businesses()->attach($business->id);
+        $team->businesses()->attach($business->id, ['role' => 'agent']);
+
+        $contact = $business->contacts()->create([
+            'platform' => 'whatsapp',
+            'platform_sender_id' => '201000000001',
+            'name' => 'Customer',
+        ]);
+        $conversation = $business->conversations()->create([
+            'contact_id' => $contact->id,
+            'platform' => 'whatsapp',
+            'status' => 'open',
+            'assigned_to' => $team->id,
+        ]);
 
         $response = $this->actingAs($team, 'team')
             ->withSession(['current_business_id' => $business->id])
             ->get(route('inbox.index'));
 
-        // Subscription middleware should abort 403 for team member whose owner has no subscription
-        $response->assertStatus(403);
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page->where('subscription_state.is_read_only', true));
+
+        $sendResponse = $this->actingAs($team, 'team')
+            ->withSession(['current_business_id' => $business->id])
+            ->postJson(route('inbox.send', $conversation->id), ['body' => 'Blocked reply']);
+
+        $sendResponse->assertStatus(402);
     }
 
     public function test_team_admin_cannot_escalate_role_or_assign_unauthorized_stores(): void

@@ -32,15 +32,36 @@ class EnsureActiveSubscription
             return $next($request);
         }
 
-        // Exempt subscription checkout, callbacks, user profile, logout, webhooks, and meta callback
+        // Exempt read routes, callbacks, user profile, logout, webhooks, and routes governed by writable_subscription
         if ($request->routeIs(
+            'dashboard',
+            'inbox.index',
+            'inbox.messages',
+            'contacts.index',
+            'contacts.show',
+            'contacts.export',
+            'guide.index',
             'subscription.*',
             'profile.*',
+            'businesses.index',
+            'businesses.switch',
+            'channels.index',
+            'channels.whatsapp.status',
+            'auto-replies.index',
+            'ai-settings.show',
+            'team.index',
+            'media.show',
+            'meta.callback',
+            'tiktok.callback',
             'logout',
             'team.logout',
-            'webhooks.*',
-            'meta.callback'
+            'webhooks.*'
         )) {
+            return $next($request);
+        }
+
+        $routeMiddleware = $request->route()?->gatherMiddleware() ?? [];
+        if (in_array('writable_subscription', $routeMiddleware, true) || in_array(EnsureWritableSubscription::class, $routeMiddleware, true)) {
             return $next($request);
         }
 

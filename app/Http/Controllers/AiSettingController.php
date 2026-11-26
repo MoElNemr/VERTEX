@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Business;
 use App\Models\BusinessAiSetting;
+use App\Services\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Response;
@@ -15,9 +16,10 @@ class AiSettingController extends Controller
 {
     public function show(Request $request, Business $business): Response
     {
-        $this->authorizeBusinessAccess($business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         session(['current_business_id' => $business->id]);
+        app(TenantContext::class)->set($business->id);
         $request->merge(['tab' => 'ai']);
 
         return app(ChannelController::class)->index($request, $business);
@@ -25,9 +27,10 @@ class AiSettingController extends Controller
 
     public function update(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusinessAccess($business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         session(['current_business_id' => $business->id]);
+        app(TenantContext::class)->set($business->id);
 
         $validated = $request->validate([
             'ai_enabled' => ['nullable', 'boolean'],
@@ -100,35 +103,5 @@ class AiSettingController extends Controller
         }
 
         return back()->with('success', 'تم حفظ إعدادات Groq للذكاء الاصطناعي لمتجر '.$business->name.' بنجاح.');
-    }
-
-    protected function authorizeBusinessAccess(Business $business): void
-    {
-        $user = auth('web')->user() ?: auth('team')->user();
-        if (! $user) {
-            abort(401);
-        }
-
-        if (auth('web')->user() && (bool) auth('web')->user()->is_super_admin) {
-            return;
-        }
-
-        $isOwner = (bool) auth('web')->user();
-        $hasAccess = Business::where('id', $business->id)
-            ->where(function ($q) use ($user, $isOwner) {
-                if ($isOwner) {
-                    $q->where('user_id', $user->id);
-                } else {
-                    $q->whereHas('teamMembers', function ($tmQ) use ($user) {
-                        $tmQ->where('team_members.id', $user->id)
-                            ->where('team_members.is_active', true)
-                            ->where('team_members.role', 'admin');
-                    });
-                }
-            })->exists();
-
-        if (! $hasAccess) {
-            abort(403, 'غير مصرح لك بالوصول لإعدادات هذا المتجر.');
-        }
     }
 }

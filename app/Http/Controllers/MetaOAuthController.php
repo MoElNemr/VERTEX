@@ -26,7 +26,7 @@ class MetaOAuthController extends Controller
      */
     public function redirectToMeta(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $state = Str::random(40);
 
@@ -58,6 +58,8 @@ class MetaOAuthController extends Controller
             return redirect()->route('businesses.index')
                 ->with('error', 'Business not found.');
         }
+
+        $this->authorizeActor('manageChannels', $business, $request);
 
         // Catch user-cancellation or errors from Meta query params
         if ($request->has('error') || $request->has('error_code') || $request->has('error_message')) {
@@ -145,7 +147,7 @@ class MetaOAuthController extends Controller
      */
     public function persistAsset(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'page_id' => ['required', 'string'],
@@ -278,7 +280,7 @@ class MetaOAuthController extends Controller
      */
     public function disconnectChannel(Request $request, Business $business, string $channel): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         match ($channel) {
             'facebook' => $business->facebookAccount()?->delete(),
@@ -343,34 +345,5 @@ class MetaOAuthController extends Controller
             'confirmation_code' => $code,
             'message' => 'All tokens and accounts associated with your Meta identity have been successfully purged.',
         ]);
-    }
-
-    /**
-     * Helper to verify business authorization and tenant scope.
-     */
-    protected function authorizeBusiness(Request $request, Business $business): void
-    {
-        $user = $request->user('web') ?: $request->user('team');
-
-        if ($request->user('web') && (bool) $request->user('web')->is_super_admin) {
-            return;
-        }
-
-        $hasAccess = Business::where('id', $business->id)
-            ->where(function ($q) use ($user, $request) {
-                if ($request->user('web')) {
-                    $q->where('user_id', $user->id);
-                } else {
-                    $q->whereHas('teamMembers', function ($tmQ) use ($user) {
-                        $tmQ->where('email', $user->email)
-                            ->where('is_active', true)
-                            ->where('role', 'admin');
-                    });
-                }
-            })->exists();
-
-        if (! $hasAccess) {
-            abort(403, 'غير مصرح لك بالوصول لهذا البيزنس.');
-        }
     }
 }

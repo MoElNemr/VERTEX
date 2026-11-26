@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\TiktokAccount;
 use App\Services\Channels\WhatsAppChannelService;
+use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,9 +24,10 @@ class ChannelController extends Controller
      */
     public function index(Request $request, Business $business): Response
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         session(['current_business_id' => $business->id]);
+        app(TenantContext::class)->set($business->id);
 
         $aiSetting = BusinessAiSetting::withoutGlobalScopes()->firstOrCreate(
             ['business_id' => $business->id],
@@ -82,7 +84,7 @@ class ChannelController extends Controller
      */
     public function connectTelegram(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'bot_token' => ['required', 'string'],
@@ -129,7 +131,7 @@ class ChannelController extends Controller
      */
     public function connectFacebook(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'page_id' => ['required', 'string'],
@@ -181,7 +183,7 @@ class ChannelController extends Controller
      */
     public function connectInstagram(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'instagram_business_id' => ['required', 'string'],
@@ -226,7 +228,7 @@ class ChannelController extends Controller
      */
     public function disconnect(Request $request, Business $business, string $channel): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         match ($channel) {
             'telegram' => $business->telegramAccount()?->delete(),
@@ -249,7 +251,7 @@ class ChannelController extends Controller
      */
     public function generateWhatsAppQr(Request $request, Business $business): JsonResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $result = app(WhatsAppChannelService::class)->requestQrCode($business);
 
@@ -261,7 +263,7 @@ class ChannelController extends Controller
      */
     public function requestWhatsAppPairingCode(Request $request, Business $business): JsonResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'phone_number' => ['required', 'string', 'min:8', 'max:20'],
@@ -277,7 +279,7 @@ class ChannelController extends Controller
      */
     public function checkWhatsAppStatus(Request $request, Business $business): JsonResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $account = $business->whatsappAccount;
 
@@ -293,7 +295,7 @@ class ChannelController extends Controller
      */
     public function updateCommentSettings(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'platform' => ['required', 'in:facebook,instagram,tiktok'],
@@ -374,7 +376,7 @@ class ChannelController extends Controller
      */
     public function storeAutoReplyRule(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:191'],
@@ -411,7 +413,7 @@ class ChannelController extends Controller
      */
     public function updateAutoReplyRule(Request $request, Business $business, AutoReplyRule $rule): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         if ($rule->business_id !== $business->id) {
             abort(403);
@@ -451,7 +453,7 @@ class ChannelController extends Controller
      */
     public function toggleAutoReplyRule(Request $request, Business $business, AutoReplyRule $rule): JsonResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         if ($rule->business_id !== $business->id) {
             abort(403);
@@ -470,7 +472,7 @@ class ChannelController extends Controller
      */
     public function deleteAutoReplyRule(Request $request, Business $business, AutoReplyRule $rule): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         if ($rule->business_id !== $business->id) {
             abort(403);
@@ -479,34 +481,5 @@ class ChannelController extends Controller
         $rule->delete();
 
         return back()->with('success', 'تم حذف قاعدة الرد بنجاح.');
-    }
-
-    /**
-     * Helper to verify user permissions.
-     */
-    protected function authorizeBusiness(Request $request, Business $business): void
-    {
-        $user = $request->user('web') ?: $request->user('team');
-
-        if ($request->user('web') && (bool) $request->user('web')->is_super_admin) {
-            return;
-        }
-
-        $hasAccess = Business::where('id', $business->id)
-            ->where(function ($q) use ($user, $request) {
-                if ($request->user('web')) {
-                    $q->where('user_id', $user->id);
-                } else {
-                    $q->whereHas('teamMembers', function ($tmQ) use ($user) {
-                        $tmQ->where('email', $user->email)
-                            ->where('is_active', true)
-                            ->where('role', 'admin');
-                    });
-                }
-            })->exists();
-
-        if (! $hasAccess) {
-            abort(403, 'غير مصرح لك بالوصول لهذا البيزنس.');
-        }
     }
 }

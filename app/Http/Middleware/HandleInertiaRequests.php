@@ -3,9 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Models\Business;
-use App\Models\BusinessAiSetting;
+use App\Models\SystemSetting;
 use App\Services\GoogleAuthService;
 use App\Services\MessageQuotaService;
+use App\Services\TenantContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -34,8 +35,8 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user('web') ?: $request->user('team');
-        $currentBusinessId = session('current_business_id');
-        $businesses = [];
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
+        $businesses = collect();
         $currentBusiness = null;
 
         if ($user) {
@@ -62,19 +63,31 @@ class HandleInertiaRequests extends Middleware
             if (! $currentBusiness && $businesses->isNotEmpty()) {
                 $currentBusiness = $businesses->first();
                 session(['current_business_id' => $currentBusiness->id]);
+                app(TenantContext::class)->set($currentBusiness->id);
             }
         }
 
-        $isOwner = (bool) $request->user('web');
-        $isTeam = (bool) $request->user('team');
-        $role = $isOwner ? 'owner' : ($user?->role ?? 'agent');
+        $ownerUser = $request->user('web');
+        $teamMember = $request->user('team');
+        $isOwner = (bool) $ownerUser;
+        $isTeam = (bool) $teamMember;
 
-        $hasAi = false;
-        if ($currentBusiness) {
-            $aiSetting = BusinessAiSetting::withoutGlobalScopes()
-                ->where('business_id', $currentBusiness->id)
-                ->first();
-            $hasAi = $aiSetting?->has_api_key ?? false;
+        if ($isOwner) {
+            $role = 'owner';
+        } elseif ($teamMember && $currentBusiness) {
+            $role = $teamMember->roleForBusiness((int) $currentBusiness->id) ?? ($teamMember->role ?? 'agent');
+        } else {
+            $role = $teamMember?->role ?? 'agent';
+        }
+
+        $groqEnabled = filter_var(SystemSetting::get('groq_enabled', true), FILTER_VALIDATE_BOOLEAN);
+        $groqApiKey = trim((string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key')));
+        $hasAi = $groqEnabled && $groqApiKey !== '';
+
+        $subscriptionOwner = $ownerUser ?: $teamMember?->owner;
+        $isSubActive = true;
+        if ($subscriptionOwner) {
+            $isSubActive = (bool) $subscriptionOwner->is_super_admin || $subscriptionOwner->activeSubscription()->exists();
         }
 
         return [
@@ -84,16 +97,20 @@ class HandleInertiaRequests extends Middleware
                 'is_owner' => $isOwner,
                 'is_team' => $isTeam,
                 'role' => $role,
-                'is_super_admin' => (bool) ($request->user('web')?->is_super_admin),
+                'is_super_admin' => (bool) ($ownerUser?->is_super_admin),
                 'can_manage_team' => $isOwner || $role === 'admin',
                 'can_manage_channels' => $isOwner || $role === 'admin',
                 'can_manage_businesses' => $isOwner,
-                'can_view_all_conversations' => $isOwner || in_array($role, ['admin', 'supervisor']),
+                'can_view_all_conversations' => $isOwner || in_array($role, ['admin', 'supervisor'], true),
             ],
             'currentBusiness' => $currentBusiness,
             'businesses' => $businesses,
             'has_ai' => $hasAi,
-            'message_quota' => app(MessageQuotaService::class)->getQuotaSummary($request->user('web') ?: $request->user('team')?->owner),
+            'subscription_state' => [
+                'is_active' => $isSubActive,
+                'is_read_only' => ! $isSubActive,
+            ],
+            'message_quota' => app(MessageQuotaService::class)->getQuotaSummary($subscriptionOwner),
             'google_auth_enabled' => app(GoogleAuthService::class)->isEnabled(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

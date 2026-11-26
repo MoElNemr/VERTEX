@@ -30,5 +30,6 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
-repomix-output*.xml
+repomix-output*
+/wa-server/sessions
 vertex_platform_full_system_bug_report_remediation_blueprint.md

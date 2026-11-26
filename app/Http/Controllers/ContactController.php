@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Business;
 use App\Models\Contact;
+use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,34 +18,18 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ContactController extends Controller
 {
     /**
-     * التحقق من صلاحية الوصول لجهة الاتصال وتطابق المتجر
-     */
-    protected function authorizeContactAccess(Contact $contact): void
-    {
-        $currentBusinessId = session('current_business_id');
-        $user = auth('web')->user() ?? auth('team')->user();
-
-        if (! $user) {
-            abort(401);
-        }
-
-        if ((int) $contact->business_id !== (int) $currentBusinessId) {
-            abort(403, 'غير مصرح لك بالوصول لبيانات هذه الجهة.');
-        }
-    }
-
-    /**
      * عرض قائمة جهات الاتصال الخاصة بالمتجر الحالي مع البحث والتصفح
      */
     public function index(Request $request): Response|RedirectResponse
     {
-        $currentBusinessId = session('current_business_id');
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
 
         if (! $currentBusinessId) {
             return redirect()->route('businesses.index');
         }
 
         $business = Business::findOrFail($currentBusinessId);
+        $this->authorizeActor('view', $business, $request);
         $search = $request->query('search');
         $platform = $request->query('platform') ?: $request->query('channel');
         $validPlatforms = ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'];
@@ -92,7 +77,7 @@ class ContactController extends Controller
      */
     public function show(Request $request, Contact $contact): JsonResponse|Response
     {
-        $this->authorizeContactAccess($contact);
+        $this->authorizeActor('view', $contact, $request);
 
         $contact->loadCount('conversations');
         $contact->load([
@@ -105,7 +90,7 @@ class ContactController extends Controller
             ]);
         }
 
-        $currentBusinessId = session('current_business_id');
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id') ?? $contact->business_id;
         $business = Business::findOrFail($currentBusinessId);
 
         return Inertia::render('Contacts/Show', [
@@ -119,10 +104,13 @@ class ContactController extends Controller
      */
     public function store(Request $request): JsonResponse|RedirectResponse
     {
-        $currentBusinessId = session('current_business_id');
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
         if (! $currentBusinessId) {
             abort(403, 'لم يتم تحديد متجر نشط.');
         }
+
+        $business = Business::findOrFail($currentBusinessId);
+        $this->authorizeActor('view', $business, $request);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -177,7 +165,7 @@ class ContactController extends Controller
      */
     public function update(Request $request, Contact $contact): JsonResponse|RedirectResponse
     {
-        $this->authorizeContactAccess($contact);
+        $this->authorizeActor('update', $contact, $request);
 
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:255'],
@@ -216,13 +204,14 @@ class ContactController extends Controller
      */
     public function export(Request $request): StreamedResponse|RedirectResponse
     {
-        $currentBusinessId = session('current_business_id');
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
 
         if (! $currentBusinessId) {
             return redirect()->route('businesses.index');
         }
 
         $business = Business::findOrFail($currentBusinessId);
+        $this->authorizeActor('view', $business, $request);
         $channel = $request->query('channel') ?: $request->query('platform');
         $validChannels = ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'];
 

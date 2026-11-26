@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -43,6 +44,18 @@ class AuthenticatedSessionController extends Controller
         }
 
         $request->session()->regenerate();
+
+        if ($request->user('team')) {
+            $teamMember = $request->user('team');
+            $firstBusiness = $teamMember->businesses()->first();
+
+            if ($firstBusiness) {
+                session(['current_business_id' => $firstBusiness->id]);
+                app(TenantContext::class)->set($firstBusiness->id);
+            }
+
+            return redirect()->intended(route('inbox.index', absolute: false));
+        }
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

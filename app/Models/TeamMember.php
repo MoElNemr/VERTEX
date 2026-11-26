@@ -10,6 +10,8 @@ class TeamMember extends Authenticatable
 {
     use HasFactory, Notifiable;
 
+    protected array $businessRoleCache = [];
+
     protected $fillable = [
         'user_id',
         'name',
@@ -62,5 +64,49 @@ class TeamMember extends Authenticatable
     public function assignedConversations()
     {
         return $this->hasMany(Conversation::class, 'assigned_to');
+    }
+
+    /**
+     * Get the team member's role for a specific business from the pivot table.
+     */
+    public function roleForBusiness(int $businessId): ?string
+    {
+        if (array_key_exists($businessId, $this->businessRoleCache)) {
+            return $this->businessRoleCache[$businessId];
+        }
+
+        $business = $this->relationLoaded('businesses')
+            ? $this->businesses->firstWhere('id', $businessId)
+            : $this->businesses()->where('businesses.id', $businessId)->first();
+
+        if (! $business) {
+            return $this->businessRoleCache[$businessId] = null;
+        }
+
+        return $this->businessRoleCache[$businessId] = ($business->pivot?->role ?: $this->role);
+    }
+
+    /**
+     * Check if the active team member holds one of the given roles for the business.
+     *
+     * @param  array<int, string>  $roles
+     */
+    public function hasBusinessRole(int $businessId, array $roles): bool
+    {
+        if (! $this->is_active) {
+            return false;
+        }
+
+        $role = $this->roleForBusiness($businessId);
+
+        return $role !== null && in_array($role, $roles, true);
+    }
+
+    /**
+     * Clear cached per-business roles for this instance.
+     */
+    public function clearBusinessRoleCache(): void
+    {
+        $this->businessRoleCache = [];
     }
 }

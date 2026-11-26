@@ -24,9 +24,15 @@ class MessageSent implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [
+        $channels = [
             new PrivateChannel('business.'.$this->conversation->business_id),
         ];
+
+        if ($this->conversation->assigned_to) {
+            $channels[] = new PrivateChannel('business.'.$this->conversation->business_id.'.agent.'.$this->conversation->assigned_to);
+        }
+
+        return $channels;
     }
 
     public function broadcastWith(): array

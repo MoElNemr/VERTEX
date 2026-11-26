@@ -3,6 +3,7 @@
 namespace App\Traits;
 
 use App\Models\Business;
+use App\Services\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 
 trait BelongsToBusiness
@@ -10,7 +11,7 @@ trait BelongsToBusiness
     protected static function bootBelongsToBusiness(): void
     {
         static::addGlobalScope('business', function (Builder $builder) {
-            $currentBusinessId = session('current_business_id');
+            $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
 
             if ($currentBusinessId) {
                 $builder->where($builder->getModel()->getTable().'.business_id', $currentBusinessId);
@@ -18,8 +19,10 @@ trait BelongsToBusiness
         });
 
         static::creating(function ($model) {
-            if (empty($model->business_id) && session('current_business_id')) {
-                $model->business_id = session('current_business_id');
+            $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
+
+            if (empty($model->business_id) && $currentBusinessId) {
+                $model->business_id = $currentBusinessId;
             }
         });
     }

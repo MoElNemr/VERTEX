@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\EnsureWritableSubscription;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetCurrentBusiness;
 use App\Http\Middleware\SuperAdminMiddleware;
@@ -38,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: env('TRUSTED_PROXIES', '*'));
+
         $middleware->web(append: [
             SetCurrentBusiness::class,
             HandleInertiaRequests::class,
@@ -52,6 +55,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'super_admin' => SuperAdminMiddleware::class,
             'active_subscription' => EnsureActiveSubscription::class,
+            'writable_subscription' => EnsureWritableSubscription::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

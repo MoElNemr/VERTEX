@@ -225,7 +225,7 @@ class TeamManagementTest extends TestCase
             'role' => 'supervisor',
             'is_active' => true,
         ]);
-        $supervisor->businesses()->attach($store->id);
+        $supervisor->businesses()->attach($store->id, ['role' => 'supervisor']);
 
         $agent = TeamMember::create([
             'user_id' => $owner->id,
@@ -235,7 +235,7 @@ class TeamManagementTest extends TestCase
             'role' => 'agent',
             'is_active' => true,
         ]);
-        $agent->businesses()->attach($store->id);
+        $agent->businesses()->attach($store->id, ['role' => 'agent']);
 
         $contact = Contact::create([
             'business_id' => $store->id,

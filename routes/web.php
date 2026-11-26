@@ -34,79 +34,98 @@ Route::get('/', function () {
     ]);
 });
 
-Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth:web,team', 'active_subscription'])->name('dashboard');
-
-Route::middleware(['auth:web,team', 'active_subscription'])->group(function () {
+// Owner-Only Protected Routes (Web Guard Only)
+Route::middleware(['auth:web'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    // Businesses
+    // Businesses (Owner management)
     Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
-    Route::post('/businesses', [BusinessController::class, 'store'])->name('businesses.store');
-    Route::post('/businesses/{business}/switch', [BusinessController::class, 'switch'])->name('businesses.switch');
-
-    // Channels
-    Route::get('/businesses/{business}/channels', [ChannelController::class, 'index'])->name('channels.index');
-    Route::post('/businesses/{business}/channels/telegram', [ChannelController::class, 'connectTelegram'])->name('channels.telegram.connect');
-    Route::post('/businesses/{business}/channels/facebook', [ChannelController::class, 'connectFacebook'])->name('channels.facebook.connect');
-    Route::post('/businesses/{business}/channels/instagram', [ChannelController::class, 'connectInstagram'])->name('channels.instagram.connect');
-    Route::post('/businesses/{business}/channels/whatsapp/qr', [ChannelController::class, 'generateWhatsAppQr'])->name('channels.whatsapp.qr');
-    Route::post('/businesses/{business}/channels/whatsapp/pairing-code', [ChannelController::class, 'requestWhatsAppPairingCode'])->name('channels.whatsapp.pairing-code');
-    Route::get('/businesses/{business}/channels/whatsapp/status', [ChannelController::class, 'checkWhatsAppStatus'])->name('channels.whatsapp.status');
-    Route::post('/businesses/{business}/channels/comment-settings', [ChannelController::class, 'updateCommentSettings'])->name('channels.comment-settings.update');
-    Route::post('/businesses/{business}/auto-reply-rules', [ChannelController::class, 'storeAutoReplyRule'])->name('channels.auto-reply-rules.store');
-    Route::put('/businesses/{business}/auto-reply-rules/{rule}', [ChannelController::class, 'updateAutoReplyRule'])->name('channels.auto-reply-rules.update');
-    Route::patch('/businesses/{business}/auto-reply-rules/{rule}/toggle', [ChannelController::class, 'toggleAutoReplyRule'])->name('channels.auto-reply-rules.toggle');
-    Route::delete('/businesses/{business}/auto-reply-rules/{rule}', [ChannelController::class, 'deleteAutoReplyRule'])->name('channels.auto-reply-rules.destroy');
-    Route::get('/businesses/{business}/auto-replies', function (Business $business) {
-        return redirect()->route('channels.index', ['business' => $business->id, 'tab' => 'auto_reply']);
-    })->name('auto-replies.index');
-    // Meta OAuth 2.0 Integration
-    Route::get('/businesses/{business}/channels/meta/redirect', [MetaOAuthController::class, 'redirectToMeta'])->name('meta.redirect');
-    Route::get('/channels/meta/callback', [MetaOAuthController::class, 'handleCallback'])->name('meta.callback');
-    Route::post('/businesses/{business}/channels/meta/persist', [MetaOAuthController::class, 'persistAsset'])->name('meta.persist-asset');
-    Route::delete('/businesses/{business}/channels/meta/{channel}', [MetaOAuthController::class, 'disconnectChannel'])->name('meta.disconnect');
-
-    // TikTok OAuth 2.0 Integration
-    Route::get('/businesses/{business}/channels/tiktok/redirect', [TikTokOAuthController::class, 'redirectToTikTok'])->name('tiktok.redirect');
-    Route::get('/channels/tiktok/callback', [TikTokOAuthController::class, 'handleCallback'])->name('tiktok.callback');
-    Route::delete('/businesses/{business}/channels/tiktok', [TikTokOAuthController::class, 'disconnect'])->name('tiktok.disconnect');
-
-    Route::delete('/businesses/{business}/channels/{channel}', [ChannelController::class, 'disconnect'])->name('channels.disconnect');
-
-    // Unified Inbox
-    Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
-    Route::get('/inbox/{conversation}/messages', [InboxController::class, 'messages'])->name('inbox.messages');
-    Route::post('/inbox/{conversation}/messages', [InboxController::class, 'sendMessage'])->name('inbox.send');
-    Route::patch('/inbox/{conversation}/status', [InboxController::class, 'updateStatus'])->name('inbox.status');
-    Route::patch('/inbox/{conversation}/assign', [InboxController::class, 'assignAgent'])->name('inbox.assign');
-    Route::post('/inbox/{conversation}/transfer', [InboxController::class, 'transfer'])->name('inbox.transfer');
-    Route::post('/inbox/{conversation}/ai-suggest', [InboxController::class, 'suggestReply'])->name('inbox.ai-suggest');
-    Route::post('/inbox/{conversation}/summarize', [InboxController::class, 'summarize'])->name('inbox.summarize');
-
-    // AI Settings
-    Route::get('/businesses/{business}/ai-settings', [AiSettingController::class, 'show'])->name('ai-settings.show');
-    Route::post('/businesses/{business}/ai-settings', [AiSettingController::class, 'update'])->name('ai-settings.update');
-
-    // Team Management
-    Route::get('/team', [TeamMemberController::class, 'index'])->name('team.index');
-    Route::post('/team', [TeamMemberController::class, 'store'])->name('team.store');
-    Route::put('/team/{teamMember}', [TeamMemberController::class, 'update'])->name('team.update');
-    Route::patch('/team/{teamMember}/toggle-status', [TeamMemberController::class, 'toggleStatus'])->name('team.toggle-status');
-    Route::delete('/team/{teamMember}', [TeamMemberController::class, 'destroy'])->name('team.destroy');
-
-    // Contact Management
-    Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
-    Route::post('/contacts', [ContactController::class, 'store'])->name('contacts.store');
-    Route::get('/contacts/export', [ContactController::class, 'export'])->name('contacts.export');
-    Route::get('/contacts/{contact}', [ContactController::class, 'show'])->name('contacts.show');
-    Route::patch('/contacts/{contact}', [ContactController::class, 'update'])->name('contacts.update');
+    Route::post('/businesses', [BusinessController::class, 'store'])
+        ->middleware('writable_subscription')
+        ->name('businesses.store');
 
     // Subscription & Plan Upgrade
     Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
     Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->name('subscription.checkout');
     Route::post('/subscription/simulate', [SubscriptionController::class, 'simulatePayment'])->name('subscription.simulate');
+});
+
+Route::get('/dashboard', [DashboardController::class, 'index'])->middleware(['auth:web,team', 'active_subscription'])->name('dashboard');
+
+Route::middleware(['auth:web,team', 'active_subscription'])->group(function () {
+    // Business Switching (Shared across Owners and Team Members)
+    Route::post('/businesses/{business}/switch', [BusinessController::class, 'switch'])->name('businesses.switch');
+
+    // Channels (Read)
+    Route::get('/businesses/{business}/channels', [ChannelController::class, 'index'])->name('channels.index');
+    Route::get('/businesses/{business}/channels/whatsapp/status', [ChannelController::class, 'checkWhatsAppStatus'])->name('channels.whatsapp.status');
+    Route::get('/businesses/{business}/auto-replies', function (Business $business) {
+        return redirect()->route('channels.index', ['business' => $business->id, 'tab' => 'auto_reply']);
+    })->name('auto-replies.index');
+    Route::get('/businesses/{business}/channels/meta/redirect', [MetaOAuthController::class, 'redirectToMeta'])->name('meta.redirect');
+    Route::get('/channels/meta/callback', [MetaOAuthController::class, 'handleCallback'])->name('meta.callback');
+    Route::get('/businesses/{business}/channels/tiktok/redirect', [TikTokOAuthController::class, 'redirectToTikTok'])->name('tiktok.redirect');
+    Route::get('/channels/tiktok/callback', [TikTokOAuthController::class, 'handleCallback'])->name('tiktok.callback');
+
+    // Channels (Write - requires active subscription)
+    Route::middleware('writable_subscription')->group(function () {
+        Route::post('/businesses/{business}/channels/telegram', [ChannelController::class, 'connectTelegram'])->name('channels.telegram.connect');
+        Route::post('/businesses/{business}/channels/facebook', [ChannelController::class, 'connectFacebook'])->name('channels.facebook.connect');
+        Route::post('/businesses/{business}/channels/instagram', [ChannelController::class, 'connectInstagram'])->name('channels.instagram.connect');
+        Route::post('/businesses/{business}/channels/whatsapp/qr', [ChannelController::class, 'generateWhatsAppQr'])->name('channels.whatsapp.qr');
+        Route::post('/businesses/{business}/channels/whatsapp/pairing-code', [ChannelController::class, 'requestWhatsAppPairingCode'])->name('channels.whatsapp.pairing-code');
+        Route::post('/businesses/{business}/channels/comment-settings', [ChannelController::class, 'updateCommentSettings'])->name('channels.comment-settings.update');
+        Route::post('/businesses/{business}/auto-reply-rules', [ChannelController::class, 'storeAutoReplyRule'])->name('channels.auto-reply-rules.store');
+        Route::put('/businesses/{business}/auto-reply-rules/{rule}', [ChannelController::class, 'updateAutoReplyRule'])->name('channels.auto-reply-rules.update');
+        Route::patch('/businesses/{business}/auto-reply-rules/{rule}/toggle', [ChannelController::class, 'toggleAutoReplyRule'])->name('channels.auto-reply-rules.toggle');
+        Route::delete('/businesses/{business}/auto-reply-rules/{rule}', [ChannelController::class, 'deleteAutoReplyRule'])->name('channels.auto-reply-rules.destroy');
+        Route::post('/businesses/{business}/channels/meta/persist', [MetaOAuthController::class, 'persistAsset'])->name('meta.persist-asset');
+        Route::delete('/businesses/{business}/channels/meta/{channel}', [MetaOAuthController::class, 'disconnectChannel'])->name('meta.disconnect');
+        Route::delete('/businesses/{business}/channels/tiktok', [TikTokOAuthController::class, 'disconnect'])->name('tiktok.disconnect');
+        Route::delete('/businesses/{business}/channels/{channel}', [ChannelController::class, 'disconnect'])->name('channels.disconnect');
+    });
+
+    // Unified Inbox
+    Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
+    Route::get('/inbox/{conversation}/messages', [InboxController::class, 'messages'])->name('inbox.messages');
+    Route::patch('/inbox/{conversation}/status', [InboxController::class, 'updateStatus'])->name('inbox.status');
+    Route::patch('/inbox/{conversation}/assign', [InboxController::class, 'assignAgent'])->name('inbox.assign');
+    Route::post('/inbox/{conversation}/transfer', [InboxController::class, 'transfer'])->name('inbox.transfer');
+    Route::middleware('writable_subscription')->group(function () {
+        Route::post('/inbox/{conversation}/messages', [InboxController::class, 'sendMessage'])->name('inbox.send');
+        Route::post('/inbox/{conversation}/ai-suggest', [InboxController::class, 'suggestReply'])->name('inbox.ai-suggest');
+        Route::post('/inbox/{conversation}/summarize', [InboxController::class, 'summarize'])->name('inbox.summarize');
+    });
+
+    // AI Settings
+    Route::get('/businesses/{business}/ai-settings', [AiSettingController::class, 'show'])->name('ai-settings.show');
+    Route::post('/businesses/{business}/ai-settings', [AiSettingController::class, 'update'])
+        ->middleware('writable_subscription')
+        ->name('ai-settings.update');
+
+    // Team Management
+    Route::get('/team', [TeamMemberController::class, 'index'])->name('team.index');
+    Route::post('/team', [TeamMemberController::class, 'store'])
+        ->middleware('writable_subscription')
+        ->name('team.store');
+    Route::put('/team/{teamMember}', [TeamMemberController::class, 'update'])
+        ->middleware('writable_subscription')
+        ->name('team.update');
+    Route::patch('/team/{teamMember}/toggle-status', [TeamMemberController::class, 'toggleStatus'])->name('team.toggle-status');
+    Route::delete('/team/{teamMember}', [TeamMemberController::class, 'destroy'])->name('team.destroy');
+
+    // Contact Management
+    Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
+    Route::post('/contacts', [ContactController::class, 'store'])
+        ->middleware('writable_subscription')
+        ->name('contacts.store');
+    Route::get('/contacts/export', [ContactController::class, 'export'])->name('contacts.export');
+    Route::get('/contacts/{contact}', [ContactController::class, 'show'])->name('contacts.show');
+    Route::patch('/contacts/{contact}', [ContactController::class, 'update'])
+        ->middleware('writable_subscription')
+        ->name('contacts.update');
 
     // System User Guide & Knowledge Base
     Route::get('/guide', [GuideController::class, 'index'])->name('guide.index');

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Business;
+use App\Services\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -57,6 +58,7 @@ class BusinessController extends Controller
 
         // تعيين البيزنس الجديد كالبيزنس النشط تلقائياً
         session(['current_business_id' => $business->id]);
+        app(TenantContext::class)->set($business->id);
 
         return redirect()->route('businesses.index')->with('success', 'تم إنشاء البيزنس بنجاح');
     }
@@ -66,35 +68,14 @@ class BusinessController extends Controller
      */
     public function switch(Request $request, Business $business): RedirectResponse
     {
-        $user = $request->user('web') ?: $request->user('team');
-
-        if (! $user) {
-            abort(401);
-        }
-
-        if ($request->user('web') && (bool) $request->user('web')->is_super_admin) {
-            session(['current_business_id' => $business->id]);
-
-            return redirect()->route('dashboard')->with('success', "تم التحويل إلى متجر {$business->name}");
-        }
-
-        $hasAccess = Business::where('id', $business->id)
-            ->where(function ($q) use ($user, $request) {
-                if ($request->user('web')) {
-                    $q->where('user_id', $user->id);
-                } else {
-                    $q->whereHas('teamMembers', function ($tmQ) use ($user) {
-                        $tmQ->where('team_members.id', $user->id)
-                            ->where('is_active', true);
-                    });
-                }
-            })->exists();
-
-        if (! $hasAccess) {
-            abort(403, 'غير مصرح لك بالوصول لهذا المتجر.');
-        }
+        $this->authorizeActor('view', $business, $request);
 
         session(['current_business_id' => $business->id]);
+        app(TenantContext::class)->set($business->id);
+
+        if ($request->user('web') && (bool) $request->user('web')->is_super_admin) {
+            return redirect()->route('dashboard')->with('success', "تم التحويل إلى متجر {$business->name}");
+        }
 
         $previousUrl = url()->previous();
         if ($previousUrl && str_contains($previousUrl, '/businesses/') && str_contains($previousUrl, '/channels')) {

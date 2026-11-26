@@ -23,7 +23,7 @@ class TikTokOAuthController extends Controller
      */
     public function redirectToTikTok(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         $state = Str::random(40);
         session([
@@ -46,6 +46,8 @@ class TikTokOAuthController extends Controller
             return redirect()->route('businesses.index')
                 ->with('error', 'تعذر تحديد المتجر المطلوب لربط حساب تيك توك.');
         }
+
+        $this->authorizeActor('manageChannels', $business, $request);
 
         if ($request->has('error')) {
             $errorDesc = $request->input('error_description') ?? $request->input('error');
@@ -143,34 +145,11 @@ class TikTokOAuthController extends Controller
      */
     public function disconnect(Request $request, Business $business): RedirectResponse
     {
-        $this->authorizeBusiness($request, $business);
+        $this->authorizeActor('manageChannels', $business, $request);
 
         TiktokAccount::withoutGlobalScopes()->where('business_id', $business->id)->delete();
 
         return redirect()->route('channels.index', ['business' => $business->id])
             ->with('success', 'تم فصل حساب تيك توك بنجاح.');
-    }
-
-    /**
-     * Authorize user access to the business.
-     */
-    protected function authorizeBusiness(Request $request, Business $business): void
-    {
-        $user = $request->user('web') ?: $request->user('team');
-
-        if (! $user) {
-            abort(403);
-        }
-
-        if ($request->user('web')) {
-            if ($business->user_id !== $user->id && ! $user->isSuperAdmin()) {
-                abort(403);
-            }
-        } elseif ($request->user('team')) {
-            $hasAccess = $user->businesses()->where('businesses.id', $business->id)->exists();
-            if (! $hasAccess || $user->role !== 'admin') {
-                abort(403, 'غير مصرح لك بإدارة قنوات هذا المتجر.');
-            }
-        }
     }
 }

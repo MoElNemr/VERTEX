@@ -288,29 +288,6 @@ class WebhookSimulatorController extends Controller
             abort(403, 'Webhook simulator is disabled in this environment.');
         }
 
-        $user = $request->user('web') ?: $request->user('team');
-        if (! $user) {
-            abort(401);
-        }
-
-        if ($request->user('web') && (bool) $request->user('web')->is_super_admin) {
-            return;
-        }
-
-        $hasAccess = Business::where('id', $business->id)
-            ->where(function ($q) use ($user, $request) {
-                if ($request->user('web')) {
-                    $q->where('user_id', $user->id);
-                } else {
-                    $q->whereHas('teamMembers', function ($tmQ) use ($user) {
-                        $tmQ->where('team_members.id', $user->id)
-                            ->where('is_active', true);
-                    });
-                }
-            })->exists();
-
-        if (! $hasAccess) {
-            abort(403, 'غير مصرح لك بإجراء محاكاة لهذا المتجر.');
-        }
+        $this->authorizeActor('view', $business, $request);
     }
 }

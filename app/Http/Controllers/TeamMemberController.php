@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Business;
 use App\Models\TeamMember;
+use App\Services\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,33 +13,90 @@ use Inertia\Response;
 class TeamMemberController extends Controller
 {
     /**
-     * Get authenticated owner ID with role check.
+     * Get authenticated owner ID with per-store admin role check.
      */
     protected function getAuthorizedOwnerId(Request $request): int
     {
-        $user = $request->user('web') ?: $request->user('team');
-
-        if (! $user) {
-            abort(401);
-        }
+        $actor = $this->resolveActor($request);
 
         if ($request->user('web')) {
-            if ((bool) $request->user('web')->is_super_admin && session('current_business_id')) {
-                $currentBiz = Business::find(session('current_business_id'));
+            $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
+            if ((bool) $actor->is_super_admin && $currentBusinessId) {
+                $currentBiz = Business::find($currentBusinessId);
                 if ($currentBiz) {
                     return $currentBiz->user_id;
                 }
             }
 
-            return $user->id;
+            return $actor->id;
         }
 
-        // Team guard: only admin can manage team
-        if ($user->role !== 'admin') {
+        /** @var TeamMember $actor */
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
+        $isAdminInCurrentStore = $currentBusinessId
+            ? $actor->hasBusinessRole((int) $currentBusinessId, ['admin'])
+            : ($actor->is_active && $actor->businesses()->wherePivot('role', 'admin')->exists());
+
+        if (! $isAdminInCurrentStore) {
             abort(403, 'غير مصرح لك بإدارة فريق العمل. الصلاحية متاحة للمسؤولين فقط.');
         }
 
-        return $user->user_id;
+        return $actor->user_id;
+    }
+
+    /**
+     * Determine whether a team member holds an admin role in any assigned store or legacy column.
+     */
+    protected function memberHasAnyAdminRole(TeamMember $teamMember): bool
+    {
+        if ($teamMember->businesses()->wherePivot('role', 'admin')->exists()) {
+            return true;
+        }
+
+        return $teamMember->role === 'admin' && ! $teamMember->businesses()->exists();
+    }
+
+    /**
+     * Normalize incoming store role assignments from either `assignments` or legacy `business_ids` + `role`.
+     *
+     * @return array<int, array{role: string}>
+     */
+    protected function normalizeSyncData(array $validated): array
+    {
+        $syncData = [];
+
+        if (! empty($validated['assignments'])) {
+            foreach ($validated['assignments'] as $assignment) {
+                $syncData[(int) $assignment['business_id']] = ['role' => $assignment['role']];
+            }
+
+            return $syncData;
+        }
+
+        $role = $validated['role'] ?? 'agent';
+        foreach ($validated['business_ids'] as $businessId) {
+            $syncData[(int) $businessId] = ['role' => $role];
+        }
+
+        return $syncData;
+    }
+
+    /**
+     * Resolve primary fallback role for the legacy `team_members.role` column.
+     *
+     * @param  array<int, array{role: string}>  $syncData
+     */
+    protected function resolvePrimaryRole(array $syncData): string
+    {
+        $roles = collect($syncData)->pluck('role');
+        if ($roles->contains('admin')) {
+            return 'admin';
+        }
+        if ($roles->contains('supervisor')) {
+            return 'supervisor';
+        }
+
+        return $roles->first() ?? 'agent';
     }
 
     /**
@@ -47,22 +105,31 @@ class TeamMemberController extends Controller
     public function index(Request $request): Response
     {
         $ownerId = $this->getAuthorizedOwnerId($request);
+        $actingTeamMember = $request->user('team');
 
-        $businesses = Business::where('user_id', $ownerId)
-            ->select(['id', 'name'])
-            ->get();
+        $businesses = $actingTeamMember
+            ? $actingTeamMember->businesses()
+                ->wherePivot('role', 'admin')
+                ->select(['businesses.id', 'businesses.name'])
+                ->get()
+            : Business::where('user_id', $ownerId)
+                ->select(['id', 'name'])
+                ->get();
 
         $query = TeamMember::where('user_id', $ownerId)
             ->with(['businesses:id,name']);
 
-        if ($request->filled('role')) {
-            $query->where('role', $request->role);
-        }
+        if ($request->filled('role') || $request->filled('business_id')) {
+            $filterRole = $request->input('role');
+            $filterBusinessId = $request->input('business_id');
 
-        if ($request->filled('business_id')) {
-            $businessId = $request->business_id;
-            $query->whereHas('businesses', function ($bQ) use ($businessId) {
-                $bQ->where('businesses.id', $businessId);
+            $query->whereHas('businesses', function ($bQ) use ($filterRole, $filterBusinessId) {
+                if ($filterBusinessId) {
+                    $bQ->where('businesses.id', $filterBusinessId);
+                }
+                if ($filterRole) {
+                    $bQ->where('business_team_member.role', $filterRole);
+                }
             });
         }
 
@@ -76,13 +143,22 @@ class TeamMemberController extends Controller
 
         $members = $query->latest()->get();
 
-        // إحصائيات الفريق
-        $allMembers = TeamMember::where('user_id', $ownerId)->get();
+        $allMembers = TeamMember::where('user_id', $ownerId)->with('businesses:id,name')->get();
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
+
+        $effectiveRoles = $allMembers->map(function (TeamMember $member) use ($currentBusinessId) {
+            if ($currentBusinessId && ($pivotRole = $member->roleForBusiness((int) $currentBusinessId))) {
+                return $pivotRole;
+            }
+
+            return $member->businesses->first()?->pivot?->role ?? $member->role;
+        });
+
         $stats = [
             'total' => $allMembers->count(),
-            'admins' => $allMembers->where('role', 'admin')->count(),
-            'supervisors' => $allMembers->where('role', 'supervisor')->count(),
-            'agents' => $allMembers->where('role', 'agent')->count(),
+            'admins' => $effectiveRoles->filter(fn (string $r) => $r === 'admin')->count(),
+            'supervisors' => $effectiveRoles->filter(fn (string $r) => $r === 'supervisor')->count(),
+            'agents' => $effectiveRoles->filter(fn (string $r) => $r === 'agent')->count(),
             'active' => $allMembers->where('is_active', true)->count(),
         ];
 
@@ -112,32 +188,41 @@ class TeamMemberController extends Controller
                 'unique:users,email',
             ],
             'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', 'in:admin,supervisor,agent'],
-            'business_ids' => ['required', 'array', 'min:1'],
-            'business_ids.*' => ['exists:businesses,id'],
+            'assignments' => ['required_without:business_ids', 'array', 'min:1'],
+            'assignments.*.business_id' => ['required_with:assignments', 'integer', 'exists:businesses,id'],
+            'assignments.*.role' => ['required_with:assignments', 'in:admin,supervisor,agent'],
+            'role' => ['required_without:assignments', 'nullable', 'in:admin,supervisor,agent'],
+            'business_ids' => ['required_without:assignments', 'array', 'min:1'],
+            'business_ids.*' => ['integer', 'exists:businesses,id'],
         ], [
             'email.unique' => 'البريد الإلكتروني مسجل مسبقاً في النظام.',
-            'business_ids.required' => 'يجب ربط العضو بمتجر واحد على الأقل.',
+            'business_ids.required_without' => 'يجب ربط العضو بمتجر واحد على الأقل.',
+            'assignments.required_without' => 'يجب ربط العضو بمتجر واحد على الأقل.',
             'password.min' => 'كلمة المرور يجب ألا تقل عن 8 خانات.',
         ]);
 
+        $syncData = $this->normalizeSyncData($validated);
+        $targetBusinessIds = array_keys($syncData);
+
         // التحقق الدقيق من عزل المستأجرين (Tenant Separation)
         $validBusinessCount = Business::where('user_id', $ownerId)
-            ->whereIn('id', $validated['business_ids'])
+            ->whereIn('id', $targetBusinessIds)
             ->count();
 
-        if ($validBusinessCount !== count($validated['business_ids'])) {
+        if ($validBusinessCount !== count($targetBusinessIds)) {
             abort(403, 'غير مصرح بربط متاجر لا تنتمي لحسابك.');
         }
 
-        if ($request->user('team')) {
-            $actingTeamMember = $request->user('team');
-            if ($validated['role'] === 'admin') {
+        if ($actingTeamMember = $request->user('team')) {
+            $assigningAdmin = collect($syncData)->contains(fn (array $pivot) => $pivot['role'] === 'admin');
+            if ($assigningAdmin) {
                 abort(403, 'فقط مالك الحساب يمكنه إنشاء مسؤولين جدد.');
             }
-            $allowedBusinessIds = $actingTeamMember->businesses()->pluck('businesses.id')->all();
-            if (array_diff($validated['business_ids'], $allowedBusinessIds)) {
-                abort(403, 'غير مصرح بربط متاجر لا تملك صلاحية الوصول إليها.');
+
+            foreach ($targetBusinessIds as $businessId) {
+                if (! $actingTeamMember->hasBusinessRole($businessId, ['admin'])) {
+                    abort(403, 'غير مصرح بربط متاجر لا تملك صلاحية الوصول إليها.');
+                }
             }
         }
 
@@ -146,11 +231,11 @@ class TeamMemberController extends Controller
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => $validated['password'],
-            'role' => $validated['role'],
+            'role' => $this->resolvePrimaryRole($syncData),
             'is_active' => true,
         ]);
 
-        $member->businesses()->sync($validated['business_ids']);
+        $member->businesses()->sync($syncData);
 
         return redirect()->route('team.index')->with('success', 'تم إنشاء حساب عضو الفريق بنجاح.');
     }
@@ -178,45 +263,68 @@ class TeamMemberController extends Controller
                 'unique:users,email',
             ],
             'password' => ['nullable', 'string', 'min:8'],
-            'role' => ['required', 'in:admin,supervisor,agent'],
             'is_active' => ['boolean'],
-            'business_ids' => ['required', 'array', 'min:1'],
-            'business_ids.*' => ['exists:businesses,id'],
+            'assignments' => ['required_without:business_ids', 'array', 'min:1'],
+            'assignments.*.business_id' => ['required_with:assignments', 'integer', 'exists:businesses,id'],
+            'assignments.*.role' => ['required_with:assignments', 'in:admin,supervisor,agent'],
+            'role' => ['required_without:assignments', 'nullable', 'in:admin,supervisor,agent'],
+            'business_ids' => ['required_without:assignments', 'array', 'min:1'],
+            'business_ids.*' => ['integer', 'exists:businesses,id'],
         ], [
             'email.unique' => 'البريد الإلكتروني مسجل مسبقاً في النظام.',
-            'business_ids.required' => 'يجب ربط العضو بمتجر واحد على الأقل.',
+            'business_ids.required_without' => 'يجب ربط العضو بمتجر واحد على الأقل.',
+            'assignments.required_without' => 'يجب ربط العضو بمتجر واحد على الأقل.',
         ]);
+
+        $syncData = $this->normalizeSyncData($validated);
+        $targetBusinessIds = array_keys($syncData);
 
         // التحقق من عزل المتاجر
         $validBusinessCount = Business::where('user_id', $ownerId)
-            ->whereIn('id', $validated['business_ids'])
+            ->whereIn('id', $targetBusinessIds)
             ->count();
 
-        if ($validBusinessCount !== count($validated['business_ids'])) {
+        if ($validBusinessCount !== count($targetBusinessIds)) {
             abort(403, 'غير مصرح بربط متاجر لا تنتمي لحسابك.');
         }
 
-        if ($request->user('team')) {
-            $actingTeamMember = $request->user('team');
-            if ($actingTeamMember->id === $teamMember->id && $validated['role'] !== $teamMember->role) {
-                abort(403, 'لا يمكنك تعديل دور حسابك بنفسك.');
-            }
-            if ($actingTeamMember->id !== $teamMember->id && $teamMember->role === 'admin') {
+        if ($actingTeamMember = $request->user('team')) {
+            if ($actingTeamMember->id !== $teamMember->id && $this->memberHasAnyAdminRole($teamMember)) {
                 abort(403, 'فقط مالك الحساب يمكنه تعديل بيانات المسؤولين الآخرين.');
             }
-            if ($validated['role'] === 'admin' && $teamMember->role !== 'admin') {
-                abort(403, 'فقط مالك الحساب يمكنه ترقية أعضاء إلى مسؤولين.');
+
+            foreach ($targetBusinessIds as $businessId) {
+                if (! $actingTeamMember->hasBusinessRole($businessId, ['admin'])) {
+                    abort(403, 'غير مصرح بربط متاجر لا تملك صلاحية الوصول إليها.');
+                }
+
+                $newRole = $syncData[$businessId]['role'];
+                $existingRole = $teamMember->roleForBusiness($businessId);
+
+                if ($actingTeamMember->id === $teamMember->id && $newRole !== $existingRole) {
+                    abort(403, 'لا يمكنك تعديل دور حسابك بنفسك.');
+                }
+
+                if ($newRole === 'admin' && $existingRole !== 'admin') {
+                    abort(403, 'فقط مالك الحساب يمكنه ترقية أعضاء إلى مسؤولين.');
+                }
             }
-            $allowedBusinessIds = $actingTeamMember->businesses()->pluck('businesses.id')->all();
-            if (array_diff($validated['business_ids'], $allowedBusinessIds)) {
-                abort(403, 'غير مصرح بربط متاجر لا تملك صلاحية الوصول إليها.');
+
+            if ($actingTeamMember->id === $teamMember->id) {
+                $existingIds = $teamMember->businesses()->pluck('businesses.id')->map(fn ($id) => (int) $id)->all();
+                sort($existingIds);
+                $requestedIds = $targetBusinessIds;
+                sort($requestedIds);
+                if ($existingIds !== $requestedIds) {
+                    abort(403, 'لا يمكنك تعديل متاجر حسابك بنفسك.');
+                }
             }
         }
 
         $updateData = [
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'role' => $validated['role'],
+            'role' => $this->resolvePrimaryRole($syncData),
             'is_active' => $request->boolean('is_active', true),
         ];
 
@@ -225,7 +333,8 @@ class TeamMemberController extends Controller
         }
 
         $teamMember->update($updateData);
-        $teamMember->businesses()->sync($validated['business_ids']);
+        $teamMember->businesses()->sync($syncData);
+        $teamMember->clearBusinessRoleCache();
 
         return redirect()->route('team.index')->with('success', 'تم تحديث بيانات العضو بنجاح.');
     }
@@ -241,8 +350,14 @@ class TeamMemberController extends Controller
             abort(403, 'غير مصرح بتعديل هذا العضو.');
         }
 
-        if ($request->user('team') && $request->user('team')->id === $teamMember->id) {
-            return back()->with('error', 'لا يمكنك تغيير حالة حسابك الحالي.');
+        if ($request->user('team')) {
+            if ($request->user('team')->id === $teamMember->id) {
+                return back()->with('error', 'لا يمكنك تغيير حالة حسابك الحالي.');
+            }
+
+            if ($this->memberHasAnyAdminRole($teamMember)) {
+                abort(403, 'فقط مالك الحساب يمكنه تعطيل أو تفعيل المسؤولين الآخرين.');
+            }
         }
 
         $teamMember->update([
@@ -265,8 +380,14 @@ class TeamMemberController extends Controller
             abort(403, 'غير مصرح بحذف هذا العضو.');
         }
 
-        if ($request->user('team') && $request->user('team')->id === $teamMember->id) {
-            return back()->with('error', 'لا يمكنك حذف حسابك الحالي.');
+        if ($request->user('team')) {
+            if ($request->user('team')->id === $teamMember->id) {
+                return back()->with('error', 'لا يمكنك حذف حسابك الحالي.');
+            }
+
+            if ($this->memberHasAnyAdminRole($teamMember)) {
+                abort(403, 'فقط مالك الحساب يمكنه حذف المسؤولين الآخرين.');
+            }
         }
 
         $teamMember->businesses()->detach();

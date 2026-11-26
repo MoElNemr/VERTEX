@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\TeamMember;
+use App\Services\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,13 +65,14 @@ class TeamAuthenticatedSessionController extends Controller
             ]);
         }
 
-        if (! Auth::guard('team')->attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::guard('team')->attempt([...$credentials, 'is_active' => true], $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey);
             throw ValidationException::withMessages([
                 'email' => 'بيانات الدخول غير صحيحة. يرجى التأكد من البريد وكلمة المرور.',
             ]);
         }
 
+        Auth::guard('web')->logout();
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 
@@ -80,6 +82,7 @@ class TeamAuthenticatedSessionController extends Controller
 
         if ($firstBusiness) {
             session(['current_business_id' => $firstBusiness->id]);
+            app(TenantContext::class)->set($firstBusiness->id);
         }
 
         return redirect()->intended(route('inbox.index', absolute: false));

@@ -17,12 +17,24 @@ Broadcast::channel('business.{businessId}', function ($user, $businessId) {
             return true;
         }
 
-        return $authUser->businesses()->where('businesses.id', $businessId)->exists();
+        return $authUser->businesses()->where('businesses.id', (int) $businessId)->exists();
     }
 
     if ($authUser instanceof TeamMember) {
-        return $authUser->businesses()->where('businesses.id', $businessId)->exists();
+        return $authUser->hasBusinessRole((int) $businessId, ['admin', 'supervisor']);
     }
 
     return false;
+}, ['guards' => ['web', 'team']]);
+
+Broadcast::channel('business.{businessId}.agent.{agentId}', function ($user, $businessId, $agentId) {
+    $authUser = Auth::guard('team')->user() ?? $user;
+
+    if (! $authUser instanceof TeamMember) {
+        return false;
+    }
+
+    return (int) $authUser->id === (int) $agentId
+        && (bool) $authUser->is_active
+        && $authUser->businesses()->where('businesses.id', (int) $businessId)->exists();
 }, ['guards' => ['web', 'team']]);

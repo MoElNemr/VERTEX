@@ -12,6 +12,7 @@ use App\Models\Message;
 use App\Models\QuickReply;
 use App\Services\AiService;
 use App\Services\Channels\ChannelManager;
+use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,35 +23,15 @@ use Inertia\Response;
 class InboxController extends Controller
 {
     /**
-     * Check if user/agent is authorized to access conversation.
+     * Sync active business session/context when an owner opens a conversation from another store.
      */
-    protected function authorizeConversation(Request $request, Conversation $conversation): void
+    protected function syncOwnerTenantContext(Request $request, Conversation $conversation): void
     {
-        $currentBusinessId = session('current_business_id');
-        $user = $request->user('web');
-        $teamMember = $request->user('team');
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
 
-        $convBusiness = Business::find($conversation->business_id);
-        if (! $convBusiness) {
-            abort(404, 'المتجر غير موجود.');
-        }
-
-        $isOwner = $user && ($convBusiness->user_id === $user->id || (bool) $user->is_super_admin);
-        $isTeam = $teamMember && $convBusiness->teamMembers()->where('team_members.id', $teamMember->id)->exists();
-
-        if (! $isOwner && ! $isTeam) {
-            abort(403, 'غير مصرح لك بالوصول لمحادثات هذا المتجر.');
-        }
-
-        // مزامنة معرف المتجر النشط في الجلسة إذا كان المالك يتنقل بين متاجره
-        if ((int) $currentBusinessId !== $conversation->business_id && $isOwner) {
+        if ($request->user('web') && (int) $currentBusinessId !== (int) $conversation->business_id) {
             session(['current_business_id' => $conversation->business_id]);
-        }
-
-        if ($teamMember && $teamMember->role === 'agent') {
-            if ($conversation->assigned_to !== $teamMember->id) {
-                abort(403, 'هذه المحادثة غير مخصصة لك.');
-            }
+            app(TenantContext::class)->set($conversation->business_id);
         }
     }
 
@@ -59,15 +40,17 @@ class InboxController extends Controller
      */
     public function index(Request $request): Response|RedirectResponse
     {
-        $currentBusinessId = session('current_business_id');
+        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id');
 
         if (! $currentBusinessId) {
             return redirect()->route('businesses.index');
         }
 
         $business = Business::findOrFail($currentBusinessId);
-        $user = $request->user('web') ?: $request->user('team');
-        $isAgent = $request->user('team') && $user->role === 'agent';
+        $this->authorizeActor('view', $business, $request);
+
+        $teamMember = $request->user('team');
+        $isAgent = $teamMember !== null && $teamMember->roleForBusiness((int) $business->id) === 'agent';
 
         // جلب المحادثات الخاصة بالبيزنس الحالي مع مراعاة عزل الوكلاء
         $conversationsQuery = Conversation::where('business_id', $business->id)
@@ -77,15 +60,15 @@ class InboxController extends Controller
 
         if ($isAgent) {
             // الوكيل يرى فقط المحادثات المخصصة له
-            $conversationsQuery->where('assigned_to', $user->id);
+            $conversationsQuery->where('assigned_to', $teamMember->id);
         }
 
         $conversations = $conversationsQuery->get();
 
         // جلب أعضاء فريق المتجر لإمكانية إسناد المحادثات (للمسؤول والمشرف والمالك)
         $teamMembers = $business->teamMembers()
-            ->where('is_active', true)
-            ->select(['team_members.id', 'team_members.name', 'team_members.role'])
+            ->where('team_members.is_active', true)
+            ->select(['team_members.id', 'team_members.name', 'business_team_member.role as role'])
             ->get();
 
         // جلب الردود السريعة الخاصة بالبيزنس
@@ -112,7 +95,8 @@ class InboxController extends Controller
      */
     public function messages(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeConversation($request, $conversation);
+        $this->authorizeActor('view', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         // تصفير عداد غير المقروء
         $conversation->update(['unread_count' => 0]);
@@ -133,7 +117,8 @@ class InboxController extends Controller
      */
     public function sendMessage(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeConversation($request, $conversation);
+        $this->authorizeActor('reply', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         $validated = $request->validate([
             'body' => ['required', 'string'],
@@ -175,7 +160,8 @@ class InboxController extends Controller
      */
     public function updateStatus(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeConversation($request, $conversation);
+        $this->authorizeActor('updateStatus', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         $validated = $request->validate([
             'status' => ['required', 'in:open,closed,pending'],
@@ -198,19 +184,8 @@ class InboxController extends Controller
      */
     public function assignAgent(Request $request, Conversation $conversation): JsonResponse
     {
-        $currentBusinessId = session('current_business_id');
-
-        if ($conversation->business_id !== (int) $currentBusinessId) {
-            abort(403, 'غير مصرح.');
-        }
-
-        $user = $request->user('web') ?: $request->user('team');
-        $isAgent = $request->user('team') && $user->role === 'agent';
-
-        // الوكيل لا يستطيع تغيير إسناد المحادثة
-        if ($isAgent) {
-            abort(403, 'لا يملك الوكيل صلاحية تغيير إسناد المحادثات.');
-        }
+        $this->authorizeActor('assign', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         $validated = $request->validate([
             'assigned_to' => ['nullable', 'integer'],
@@ -218,9 +193,10 @@ class InboxController extends Controller
 
         if (! empty($validated['assigned_to'])) {
             // التحقق من أن العضو ينتمي لنفس المتجر (عزل المستأجرين)
-            $business = Business::findOrFail($currentBusinessId);
+            $business = Business::findOrFail($conversation->business_id);
             $belongsToBusiness = $business->teamMembers()
                 ->where('team_members.id', $validated['assigned_to'])
+                ->where('team_members.is_active', true)
                 ->exists();
 
             if (! $belongsToBusiness) {
@@ -245,14 +221,15 @@ class InboxController extends Controller
      */
     public function transfer(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeConversation($request, $conversation);
+        $this->authorizeActor('transfer', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         $validated = $request->validate([
             'target_business_id' => ['required', 'integer', 'exists:businesses,id'],
         ]);
 
         $targetBusiness = Business::findOrFail($validated['target_business_id']);
-        $currentBusiness = Business::findOrFail(session('current_business_id'));
+        $currentBusiness = Business::findOrFail($conversation->business_id);
 
         // Ensure the target business belongs to the same owner
         if ($targetBusiness->user_id !== $currentBusiness->user_id) {
@@ -319,7 +296,8 @@ class InboxController extends Controller
      */
     public function suggestReply(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeConversation($request, $conversation);
+        $this->authorizeActor('reply', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         $setting = BusinessAiSetting::where('business_id', $conversation->business_id)->first();
         if (! $setting || ! $setting->ai_enabled) {
@@ -336,7 +314,8 @@ class InboxController extends Controller
      */
     public function summarize(Request $request, Conversation $conversation): JsonResponse
     {
-        $this->authorizeConversation($request, $conversation);
+        $this->authorizeActor('view', $conversation, $request);
+        $this->syncOwnerTenantContext($request, $conversation);
 
         $setting = BusinessAiSetting::where('business_id', $conversation->business_id)->first();
         if (! $setting) {

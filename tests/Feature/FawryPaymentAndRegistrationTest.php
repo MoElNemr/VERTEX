@@ -280,15 +280,23 @@ class FawryPaymentAndRegistrationTest extends TestCase
         $response->assertSessionHasErrors(['plan_id', 'billing_cycle']);
     }
 
-    public function test_unpaid_user_cannot_access_businesses_and_is_redirected_to_subscription(): void
+    public function test_unpaid_user_enters_read_only_mode_and_cannot_create_business(): void
     {
         $user = User::factory()->unpaid()->create();
         // User has no active subscription
 
-        $response = $this->actingAs($user)->get('/businesses');
+        $readResponse = $this->actingAs($user)->get('/businesses');
+        $readResponse->assertOk();
+        $readResponse->assertInertia(fn ($page) => $page
+            ->where('subscription_state.is_active', false)
+            ->where('subscription_state.is_read_only', true)
+        );
 
-        $response->assertRedirect(route('subscription.index'));
-        $response->assertSessionHas('error');
+        $writeResponse = $this->actingAs($user)->from('/businesses')->post('/businesses', [
+            'name' => 'Blocked Store',
+        ]);
+        $writeResponse->assertRedirect('/businesses');
+        $writeResponse->assertSessionHas('error', 'انتهى اشتراكك. حسابك في وضع القراءة فقط، يرجى تجديد الباقة للمتابعة.');
     }
 
     public function test_simulation_is_forbidden_in_live_mode(): void
