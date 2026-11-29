@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class PhaseTwoSecurityAndRolesTest extends TestCase
@@ -60,17 +61,24 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
         ]);
         $member->businesses()->attach($store->id, ['role' => 'agent']);
 
-        $response = $this->post(route('login'), [
+        $response = $this->postJson('/api/v1/auth/login', [
             'email' => 'disabled_main@example.com',
             'password' => 'secret1234',
         ]);
 
-        $response->assertSessionHasErrors('email');
-        $this->assertGuest('team');
-        $this->assertGuest('web');
+        $response->assertStatus(403)
+            ->assertJsonPath('code', 'ACCOUNT_DISABLED');
+        $this->assertCount(0, $member->fresh()->tokens);
+
+        $teamRes = $this->postJson('/api/v1/auth/team/login', [
+            'email' => 'disabled_main@example.com',
+            'password' => 'secret1234',
+        ]);
+        $teamRes->assertStatus(403)
+            ->assertJsonStructure(['message']);
     }
 
-    public function test_deactivated_team_member_with_existing_session_is_logged_out_without_sql_crash(): void
+    public function test_deactivated_team_member_with_existing_token_is_blocked_without_sql_crash(): void
     {
         $owner = $this->createActiveOwner();
         $store = Business::create(['user_id' => $owner->id, 'name' => 'Store A']);
@@ -85,15 +93,17 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
         ]);
         $member->businesses()->attach($store->id, ['role' => 'agent']);
 
-        $response = $this->actingAs($member, 'team')
-            ->get(route('inbox.index'));
+        $token = $member->createToken('test-team', ['role:team'])->plainTextToken;
 
-        $response->assertRedirect(route('team.login'));
-        $response->assertSessionHas('error');
-        $this->assertGuest('team');
+        $response = $this->withToken($token)
+            ->getJson('/api/v1/inbox');
+
+        $response->assertStatus(403)
+            ->assertJsonPath('code', 'ACCOUNT_DISABLED');
+        $this->assertCount(0, $member->fresh()->tokens);
     }
 
-    public function test_per_store_roles_update_inertia_auth_and_permissions_dynamically(): void
+    public function test_per_store_roles_update_bootstrap_auth_and_permissions_dynamically(): void
     {
         $owner = $this->createActiveOwner();
         $storeA = Business::create(['user_id' => $owner->id, 'name' => 'Store A']);
@@ -127,66 +137,51 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
             'assigned_to' => null,
         ]);
 
+        Sanctum::actingAs($member, ['role:team']);
+
         // In Store A: acting member is admin
-        $resA = $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeA->id])
-            ->get(route('team.index', ['role' => 'agent']));
+        $resA = $this->withHeaders(['X-Business-Id' => $storeA->id])
+            ->getJson('/api/v1/bootstrap');
 
-        $resA->assertOk();
-        $resA->assertInertia(fn ($page) => $page
-            ->where('auth.role', 'admin')
-            ->where('auth.can_manage_channels', true)
-            ->where('auth.can_manage_team', true)
-            ->where('auth.can_view_all_conversations', true)
-        );
+        $resA->assertOk()
+            ->assertJsonPath('data.auth.role', 'admin')
+            ->assertJsonPath('data.auth.can_manage_channels', true)
+            ->assertJsonPath('data.auth.can_manage_team', true)
+            ->assertJsonPath('data.auth.can_view_all_conversations', true);
 
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeA->id])
-            ->get(route('channels.index', $storeA->id))
+        $this->withHeaders(['X-Business-Id' => $storeA->id])
+            ->getJson("/api/v1/businesses/{$storeA->id}/channels")
             ->assertOk();
 
         // Switch to Store B: role dynamically becomes agent
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeA->id])
-            ->post(route('businesses.switch', $storeB->id))
-            ->assertRedirect();
+        $switchRes = $this->withHeaders(['X-Business-Id' => $storeA->id])
+            ->postJson("/api/v1/businesses/{$storeB->id}/switch");
 
-        $resB = $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeB->id])
-            ->get(route('inbox.index'));
-
-        $resB->assertOk();
-        $resB->assertInertia(fn ($page) => $page
-            ->where('auth.role', 'agent')
-            ->where('auth.can_manage_channels', false)
-            ->where('auth.can_manage_team', false)
-            ->where('auth.can_view_all_conversations', false)
-        );
+        $switchRes->assertOk()
+            ->assertJsonPath('data.bootstrap.auth.role', 'agent')
+            ->assertJsonPath('data.bootstrap.auth.can_manage_channels', false)
+            ->assertJsonPath('data.bootstrap.auth.can_manage_team', false)
+            ->assertJsonPath('data.bootstrap.auth.can_view_all_conversations', false);
 
         // Forbidden from admin/supervisor actions in Store B
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeB->id])
-            ->get(route('channels.index', $storeB->id))
+        $this->withHeaders(['X-Business-Id' => $storeB->id])
+            ->getJson("/api/v1/businesses/{$storeB->id}/channels")
             ->assertForbidden();
 
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeB->id])
-            ->get(route('team.index'))
+        $this->withHeaders(['X-Business-Id' => $storeB->id])
+            ->getJson('/api/v1/team')
             ->assertForbidden();
 
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeB->id])
-            ->patchJson(route('inbox.assign', $convB->id), ['assigned_to' => $member->id])
+        $this->withHeaders(['X-Business-Id' => $storeB->id])
+            ->patchJson("/api/v1/inbox/{$convB->id}/assign", ['assigned_to' => $member->id])
             ->assertForbidden();
 
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeB->id])
-            ->postJson(route('inbox.transfer', $convB->id), ['target_business_id' => $storeA->id])
+        $this->withHeaders(['X-Business-Id' => $storeB->id])
+            ->postJson("/api/v1/inbox/{$convB->id}/transfer", ['target_business_id' => $storeA->id])
             ->assertForbidden();
 
-        $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $storeB->id])
-            ->getJson(route('inbox.messages', $convB->id))
+        $this->withHeaders(['X-Business-Id' => $storeB->id])
+            ->getJson("/api/v1/inbox/{$convB->id}/messages")
             ->assertForbidden();
     }
 
@@ -196,17 +191,17 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
         $storeA = Business::create(['user_id' => $owner->id, 'name' => 'Store A']);
         $storeB = Business::create(['user_id' => $owner->id, 'name' => 'Store B']);
 
-        $this->actingAs($owner, 'web')
-            ->post(route('team.store'), [
-                'name' => 'Hybrid Member',
-                'email' => 'hybrid@example.com',
-                'password' => 'secret1234',
-                'assignments' => [
-                    ['business_id' => $storeA->id, 'role' => 'admin'],
-                    ['business_id' => $storeB->id, 'role' => 'agent'],
-                ],
-            ])
-            ->assertRedirect(route('team.index'));
+        Sanctum::actingAs($owner, ['role:owner']);
+
+        $this->postJson('/api/v1/team', [
+            'name' => 'Hybrid Member',
+            'email' => 'hybrid@example.com',
+            'password' => 'secret1234',
+            'assignments' => [
+                ['business_id' => $storeA->id, 'role' => 'admin'],
+                ['business_id' => $storeB->id, 'role' => 'agent'],
+            ],
+        ])->assertCreated();
 
         $hybrid = TeamMember::where('email', 'hybrid@example.com')->firstOrFail();
         $this->assertSame('admin', $hybrid->roleForBusiness($storeA->id));
@@ -224,15 +219,15 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
         ]);
         $otherAdmin->businesses()->attach($storeA->id, ['role' => 'admin']);
 
+        Sanctum::actingAs($hybrid, ['role:team']);
+
         // Team admin cannot toggle or delete another admin
-        $this->actingAs($hybrid, 'team')
-            ->withSession(['current_business_id' => $storeA->id])
-            ->patch(route('team.toggle-status', $otherAdmin->id))
+        $this->withHeaders(['X-Business-Id' => $storeA->id])
+            ->patchJson("/api/v1/team/{$otherAdmin->id}/toggle-status")
             ->assertForbidden();
 
-        $this->actingAs($hybrid, 'team')
-            ->withSession(['current_business_id' => $storeA->id])
-            ->delete(route('team.destroy', $otherAdmin->id))
+        $this->withHeaders(['X-Business-Id' => $storeA->id])
+            ->deleteJson("/api/v1/team/{$otherAdmin->id}")
             ->assertForbidden();
     }
 
@@ -251,10 +246,12 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
         ]);
         $member->businesses()->attach($store->id, ['role' => 'agent']);
 
-        foreach (['businesses.index', 'subscription.index', 'profile.edit'] as $routeName) {
-            $response = $this->actingAs($member, 'team')->get(route($routeName));
-            $this->assertNotEquals(500, $response->getStatusCode(), "Route {$routeName} crashed for team guard");
-            $response->assertRedirect(route('login'));
+        Sanctum::actingAs($member, ['role:team']);
+
+        foreach (['/api/v1/businesses', '/api/v1/subscription', '/api/v1/profile'] as $uri) {
+            $response = $this->getJson($uri);
+            $this->assertNotEquals(500, $response->getStatusCode(), "URI {$uri} crashed for team guard");
+            $response->assertForbidden();
         }
     }
 
@@ -275,74 +272,68 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
             'status' => 'open',
         ]);
 
+        Sanctum::actingAs($owner, ['role:owner']);
+
         // Read endpoints succeed in Read-Only Mode
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->get(route('dashboard'))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson('/api/v1/bootstrap')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('subscription_state.is_read_only', true));
+            ->assertJsonPath('data.subscription_state.is_read_only', true);
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->get(route('inbox.index'))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson('/api/v1/dashboard')
             ->assertOk();
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->getJson(route('inbox.messages', $conversation->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson('/api/v1/inbox')
             ->assertOk();
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->get(route('contacts.index'))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson("/api/v1/inbox/{$conversation->id}/messages")
             ->assertOk();
 
-        // JSON write endpoints return 402
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->postJson(route('inbox.send', $conversation->id), ['body' => 'Hello'])
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson('/api/v1/contacts')
+            ->assertOk();
+
+        // API write endpoints return 402 with Arabic read-only message
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/messages", ['body' => 'Hello'])
             ->assertStatus(402)
-            ->assertJson(['message' => EnsureWritableSubscription::READ_ONLY_MESSAGE]);
+            ->assertJsonPath('message', EnsureWritableSubscription::READ_ONLY_MESSAGE);
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->postJson(route('inbox.ai-suggest', $conversation->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/ai-suggest")
             ->assertStatus(402);
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->postJson(route('inbox.summarize', $conversation->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/summarize")
             ->assertStatus(402);
 
-        // Inertia/form write endpoints redirect back with Arabic read-only error
-        $this->actingAs($owner, 'web')
-            ->from(route('team.index'))
-            ->withSession(['current_business_id' => $business->id])
-            ->post(route('team.store'), [
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson('/api/v1/team', [
                 'name' => 'New Member',
                 'email' => 'blocked_member@example.com',
                 'password' => 'secret1234',
-                'role' => 'agent',
-                'business_ids' => [$business->id],
+                'assignments' => [['business_id' => $business->id, 'role' => 'agent']],
             ])
-            ->assertRedirect(route('team.index'))
-            ->assertSessionHas('error', EnsureWritableSubscription::READ_ONLY_MESSAGE);
+            ->assertStatus(402)
+            ->assertJsonPath('message', EnsureWritableSubscription::READ_ONLY_MESSAGE);
     }
 
-    public function test_untrusted_x_business_id_header_is_ignored(): void
+    public function test_untrusted_x_business_id_header_is_rejected(): void
     {
         $owner1 = $this->createActiveOwner();
         $owner2 = $this->createActiveOwner();
-        $store1 = Business::create(['user_id' => $owner1->id, 'name' => 'Owner 1 Store']);
+        Business::create(['user_id' => $owner1->id, 'name' => 'Owner 1 Store']);
         $store2 = Business::create(['user_id' => $owner2->id, 'name' => 'Owner 2 Store']);
 
-        $response = $this->actingAs($owner1, 'web')
-            ->withSession(['current_business_id' => $store1->id])
-            ->withHeader('X-Business-Id', (string) $store2->id)
-            ->get(route('inbox.index'));
+        Sanctum::actingAs($owner1, ['role:owner']);
 
-        $response->assertOk();
-        $response->assertInertia(fn ($page) => $page->where('currentBusiness.id', $store1->id));
+        $response = $this->withHeader('X-Business-Id', (string) $store2->id)
+            ->getJson('/api/v1/inbox');
+
+        $response->assertStatus(403);
     }
 
     public function test_broadcast_channels_and_agent_isolation_events(): void
@@ -422,18 +413,18 @@ class PhaseTwoSecurityAndRolesTest extends TestCase
         SystemSetting::set('groq_enabled', true, 'groq');
         SystemSetting::set('groq_api_key', 'gsk_central_test_key', 'groq');
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $store->id])
-            ->get(route('inbox.index'))
+        Sanctum::actingAs($owner, ['role:owner']);
+
+        $this->withHeaders(['X-Business-Id' => $store->id])
+            ->getJson('/api/v1/bootstrap')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('has_ai', true));
+            ->assertJsonPath('data.has_ai', true);
 
         SystemSetting::set('groq_enabled', false, 'groq');
 
-        $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $store->id])
-            ->get(route('inbox.index'))
+        $this->withHeaders(['X-Business-Id' => $store->id])
+            ->getJson('/api/v1/bootstrap')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('has_ai', false));
+            ->assertJsonPath('data.has_ai', false);
     }
 }

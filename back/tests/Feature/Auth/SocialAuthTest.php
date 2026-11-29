@@ -3,8 +3,10 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\Plan;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\MetaOAuthService;
+use App\Services\OAuthHandoffService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
 use Tests\TestCase;
@@ -13,32 +15,38 @@ class SocialAuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_redirect_to_facebook_sets_state_and_redirects(): void
+    public function test_facebook_url_endpoint_sets_stateless_state_and_returns_url(): void
     {
-        $response = $this->get(route('auth.facebook.redirect'));
+        SystemSetting::set('meta_app_id', '1234567890');
+        SystemSetting::set('meta_app_secret', 'meta_secret_key', true);
 
-        $response->assertRedirect();
-        $this->assertTrue(session()->has('fb_auth_state'));
-        $targetUrl = $response->headers->get('Location');
+        $response = $this->getJson('/api/v1/auth/facebook/url?client=web');
+
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['url']]);
+
+        $targetUrl = (string) $response->json('data.url');
         $this->assertStringContainsString('facebook.com', $targetUrl);
         $this->assertStringContainsString('public_profile', $targetUrl);
     }
 
-    public function test_callback_with_state_mismatch_fails(): void
+    public function test_callback_with_state_mismatch_fails_via_handoff(): void
     {
-        session(['fb_auth_state' => 'expected_state_123']);
-
         $response = $this->get(route('auth.facebook.callback', [
             'code' => 'fake_code',
             'state' => 'wrong_state_456',
         ]));
 
-        $response->assertRedirect(route('login'));
-        $response->assertSessionHas('error');
-        $this->assertGuest('web');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
     }
 
-    public function test_callback_creates_new_user_and_logs_in(): void
+    public function test_callback_creates_new_user_and_issues_token_on_handoff_exchange(): void
     {
         Plan::create([
             'name' => 'Standard Plan',
@@ -67,15 +75,24 @@ class SocialAuthTest extends TestCase
 
         $this->app->instance(MetaOAuthService::class, $mockMetaService);
 
-        session(['fb_auth_state' => 'secure_state_val']);
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'facebook_login',
+            'client' => 'web',
+        ]);
 
         $response = $this->get(route('auth.facebook.callback', [
             'code' => 'valid_code',
-            'state' => 'secure_state_val',
+            'state' => $state,
         ]));
 
-        $response->assertRedirect(route('dashboard'));
-        $this->assertAuthenticated('web');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        $this->assertArrayHasKey('code', $query);
+
+        $exchange = $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code']]);
+        $exchange->assertOk()
+            ->assertJsonStructure(['data' => ['token', 'bootstrap']]);
 
         $user = User::where('email', 'ahmed.fb@example.com')->first();
         $this->assertNotNull($user);

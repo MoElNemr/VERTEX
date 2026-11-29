@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ChannelManagementTest extends TestCase
@@ -46,20 +47,23 @@ class ChannelManagementTest extends TestCase
         ]);
     }
 
-    public function test_owner_can_view_channels_page(): void
+    public function test_owner_can_view_channels_endpoint(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->get(route('channels.index', $this->business->id));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $res->assertOk();
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson("/api/v1/businesses/{$this->business->id}/channels");
+
+        $res->assertOk()
+            ->assertJsonPath('data.business.id', $this->business->id);
     }
 
-    public function test_unauthorized_user_cannot_access_channels_page(): void
+    public function test_unauthorized_user_cannot_access_channels_endpoint(): void
     {
         $otherUser = User::factory()->create();
+        Sanctum::actingAs($otherUser, ['role:owner']);
 
-        $res = $this->actingAs($otherUser)
-            ->get(route('channels.index', $this->business->id));
+        $res = $this->getJson("/api/v1/businesses/{$this->business->id}/channels");
 
         $res->assertStatus(403);
     }
@@ -78,12 +82,14 @@ class ChannelManagementTest extends TestCase
             ], 200),
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->post(route('channels.telegram.connect', $this->business->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/telegram", [
                 'bot_token' => '123456:ABC-DEF',
             ]);
 
-        $res->assertRedirect();
+        $res->assertOk();
         $this->assertDatabaseHas('telegram_accounts', [
             'business_id' => $this->business->id,
             'bot_username' => 'vertex_test_bot',
@@ -105,10 +111,12 @@ class ChannelManagementTest extends TestCase
             'status' => 'connected',
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->delete(route('channels.disconnect', ['business' => $this->business->id, 'channel' => 'telegram']));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $res->assertRedirect();
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->deleteJson("/api/v1/businesses/{$this->business->id}/channels/telegram");
+
+        $res->assertOk();
         $this->assertDatabaseMissing('telegram_accounts', [
             'business_id' => $this->business->id,
         ]);

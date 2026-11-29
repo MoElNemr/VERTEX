@@ -5,6 +5,7 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -12,11 +13,12 @@ class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_reset_password_link_screen_can_be_rendered(): void
+    public function test_forgot_password_endpoint_validates_email(): void
     {
-        $response = $this->get('/forgot-password');
+        $response = $this->postJson('/api/v1/auth/forgot-password', []);
 
-        $response->assertStatus(200);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors('email');
     }
 
     public function test_reset_password_link_can_be_requested(): void
@@ -25,23 +27,24 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])
+            ->assertOk();
 
         Notification::assertSentTo($user, ResetPassword::class);
     }
 
-    public function test_reset_password_screen_can_be_rendered(): void
+    public function test_reset_password_url_points_to_decoupled_frontend(): void
     {
         Notification::fake();
 
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])
+            ->assertOk();
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
-            $response = $this->get('/reset-password/'.$notification->token);
-
-            $response->assertStatus(200);
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+            $mailMessage = $notification->toMail($user);
+            $this->assertStringContainsString("/reset-password/{$notification->token}", $mailMessage->actionUrl);
 
             return true;
         });
@@ -53,19 +56,19 @@ class PasswordResetTest extends TestCase
 
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', ['email' => $user->email]);
+        $this->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])
+            ->assertOk();
 
         Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-            $response = $this->post('/reset-password', [
+            $response = $this->postJson('/api/v1/auth/reset-password', [
                 'token' => $notification->token,
                 'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
+                'password' => 'NewStrongPass123!',
+                'password_confirmation' => 'NewStrongPass123!',
             ]);
 
-            $response
-                ->assertSessionHasNoErrors()
-                ->assertRedirect(route('login'));
+            $response->assertOk();
+            $this->assertTrue(Hash::check('NewStrongPass123!', $user->fresh()->password));
 
             return true;
         });

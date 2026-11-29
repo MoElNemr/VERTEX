@@ -9,6 +9,7 @@ use App\Models\Conversation;
 use App\Models\User;
 use App\Services\AiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Mockery\MockInterface;
 use Tests\TestCase;
 
@@ -47,16 +48,18 @@ class AiAssistantTest extends TestCase
             'unread_count' => 0,
             'last_message_at' => now(),
         ]);
+
+        Sanctum::actingAs($this->owner, ['role:owner']);
     }
 
     public function test_owner_can_view_and_update_ai_settings(): void
     {
-        $this->actingAs($this->owner)
-            ->get(route('ai-settings.show', $this->business->id))
+        $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson("/api/v1/businesses/{$this->business->id}/ai-settings")
             ->assertOk();
 
-        $this->actingAs($this->owner)
-            ->post(route('ai-settings.update', $this->business->id), [
+        $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/ai-settings", [
                 'ai_enabled' => true,
                 'ai_model' => 'gpt-4o',
                 'ai_personality' => 'ودود ومحترف للغاية',
@@ -65,7 +68,7 @@ class AiAssistantTest extends TestCase
                 'work_start_hour' => 10,
                 'work_end_hour' => 20,
             ])
-            ->assertRedirect();
+            ->assertOk();
 
         $this->assertDatabaseHas('business_ai_settings', [
             'business_id' => $this->business->id,
@@ -91,14 +94,11 @@ class AiAssistantTest extends TestCase
                 ->andReturn('أهلاً بك! طلبك قيد التجهيز وسيصلك خلال 24 ساعة.');
         });
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->postJson(route('inbox.ai-suggest', $this->conversation->id));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/inbox/{$this->conversation->id}/ai-suggest");
 
         $res->assertOk()
-            ->assertJson([
-                'suggestion' => 'أهلاً بك! طلبك قيد التجهيز وسيصلك خلال 24 ساعة.',
-            ]);
+            ->assertJsonPath('data.suggestion', 'أهلاً بك! طلبك قيد التجهيز وسيصلك خلال 24 ساعة.');
     }
 
     public function test_ai_suggest_reply_fails_when_ai_is_disabled(): void
@@ -108,12 +108,11 @@ class AiAssistantTest extends TestCase
             'ai_enabled' => false,
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->postJson(route('inbox.ai-suggest', $this->conversation->id));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/inbox/{$this->conversation->id}/ai-suggest");
 
         $res->assertStatus(422)
-            ->assertJsonStructure(['error']);
+            ->assertJsonStructure(['message']);
     }
 
     public function test_ai_summarize_conversation_returns_summary(): void
@@ -124,13 +123,10 @@ class AiAssistantTest extends TestCase
                 ->andReturn('استفسر العميل عن موعد الشحن وتم الرد بالموعد المحدد.');
         });
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->postJson(route('inbox.summarize', $this->conversation->id));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/inbox/{$this->conversation->id}/summarize");
 
         $res->assertOk()
-            ->assertJson([
-                'summary' => 'استفسر العميل عن موعد الشحن وتم الرد بالموعد المحدد.',
-            ]);
+            ->assertJsonPath('data.summary', 'استفسر العميل عن موعد الشحن وتم الرد بالموعد المحدد.');
     }
 }

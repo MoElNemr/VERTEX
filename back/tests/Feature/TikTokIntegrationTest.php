@@ -10,11 +10,13 @@ use App\Models\SystemSetting;
 use App\Models\TiktokAccount;
 use App\Models\User;
 use App\Services\Channels\TikTokChannelService;
+use App\Services\OAuthHandoffService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TikTokIntegrationTest extends TestCase
@@ -46,12 +48,16 @@ class TikTokIntegrationTest extends TestCase
 
     public function test_tiktok_oauth_redirect_generates_valid_authorization_url(): void
     {
-        $response = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('tiktok.redirect', $this->business->id));
+        Sanctum::actingAs($this->user, ['role:owner']);
 
-        $response->assertRedirect();
-        $targetUrl = $response->headers->get('Location');
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/tiktok/oauth-url", [
+                'client' => 'web',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['url']]);
+        $targetUrl = (string) $response->json('data.url');
 
         $this->assertStringContainsString('https://www.tiktok.com/v2/auth/authorize/', $targetUrl);
         $this->assertStringContainsString('client_key='.$this->clientKey, $targetUrl);
@@ -62,31 +68,30 @@ class TikTokIntegrationTest extends TestCase
         $this->assertStringContainsString('user.info.profile', $targetUrl);
         $this->assertStringNotContainsString('comment.list', $targetUrl);
         $this->assertStringNotContainsString('im.chat', $targetUrl);
-        $this->assertNotEmpty(session('tiktok_oauth_code_verifier'));
     }
 
-    public function test_tiktok_oauth_redirect_missing_client_key_redirects_with_error(): void
+    public function test_tiktok_oauth_redirect_missing_client_key_returns_422(): void
     {
         Config::set('services.tiktok.client_key', null);
+        Sanctum::actingAs($this->user, ['role:owner']);
 
-        $response = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('tiktok.redirect', $this->business->id));
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/tiktok/oauth-url");
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response->assertStatus(422)
+            ->assertJsonStructure(['message']);
     }
 
     public function test_tiktok_oauth_supports_superadmin_extra_scopes(): void
     {
         SystemSetting::set('tiktok_scopes', 'im.chat,comment.list', 'tiktok');
+        Sanctum::actingAs($this->user, ['role:owner']);
 
-        $response = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('tiktok.redirect', $this->business->id));
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/tiktok/oauth-url");
 
-        $response->assertRedirect();
-        $targetUrl = $response->headers->get('Location');
+        $response->assertOk();
+        $targetUrl = (string) $response->json('data.url');
 
         $this->assertStringContainsString('user.info.basic', $targetUrl);
         $this->assertStringContainsString('im.chat', $targetUrl);
@@ -123,21 +128,27 @@ class TikTokIntegrationTest extends TestCase
                 ], 200),
         ]);
 
-        $state = 'test_state_123';
         $verifier = 'test_pkce_code_verifier_abcdefghijklmnopqrstuvwxyz0123456789ABCD';
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'tiktok_channel',
+            'client' => 'web',
+            'business_id' => $this->business->id,
+            'actor_type' => User::class,
+            'actor_id' => $this->user->id,
+            'code_verifier' => $verifier,
+        ]);
 
         // User has NO active subscription (non-paid/expired trial) - callback must still succeed
-        $response = $this->actingAs($this->user)
-            ->withSession([
-                'current_business_id' => $this->business->id,
-                'tiktok_oauth_state' => $state,
-                'tiktok_oauth_business_id' => $this->business->id,
-                'tiktok_oauth_code_verifier' => $verifier,
-            ])
-            ->get(route('tiktok.callback')."?code=valid_auth_code&state={$state}");
+        $response = $this->get(route('tiktok.callback')."?code=valid_auth_code&state={$state}");
 
-        $response->assertRedirect(route('channels.index', $this->business->id));
-        $response->assertSessionHas('success');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'success')
+            ->assertJsonPath('data.business_id', $this->business->id);
 
         Http::assertSent(function (HttpClientRequest $req) use ($verifier) {
             return $req->url() === 'https://open.tiktokapis.com/v2/oauth/token/'
@@ -168,11 +179,12 @@ class TikTokIntegrationTest extends TestCase
             'status' => 'connected',
         ]);
 
-        $response = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->delete(route('tiktok.disconnect', $this->business->id));
+        Sanctum::actingAs($this->user, ['role:owner']);
 
-        $response->assertRedirect();
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->deleteJson("/api/v1/businesses/{$this->business->id}/channels/tiktok");
+
+        $response->assertOk();
         $this->assertDatabaseMissing('tiktok_accounts', [
             'business_id' => $this->business->id,
         ]);

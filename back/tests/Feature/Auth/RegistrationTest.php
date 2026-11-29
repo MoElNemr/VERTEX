@@ -10,11 +10,12 @@ class RegistrationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_registration_screen_can_be_rendered(): void
+    public function test_public_plans_endpoint_can_be_fetched(): void
     {
-        $response = $this->get('/register');
+        $response = $this->getJson('/api/v1/public/plans');
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertJsonStructure(['data' => ['plans']]);
     }
 
     public function test_new_users_can_register(): void
@@ -27,7 +28,7 @@ class RegistrationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $response = $this->post('/register', [
+        $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'Test User',
             'email' => 'test@example.com',
             'password' => 'password',
@@ -36,7 +37,14 @@ class RegistrationTest extends TestCase
             'billing_cycle' => 'monthly',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertCreated()
+            ->assertJsonStructure([
+                'data' => [
+                    'token',
+                    'bootstrap' => ['auth', 'currentBusiness', 'businesses', 'subscription_state'],
+                ],
+            ]);
+
+        $this->assertDatabaseHas('users', ['email' => 'test@example.com']);
     }
 }

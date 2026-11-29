@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TenantIsolationTest extends TestCase
@@ -59,19 +60,21 @@ class TenantIsolationTest extends TestCase
 
     public function test_merchant_cannot_read_messages_of_another_business(): void
     {
+        Sanctum::actingAs($this->ownerA, ['role:owner']);
+
         // Merchant A tries to access conversation belonging to Store B
-        $res = $this->actingAs($this->ownerA)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->getJson(route('inbox.messages', $this->conversationB->id));
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->getJson("/api/v1/inbox/{$this->conversationB->id}/messages");
 
         $res->assertStatus(403);
     }
 
     public function test_merchant_cannot_send_messages_to_another_business_conversation(): void
     {
-        $res = $this->actingAs($this->ownerA)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->postJson(route('inbox.send', $this->conversationB->id), [
+        Sanctum::actingAs($this->ownerA, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->postJson("/api/v1/inbox/{$this->conversationB->id}/messages", [
                 'body' => 'حياك الله من متجر ألفا',
             ]);
 
@@ -80,15 +83,15 @@ class TenantIsolationTest extends TestCase
 
     public function test_merchant_cannot_access_or_update_contact_of_another_business(): void
     {
-        $res = $this->actingAs($this->ownerA)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->getJson(route('contacts.show', $this->contactB->id));
+        Sanctum::actingAs($this->ownerA, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->getJson("/api/v1/contacts/{$this->contactB->id}");
 
         $res->assertStatus(403);
 
-        $updateRes = $this->actingAs($this->ownerA)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->patchJson(route('contacts.update', $this->contactB->id), [
+        $updateRes = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->patchJson("/api/v1/contacts/{$this->contactB->id}", [
                 'name' => 'Hacked Name',
             ]);
 
@@ -97,15 +100,15 @@ class TenantIsolationTest extends TestCase
 
     public function test_merchant_cannot_access_ai_settings_of_another_business(): void
     {
-        $res = $this->actingAs($this->ownerA)
-            ->get(route('ai-settings.show', $this->businessB->id));
+        Sanctum::actingAs($this->ownerA, ['role:owner']);
+
+        $res = $this->getJson("/api/v1/businesses/{$this->businessB->id}/ai-settings");
 
         $res->assertStatus(403);
 
-        $updateRes = $this->actingAs($this->ownerA)
-            ->post(route('ai-settings.update', $this->businessB->id), [
-                'ai_enabled' => true,
-            ]);
+        $updateRes = $this->postJson("/api/v1/businesses/{$this->businessB->id}/ai-settings", [
+            'ai_enabled' => true,
+        ]);
 
         $updateRes->assertStatus(403);
     }

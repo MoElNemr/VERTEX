@@ -1,19 +1,14 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveApiActor;
-use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsureOwnerApi;
 use App\Http\Middleware\EnsureSuperAdminApi;
 use App\Http\Middleware\EnsureWritableSubscription;
-use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveApiBusiness;
-use App\Http\Middleware\SetCurrentBusiness;
-use App\Http\Middleware\SuperAdminMiddleware;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 
 // Prepend worktree autoloader for App and Database namespaces
@@ -47,20 +42,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: env('TRUSTED_PROXIES', '*'));
 
-        $middleware->web(append: [
-            SetCurrentBusiness::class,
-            HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
-        ]);
-
         $middleware->validateCsrfTokens(except: [
             'webhooks/*',
             'meta/data-deletion',
         ]);
 
         $middleware->alias([
-            'super_admin' => SuperAdminMiddleware::class,
-            'active_subscription' => EnsureActiveSubscription::class,
             'writable_subscription' => EnsureWritableSubscription::class,
             'api_active_actor' => EnsureActiveApiActor::class,
             'api_business' => ResolveApiBusiness::class,

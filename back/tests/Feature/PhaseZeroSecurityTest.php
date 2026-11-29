@@ -10,8 +10,10 @@ use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\GoogleAuthService;
 use App\Services\MetaOAuthService;
+use App\Services\OAuthHandoffService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Mockery;
 use Tests\TestCase;
 
@@ -21,35 +23,36 @@ class PhaseZeroSecurityTest extends TestCase
 
     public function test_admin_login_is_throttled_after_consecutive_failed_attempts(): void
     {
-        $admin = User::factory()->create([
+        User::factory()->create([
             'email' => 'master@vertex.com',
             'password' => Hash::make('correct_pass'),
             'is_super_admin' => true,
         ]);
 
         for ($i = 0; $i < 5; $i++) {
-            $response = $this->post(route('admin.login.store'), [
+            $response = $this->postJson('/api/v1/auth/admin/login', [
                 'email' => 'master@vertex.com',
                 'password' => 'wrong_pass',
             ]);
-            $response->assertSessionHasErrors('email');
+            $response->assertStatus(422)
+                ->assertJsonValidationErrors('email');
         }
 
-        // 6th attempt should be throttled
-        $response = $this->post(route('admin.login.store'), [
+        // 6th attempt should be throttled (422 with Lockout message or 429)
+        $response = $this->postJson('/api/v1/auth/admin/login', [
             'email' => 'master@vertex.com',
             'password' => 'wrong_pass',
         ]);
 
-        $response->assertSessionHasErrors('email');
-        $msg = session('errors')->first('email');
+        $this->assertContains($response->getStatusCode(), [422, 429]);
+        $msg = (string) ($response->json('errors.email.0') ?? $response->json('message') ?? '');
         $this->assertTrue(str_contains($msg, 'seconds') || str_contains($msg, 'ثانية') || str_contains($msg, 'Too many'));
     }
 
     public function test_team_login_is_throttled_after_consecutive_failed_attempts(): void
     {
         $owner = User::factory()->create();
-        $team = TeamMember::create([
+        TeamMember::create([
             'user_id' => $owner->id,
             'name' => 'Agent Test',
             'email' => 'team_agent@vertex.com',
@@ -59,21 +62,21 @@ class PhaseZeroSecurityTest extends TestCase
         ]);
 
         for ($i = 0; $i < 5; $i++) {
-            $response = $this->post(route('team.login.store'), [
+            $response = $this->postJson('/api/v1/auth/team/login', [
                 'email' => 'team_agent@vertex.com',
                 'password' => 'wrong_pass',
             ]);
-            $response->assertSessionHasErrors('email');
+            $response->assertStatus(422)
+                ->assertJsonValidationErrors('email');
         }
 
-        // 6th attempt throttled
-        $response = $this->post(route('team.login.store'), [
+        $response = $this->postJson('/api/v1/auth/team/login', [
             'email' => 'team_agent@vertex.com',
             'password' => 'wrong_pass',
         ]);
 
-        $response->assertSessionHasErrors('email');
-        $msg = session('errors')->first('email');
+        $this->assertContains($response->getStatusCode(), [422, 429]);
+        $msg = (string) ($response->json('errors.email.0') ?? $response->json('message') ?? '');
         $this->assertTrue(str_contains($msg, 'seconds') || str_contains($msg, 'ثانية') || str_contains($msg, 'Too many'));
     }
 
@@ -81,7 +84,6 @@ class PhaseZeroSecurityTest extends TestCase
     {
         $owner = User::factory()->create();
         $owner->subscriptions()->delete();
-        // Owner has NO active subscription
 
         $business = Business::create([
             'user_id' => $owner->id,
@@ -110,16 +112,16 @@ class PhaseZeroSecurityTest extends TestCase
             'assigned_to' => $team->id,
         ]);
 
-        $response = $this->actingAs($team, 'team')
-            ->withSession(['current_business_id' => $business->id])
-            ->get(route('inbox.index'));
+        Sanctum::actingAs($team, ['role:team']);
 
-        $response->assertOk();
-        $response->assertInertia(fn ($page) => $page->where('subscription_state.is_read_only', true));
+        $response = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson('/api/v1/bootstrap');
 
-        $sendResponse = $this->actingAs($team, 'team')
-            ->withSession(['current_business_id' => $business->id])
-            ->postJson(route('inbox.send', $conversation->id), ['body' => 'Blocked reply']);
+        $response->assertOk()
+            ->assertJsonPath('data.subscription_state.is_read_only', true);
+
+        $sendResponse = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/messages", ['body' => 'Blocked reply']);
 
         $sendResponse->assertStatus(402);
     }
@@ -145,7 +147,6 @@ class PhaseZeroSecurityTest extends TestCase
         $store1 = Business::create(['user_id' => $owner->id, 'name' => 'Store 1']);
         $store2 = Business::create(['user_id' => $owner->id, 'name' => 'Store 2']);
 
-        // Team admin only assigned to Store 1
         $admin = TeamMember::create([
             'user_id' => $owner->id,
             'name' => 'Admin User',
@@ -154,7 +155,7 @@ class PhaseZeroSecurityTest extends TestCase
             'role' => 'admin',
             'is_active' => true,
         ]);
-        $admin->businesses()->attach($store1->id);
+        $admin->businesses()->attach($store1->id, ['role' => 'admin']);
 
         $agent = TeamMember::create([
             'user_id' => $owner->id,
@@ -164,35 +165,41 @@ class PhaseZeroSecurityTest extends TestCase
             'role' => 'agent',
             'is_active' => true,
         ]);
-        $agent->businesses()->attach($store1->id);
+        $agent->businesses()->attach($store1->id, ['role' => 'agent']);
+
+        Sanctum::actingAs($admin, ['role:team']);
 
         // 1. Team admin tries to create another admin -> 403
-        $resCreate = $this->actingAs($admin, 'team')->post(route('team.store'), [
-            'name' => 'Rogue Admin',
-            'email' => 'rogue_admin@vertex.com',
-            'password' => 'password123',
-            'role' => 'admin',
-            'business_ids' => [$store1->id],
-        ]);
+        $resCreate = $this->withHeaders(['X-Business-Id' => $store1->id])
+            ->postJson('/api/v1/team', [
+                'name' => 'Rogue Admin',
+                'email' => 'rogue_admin@vertex.com',
+                'password' => 'password123',
+                'assignments' => [['business_id' => $store1->id, 'role' => 'admin']],
+            ]);
         $resCreate->assertStatus(403);
 
         // 2. Team admin tries to assign store2 (which they do not have access to) -> 403
-        $resAssign = $this->actingAs($admin, 'team')->post(route('team.store'), [
-            'name' => 'New Agent',
-            'email' => 'new_agent@vertex.com',
-            'password' => 'password123',
-            'role' => 'agent',
-            'business_ids' => [$store1->id, $store2->id],
-        ]);
+        $resAssign = $this->withHeaders(['X-Business-Id' => $store1->id])
+            ->postJson('/api/v1/team', [
+                'name' => 'New Agent',
+                'email' => 'new_agent@vertex.com',
+                'password' => 'password123',
+                'assignments' => [
+                    ['business_id' => $store1->id, 'role' => 'agent'],
+                    ['business_id' => $store2->id, 'role' => 'agent'],
+                ],
+            ]);
         $resAssign->assertStatus(403);
 
         // 3. Team admin tries to promote agent to admin -> 403
-        $resPromote = $this->actingAs($admin, 'team')->put(route('team.update', $agent->id), [
-            'name' => $agent->name,
-            'email' => $agent->email,
-            'role' => 'admin',
-            'business_ids' => [$store1->id],
-        ]);
+        $resPromote = $this->withHeaders(['X-Business-Id' => $store1->id])
+            ->putJson("/api/v1/team/{$agent->id}", [
+                'name' => $agent->name,
+                'email' => $agent->email,
+                'is_active' => true,
+                'assignments' => [['business_id' => $store1->id, 'role' => 'admin']],
+            ]);
         $resPromote->assertStatus(403);
     }
 
@@ -226,13 +233,16 @@ class PhaseZeroSecurityTest extends TestCase
         ]);
         $agent->businesses()->attach($business->id);
 
-        // Accessing AI settings should fail for role: agent
-        $response = $this->actingAs($agent, 'team')->get(route('ai-settings.show', $business->id));
+        Sanctum::actingAs($agent, ['role:team']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson("/api/v1/businesses/{$business->id}/ai-settings");
         $response->assertStatus(403);
 
-        $responseUpdate = $this->actingAs($agent, 'team')->post(route('ai-settings.update', $business->id), [
-            'ai_enabled' => true,
-        ]);
+        $responseUpdate = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/businesses/{$business->id}/ai-settings", [
+                'ai_enabled' => true,
+            ]);
         $responseUpdate->assertStatus(403);
     }
 
@@ -257,10 +267,8 @@ class PhaseZeroSecurityTest extends TestCase
     public function test_google_login_rejects_unverified_email(): void
     {
         $googleMock = Mockery::mock(GoogleAuthService::class);
-        $googleMock->shouldReceive('isEnabled')
-            ->andReturn(true);
-        $googleMock->shouldReceive('getClientId')
-            ->andReturn('google_client_id');
+        $googleMock->shouldReceive('isEnabled')->andReturn(true);
+        $googleMock->shouldReceive('getClientId')->andReturn('google_client_id');
         $googleMock->shouldReceive('handleCallback')
             ->with('auth_code_123')
             ->once()
@@ -274,21 +282,29 @@ class PhaseZeroSecurityTest extends TestCase
 
         $this->app->instance(GoogleAuthService::class, $googleMock);
 
-        session(['google_auth_state' => 'valid_state_123']);
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'google_login',
+            'client' => 'web',
+        ]);
 
         $response = $this->get(route('auth.google.callback', [
-            'state' => 'valid_state_123',
+            'state' => $state,
             'code' => 'auth_code_123',
         ]));
 
-        $response->assertRedirect(route('login'));
-        $response->assertSessionHas('error');
-        $this->assertStringContainsString('غير موثق', session('error'));
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $exchange = $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? '']);
+        $exchange->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
+        $this->assertStringContainsString('غير موثق', (string) $exchange->json('message'));
     }
 
     public function test_super_admin_cannot_be_linked_or_logged_in_via_facebook(): void
     {
-        $admin = User::factory()->create([
+        User::factory()->create([
             'email' => 'admin_super@vertex.com',
             'is_super_admin' => true,
         ]);
@@ -307,14 +323,22 @@ class PhaseZeroSecurityTest extends TestCase
 
         $this->app->instance(MetaOAuthService::class, $metaMock);
 
-        session(['fb_auth_state' => 'fb_state_123']);
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'facebook_login',
+            'client' => 'web',
+        ]);
 
         $response = $this->get(route('auth.facebook.callback', [
-            'state' => 'fb_state_123',
+            'state' => $state,
             'code' => 'valid_code',
         ]));
 
-        $response->assertRedirect(route('admin.login'));
-        $this->assertGuest('web');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
     }
 }

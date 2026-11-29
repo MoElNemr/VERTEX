@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\AutoReplyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class CommentAutoReplyModesTest extends TestCase
@@ -33,15 +34,18 @@ class CommentAutoReplyModesTest extends TestCase
             'comment_reply_mode' => 'fixed',
         ]);
 
-        $response = $this->actingAs($user)->post(route('channels.comment-settings.update', $business->id), [
-            'platform' => 'facebook',
-            'comment_reply_enabled' => true,
-            'comment_reply_mode' => 'ai',
-            'comment_reply_text' => 'تم الرد',
-            'dm_message_text' => 'مرحباً بك',
-        ]);
+        Sanctum::actingAs($user, ['role:owner']);
 
-        $response->assertRedirect();
+        $response = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/businesses/{$business->id}/channels/comment-settings", [
+                'platform' => 'facebook',
+                'comment_reply_enabled' => true,
+                'comment_reply_mode' => 'ai',
+                'comment_reply_text' => 'تم الرد',
+                'dm_message_text' => 'مرحباً بك',
+            ]);
+
+        $response->assertOk();
         $fb->refresh();
         $this->assertTrue($fb->comment_reply_enabled);
         $this->assertEquals('ai', $fb->comment_reply_mode);

@@ -9,22 +9,25 @@ use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class TeamManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_owner_can_view_team_management_page(): void
+    public function test_owner_can_view_team_management_endpoint(): void
     {
         $owner = User::factory()->create();
         $business = Business::create(['user_id' => $owner->id, 'name' => 'Store A']);
 
-        $response = $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business->id])
-            ->get(route('team.index'));
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $response->assertOk();
+        $response = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson('/api/v1/team');
+
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['members', 'businesses', 'stats']]);
     }
 
     public function test_owner_can_create_team_member_with_store_scoping(): void
@@ -32,16 +35,18 @@ class TeamManagementTest extends TestCase
         $owner = User::factory()->create();
         $business = Business::create(['user_id' => $owner->id, 'name' => 'Store A']);
 
-        $response = $this->actingAs($owner, 'web')
-            ->post(route('team.store'), [
-                'name' => 'Ali Agent',
-                'email' => 'ali@example.com',
-                'password' => 'secret1234',
-                'role' => 'agent',
-                'business_ids' => [$business->id],
-            ]);
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $response->assertRedirect(route('team.index'));
+        $response = $this->postJson('/api/v1/team', [
+            'name' => 'Ali Agent',
+            'email' => 'ali@example.com',
+            'password' => 'secret1234',
+            'assignments' => [
+                ['business_id' => $business->id, 'role' => 'agent'],
+            ],
+        ]);
+
+        $response->assertCreated();
         $this->assertDatabaseHas('team_members', [
             'email' => 'ali@example.com',
             'role' => 'agent',
@@ -59,15 +64,16 @@ class TeamManagementTest extends TestCase
         $owner2 = User::factory()->create();
         $businessOfOwner2 = Business::create(['user_id' => $owner2->id, 'name' => 'Foreign Store']);
 
-        // Owner 1 attempts to assign owner 2's store
-        $response = $this->actingAs($owner1, 'web')
-            ->post(route('team.store'), [
-                'name' => 'Hacker Agent',
-                'email' => 'hacker@example.com',
-                'password' => 'secret1234',
-                'role' => 'agent',
-                'business_ids' => [$businessOfOwner2->id],
-            ]);
+        Sanctum::actingAs($owner1, ['role:owner']);
+
+        $response = $this->postJson('/api/v1/team', [
+            'name' => 'Hacker Agent',
+            'email' => 'hacker@example.com',
+            'password' => 'secret1234',
+            'assignments' => [
+                ['business_id' => $businessOfOwner2->id, 'role' => 'agent'],
+            ],
+        ]);
 
         $response->assertForbidden();
         $this->assertDatabaseMissing('team_members', ['email' => 'hacker@example.com']);
@@ -86,15 +92,16 @@ class TeamManagementTest extends TestCase
             'role' => 'admin',
             'is_active' => true,
         ]);
-        $member->businesses()->attach($business->id);
+        $member->businesses()->attach($business->id, ['role' => 'admin']);
 
-        $response = $this->post(route('team.login'), [
+        $response = $this->postJson('/api/v1/auth/team/login', [
             'email' => 'sara@example.com',
             'password' => 'password123',
         ]);
 
-        $response->assertRedirect(route('inbox.index'));
-        $this->assertAuthenticatedAs($member, 'team');
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['token', 'bootstrap']])
+            ->assertJsonPath('data.bootstrap.auth.user.email', 'sara@example.com');
     }
 
     public function test_inactive_member_cannot_login(): void
@@ -109,13 +116,14 @@ class TeamManagementTest extends TestCase
             'is_active' => false,
         ]);
 
-        $response = $this->post(route('team.login'), [
+        $response = $this->postJson('/api/v1/auth/team/login', [
             'email' => 'disabled@example.com',
             'password' => 'password123',
         ]);
 
-        $response->assertSessionHasErrors('email');
-        $this->assertGuest('team');
+        $response->assertStatus(403)
+            ->assertJsonStructure(['message']);
+        $this->assertCount(0, $member->fresh()->tokens);
     }
 
     public function test_agent_is_isolated_to_assigned_stores_only(): void
@@ -132,12 +140,11 @@ class TeamManagementTest extends TestCase
             'role' => 'agent',
             'is_active' => true,
         ]);
-        // Only linked to store 1
         $agent->businesses()->attach($store1->id);
 
-        // Attempt to switch to store 2
-        $response = $this->actingAs($agent, 'team')
-            ->post(route('businesses.switch', $store2->id));
+        Sanctum::actingAs($agent, ['role:team']);
+
+        $response = $this->postJson("/api/v1/businesses/{$store2->id}/switch");
 
         $response->assertForbidden();
     }
@@ -164,7 +171,6 @@ class TeamManagementTest extends TestCase
             'name' => 'Customer',
         ]);
 
-        // Conversation assigned to agent 1
         $convAssigned = Conversation::create([
             'business_id' => $store->id,
             'contact_id' => $contact->id,
@@ -190,7 +196,6 @@ class TeamManagementTest extends TestCase
         ]);
         $agent2->businesses()->attach($store->id);
 
-        // Conversation assigned to someone else (agent 2)
         $convOther = Conversation::create([
             'business_id' => $store->id,
             'contact_id' => $contact2->id,
@@ -199,16 +204,14 @@ class TeamManagementTest extends TestCase
             'assigned_to' => $agent2->id,
         ]);
 
-        // Agent 1 can view their assigned conversation
-        $this->actingAs($agent1, 'team')
-            ->withSession(['current_business_id' => $store->id])
-            ->get(route('inbox.messages', $convAssigned->id))
+        Sanctum::actingAs($agent1, ['role:team']);
+
+        $this->withHeaders(['X-Business-Id' => $store->id])
+            ->getJson("/api/v1/inbox/{$convAssigned->id}/messages")
             ->assertOk();
 
-        // Agent 1 CANNOT view someone else's conversation
-        $this->actingAs($agent1, 'team')
-            ->withSession(['current_business_id' => $store->id])
-            ->get(route('inbox.messages', $convOther->id))
+        $this->withHeaders(['X-Business-Id' => $store->id])
+            ->getJson("/api/v1/inbox/{$convOther->id}/messages")
             ->assertForbidden();
     }
 
@@ -252,9 +255,10 @@ class TeamManagementTest extends TestCase
             'assigned_to' => null,
         ]);
 
-        $response = $this->actingAs($supervisor, 'team')
-            ->withSession(['current_business_id' => $store->id])
-            ->patch(route('inbox.assign', $conversation->id), [
+        Sanctum::actingAs($supervisor, ['role:team']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $store->id])
+            ->patchJson("/api/v1/inbox/{$conversation->id}/assign", [
                 'assigned_to' => $agent->id,
             ]);
 
@@ -280,17 +284,15 @@ class TeamManagementTest extends TestCase
         ]);
         $member->businesses()->attach($store->id);
 
-        // Toggle status
-        $this->actingAs($owner, 'web')
-            ->patch(route('team.toggle-status', $member->id))
-            ->assertRedirect(route('team.index'));
+        Sanctum::actingAs($owner, ['role:owner']);
+
+        $this->patchJson("/api/v1/team/{$member->id}/toggle-status")
+            ->assertOk();
 
         $this->assertFalse($member->fresh()->is_active);
 
-        // Delete member
-        $this->actingAs($owner, 'web')
-            ->delete(route('team.destroy', $member->id))
-            ->assertRedirect(route('team.index'));
+        $this->deleteJson("/api/v1/team/{$member->id}")
+            ->assertOk();
 
         $this->assertDatabaseMissing('team_members', ['id' => $member->id]);
     }

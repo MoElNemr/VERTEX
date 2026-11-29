@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -68,25 +69,26 @@ class DashboardTest extends TestCase
         $this->business->teamMembers()->attach($agent->id, ['role' => 'agent']);
         $conv1->update(['assigned_to' => $agent->id]);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('dashboard'));
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson('/api/v1/dashboard');
 
         $res->assertOk();
-        $page = $res->viewData('page');
-        $this->assertEquals('Analytics Test Store', $page['props']['business']['name']);
-        $this->assertEquals(1, $page['props']['stats']['total_conversations']);
-        $this->assertEquals(1, $page['props']['stats']['open']);
-        $this->assertEquals(1, $page['props']['stats']['messages_today']);
-        $this->assertCount(1, $page['props']['teamPerformance']);
-        $this->assertEquals('Agent Nour', $page['props']['teamPerformance'][0]['name']);
-        $this->assertEquals(1, $page['props']['teamPerformance'][0]['handled']);
+        $data = $res->json('data');
+        $this->assertEquals('Analytics Test Store', $data['business']['name']);
+        $this->assertEquals(1, $data['stats']['total_conversations']);
+        $this->assertEquals(1, $data['stats']['open']);
+        $this->assertEquals(1, $data['stats']['messages_today']);
+        $this->assertCount(1, $data['teamPerformance']);
+        $this->assertEquals('Agent Nour', $data['teamPerformance'][0]['name']);
+        $this->assertEquals(1, $data['teamPerformance'][0]['handled']);
     }
 
-    public function test_unauthenticated_user_redirected_to_login(): void
+    public function test_unauthenticated_user_receives_401(): void
     {
-        $this->get(route('dashboard'))
-            ->assertRedirect(route('login'));
+        $this->getJson('/api/v1/dashboard')
+            ->assertStatus(401);
     }
 
     public function test_dashboard_uses_bounded_queries_caches_stats_and_computes_real_metrics(): void
@@ -135,32 +137,32 @@ class DashboardTest extends TestCase
         ]);
 
         Cache::forget("dashboard_stats:{$this->business->id}");
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
         DB::flushQueryLog();
         DB::enableQueryLog();
 
-        $firstRes = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('dashboard'));
+        $firstRes = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson('/api/v1/dashboard');
 
         $firstQueriesCount = count(DB::getQueryLog());
         DB::disableQueryLog();
 
         $firstRes->assertOk();
-        $props = $firstRes->viewData('page')['props'];
+        $data = $firstRes->json('data');
         $this->assertLessThan(25, $firstQueriesCount);
         $this->assertTrue(Cache::has("dashboard_stats:{$this->business->id}"));
-        $this->assertEquals(75.0, $props['marketing']['delivery_rate']);
-        $this->assertEquals(1, $props['marketing']['messages_failed']);
-        $this->assertEquals(12.0, $props['stats']['avg_response_minutes']);
-        $this->assertArrayNotHasKey('roi_multiplier', $props['marketing']);
-        $this->assertCount(14, $props['marketing']['time_series']);
+        $this->assertEquals(75.0, $data['marketing']['delivery_rate']);
+        $this->assertEquals(1, $data['marketing']['messages_failed']);
+        $this->assertEquals(12.0, $data['stats']['avg_response_minutes']);
+        $this->assertArrayNotHasKey('roi_multiplier', $data['marketing']);
+        $this->assertCount(14, $data['marketing']['time_series']);
 
         // Second hit uses cached dashboard metrics
         DB::flushQueryLog();
         DB::enableQueryLog();
-        $secondRes = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('dashboard'));
+        $secondRes = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson('/api/v1/dashboard');
         $secondQueriesCount = count(DB::getQueryLog());
         DB::disableQueryLog();
 

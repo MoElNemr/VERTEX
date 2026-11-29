@@ -15,6 +15,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Channels\MetaChannelService;
 use App\Services\MetaOAuthService;
+use App\Services\OAuthHandoffService;
 use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpClientRequest;
@@ -22,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class MetaOAuthSystemTest extends TestCase
@@ -86,11 +88,16 @@ class MetaOAuthSystemTest extends TestCase
 
     public function test_redirect_to_meta_generates_state_and_redirects(): void
     {
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.redirect', $this->business->id));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $response->assertRedirect();
-        $targetUrl = $response->headers->get('Location');
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/oauth-url", [
+                'client' => 'web',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['url']]);
+        $targetUrl = (string) $response->json('data.url');
 
         $this->assertStringContainsString('https://www.facebook.com/v21.0/dialog/oauth', $targetUrl);
         $this->assertStringContainsString('client_id=test_app_id_999', $targetUrl);
@@ -98,85 +105,103 @@ class MetaOAuthSystemTest extends TestCase
         $this->assertStringContainsString('pages_messaging', $targetUrl);
         $this->assertStringContainsString('instagram_manage_messages', $targetUrl);
         $this->assertStringNotContainsString('pages_manage_posts', $targetUrl);
-
-        $this->assertNotEmpty(session('meta_oauth_state'));
-        $this->assertEquals($this->business->id, session('meta_oauth_business_id'));
     }
 
     public function test_redirect_to_meta_unauthorized_user_forbidden(): void
     {
-        $response = $this->actingAs($this->otherUser)
-            ->get(route('meta.redirect', $this->business->id));
+        Sanctum::actingAs($this->otherUser, ['role:owner']);
+
+        $response = $this->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/oauth-url");
 
         $response->assertStatus(403);
     }
 
-    public function test_redirect_to_meta_missing_credentials_redirects_back_with_error(): void
+    public function test_redirect_to_meta_missing_credentials_returns_422_with_error(): void
     {
         Config::set('services.meta.app_id', null);
         Config::set('services.meta.client_id', null);
 
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.redirect', $this->business->id));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/oauth-url");
+
+        $response->assertStatus(422)
+            ->assertJsonStructure(['message']);
     }
 
     public function test_callback_fails_when_state_mismatch(): void
     {
-        session([
-            'meta_oauth_state' => 'original_valid_state_123',
-            'meta_oauth_business_id' => $this->business->id,
-        ]);
+        $response = $this->get(route('meta.callback', [
+            'state' => 'tampered_state_999',
+            'code' => 'meta_code_abc',
+        ]));
 
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.callback', [
-                'state' => 'tampered_state_999',
-                'code' => 'meta_code_abc',
-            ]));
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
 
-        $response->assertStatus(403);
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
     }
 
     public function test_callback_handles_user_cancellation_or_meta_error(): void
     {
-        session([
-            'meta_oauth_state' => 'valid_state_123',
-            'meta_oauth_business_id' => $this->business->id,
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'meta_channel',
+            'client' => 'web',
+            'business_id' => $this->business->id,
+            'actor_type' => User::class,
+            'actor_id' => $this->owner->id,
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.callback', [
-                'error' => 'access_denied',
-                'error_description' => 'Permissions error occurred.',
-            ]));
+        $response = $this->get(route('meta.callback', [
+            'state' => $state,
+            'error' => 'access_denied',
+            'error_description' => 'Permissions error occurred.',
+        ]));
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
     }
 
     public function test_callback_missing_code_redirects_with_error(): void
     {
-        session([
-            'meta_oauth_state' => 'valid_state_123',
-            'meta_oauth_business_id' => $this->business->id,
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'meta_channel',
+            'client' => 'web',
+            'business_id' => $this->business->id,
+            'actor_type' => User::class,
+            'actor_id' => $this->owner->id,
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.callback', [
-                'state' => 'valid_state_123',
-            ]));
+        $response = $this->get(route('meta.callback', [
+            'state' => $state,
+        ]));
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
     }
 
-    public function test_callback_executes_three_tier_token_exchange_and_stores_session(): void
+    public function test_callback_executes_three_tier_token_exchange_and_caches_accounts(): void
     {
-        session([
-            'meta_oauth_state' => 'valid_state_123',
-            'meta_oauth_business_id' => $this->business->id,
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'meta_channel',
+            'client' => 'web',
+            'business_id' => $this->business->id,
+            'actor_type' => User::class,
+            'actor_id' => $this->owner->id,
         ]);
 
         Http::fake([
@@ -223,16 +248,19 @@ class MetaOAuthSystemTest extends TestCase
             ], 200),
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.callback', [
-                'state' => 'valid_state_123',
-                'code' => 'auth_code_xyz',
-            ]));
-
-        $response->assertRedirect(route('channels.index', [
-            'business' => $this->business->id,
-            'select_meta_asset' => 1,
+        $response = $this->get(route('meta.callback', [
+            'state' => $state,
+            'code' => 'auth_code_xyz',
         ]));
+
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'success')
+            ->assertJsonPath('data.select_meta_asset', true);
 
         $accountsKey = MetaOAuthService::accountsCacheKey($this->owner, $this->business->id);
         $metaKey = MetaOAuthService::metaCacheKey($this->owner, $this->business->id);
@@ -240,7 +268,6 @@ class MetaOAuthSystemTest extends TestCase
         $cachedAccounts = Cache::get($accountsKey);
         $cachedMeta = Cache::get($metaKey);
 
-        $this->assertNull(session('meta_oauth_accounts'));
         $this->assertEquals('admin_user_444', $cachedMeta['meta_user_id']);
         $this->assertNotEmpty($cachedAccounts);
         $this->assertEquals('page_777', $cachedAccounts[0]['id']);
@@ -249,9 +276,12 @@ class MetaOAuthSystemTest extends TestCase
 
     public function test_callback_when_no_accounts_found_redirects_with_warning(): void
     {
-        session([
-            'meta_oauth_state' => 'valid_state_123',
-            'meta_oauth_business_id' => $this->business->id,
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'meta_channel',
+            'client' => 'web',
+            'business_id' => $this->business->id,
+            'actor_type' => User::class,
+            'actor_id' => $this->owner->id,
         ]);
 
         Http::fake([
@@ -269,48 +299,57 @@ class MetaOAuthSystemTest extends TestCase
             ], 200),
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->get(route('meta.callback', [
-                'state' => 'valid_state_123',
-                'code' => 'auth_code_xyz',
-            ]));
+        $response = $this->get(route('meta.callback', [
+            'state' => $state,
+            'code' => 'auth_code_xyz',
+        ]));
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
     }
 
     public function test_persist_asset_validates_required_fields(): void
     {
-        $response = $this->actingAs($this->owner)
-            ->post(route('meta.persist-asset', $this->business->id), []);
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $response->assertSessionHasErrors(['page_id']);
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", []);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['page_id']);
     }
 
     public function test_persist_asset_unauthorized_user_forbidden(): void
     {
-        $response = $this->actingAs($this->otherUser)
-            ->post(route('meta.persist-asset', $this->business->id), [
-                'page_id' => 'page_777',
-            ]);
+        Sanctum::actingAs($this->otherUser, ['role:owner']);
+
+        $response = $this->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", [
+            'page_id' => 'page_777',
+        ]);
 
         $response->assertStatus(403);
     }
 
-    public function test_persist_asset_session_expired_redirects_with_error(): void
+    public function test_persist_asset_session_expired_returns_422_error(): void
     {
         Cache::forget(MetaOAuthService::accountsCacheKey($this->owner, $this->business->id));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $response = $this->actingAs($this->owner)
-            ->post(route('meta.persist-asset', $this->business->id), [
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", [
                 'page_id' => 'page_777',
             ]);
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response->assertStatus(422)
+            ->assertJsonStructure(['message']);
     }
 
-    public function test_persist_asset_selected_page_not_in_session_returns_error(): void
+    public function test_persist_asset_selected_page_not_in_cache_returns_error(): void
     {
         Cache::put(MetaOAuthService::accountsCacheKey($this->owner, $this->business->id), [
             ['id' => 'other_page_555', 'name' => 'Other', 'access_token' => 'tok'],
@@ -319,13 +358,15 @@ class MetaOAuthSystemTest extends TestCase
             'meta_user_id' => 'admin_123',
         ], now()->addMinutes(10));
 
-        $response = $this->actingAs($this->owner)
-            ->post(route('meta.persist-asset', $this->business->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", [
                 'page_id' => 'unauthorized_page_999',
             ]);
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('error');
+        $response->assertStatus(422)
+            ->assertJsonStructure(['message']);
     }
 
     public function test_persist_asset_facebook_only(): void
@@ -361,14 +402,16 @@ class MetaOAuthSystemTest extends TestCase
             ], 200),
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->post(route('meta.persist-asset', $this->business->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", [
                 'page_id' => 'page_100',
                 'connect_instagram' => false,
             ]);
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('success');
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['facebook'], 'message']);
 
         // Check FacebookAccount persisted
         $this->assertDatabaseHas('facebook_accounts', [
@@ -425,14 +468,16 @@ class MetaOAuthSystemTest extends TestCase
             ], 200),
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->post(route('meta.persist-asset', $this->business->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", [
                 'page_id' => 'page_200',
                 'connect_instagram' => true,
             ]);
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('success');
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['facebook', 'instagram'], 'message']);
 
         // Facebook page connected
         $this->assertDatabaseHas('facebook_accounts', [
@@ -481,10 +526,12 @@ class MetaOAuthSystemTest extends TestCase
             'access_token' => 'tok',
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->delete(route('meta.disconnect', ['business' => $this->business->id, 'channel' => 'facebook']));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $res->assertRedirect();
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->deleteJson("/api/v1/businesses/{$this->business->id}/channels/meta/facebook");
+
+        $res->assertOk();
         $this->assertDatabaseMissing('facebook_accounts', ['business_id' => $this->business->id]);
         $this->assertDatabaseHas('instagram_accounts', ['business_id' => $this->business->id]);
     }
@@ -505,10 +552,12 @@ class MetaOAuthSystemTest extends TestCase
             'access_token' => 'tok',
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->delete(route('meta.disconnect', ['business' => $this->business->id, 'channel' => 'both']));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $res->assertRedirect();
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->deleteJson("/api/v1/businesses/{$this->business->id}/channels/meta/both");
+
+        $res->assertOk();
         $this->assertDatabaseMissing('facebook_accounts', ['business_id' => $this->business->id]);
         $this->assertDatabaseMissing('instagram_accounts', ['business_id' => $this->business->id]);
     }
@@ -657,8 +706,9 @@ class MetaOAuthSystemTest extends TestCase
         ]);
 
         // Tenant 1 acting as owner 1 tries to disconnect Tenant 2's channel
-        $res = $this->actingAs($this->owner)
-            ->delete(route('meta.disconnect', ['business' => $this->otherBusiness->id, 'channel' => 'facebook']));
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->deleteJson("/api/v1/businesses/{$this->otherBusiness->id}/channels/meta/facebook");
 
         $res->assertStatus(403);
 
@@ -668,18 +718,17 @@ class MetaOAuthSystemTest extends TestCase
             'page_id' => 'page_tenant_2',
         ]);
 
-        // BelongsToBusiness global scope when session is active
-        app(TenantContext::class)->clear();
-        session(['current_business_id' => $this->business->id]);
+        // BelongsToBusiness global scope when TenantContext is active
+        app(TenantContext::class)->set($this->business->id);
         $scopedAccount = FacebookAccount::first();
         $this->assertEquals('page_tenant_1', $scopedAccount->page_id);
 
-        session(['current_business_id' => $this->otherBusiness->id]);
+        app(TenantContext::class)->set($this->otherBusiness->id);
         $scopedAccount2 = FacebookAccount::first();
         $this->assertEquals('page_tenant_2', $scopedAccount2->page_id);
     }
 
-    public function test_persist_asset_flashes_warning_when_webhook_subscription_fails(): void
+    public function test_persist_asset_returns_warning_when_webhook_subscription_fails(): void
     {
         $accountsKey = MetaOAuthService::accountsCacheKey($this->owner, $this->business->id);
         $metaKey = MetaOAuthService::metaCacheKey($this->owner, $this->business->id);
@@ -701,14 +750,16 @@ class MetaOAuthSystemTest extends TestCase
             ], 403),
         ]);
 
-        $response = $this->actingAs($this->owner)
-            ->post(route('meta.persist-asset', $this->business->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/channels/meta/persist", [
                 'page_id' => 'page_warn_300',
                 'connect_instagram' => false,
             ]);
 
-        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
-        $response->assertSessionHas('warning', 'تم ربط الصفحة، لكن فشل الاشتراك التلقائي في الـ Webhook. تحقق من صلاحيات تطبيق Meta.');
+        $response->assertOk()
+            ->assertJsonPath('message', 'تم ربط الصفحة، لكن فشل الاشتراك التلقائي في الـ Webhook. تحقق من صلاحيات تطبيق Meta.');
 
         $this->assertDatabaseHas('facebook_accounts', [
             'business_id' => $this->business->id,

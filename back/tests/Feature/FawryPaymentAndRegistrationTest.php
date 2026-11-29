@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class FawryPaymentAndRegistrationTest extends TestCase
@@ -73,22 +74,19 @@ class FawryPaymentAndRegistrationTest extends TestCase
         ]);
     }
 
-    public function test_registration_screen_renders_with_plans(): void
+    public function test_public_plans_endpoint_returns_active_plans(): void
     {
-        $response = $this->get('/register');
+        $response = $this->getJson('/api/v1/public/plans');
 
-        $response->assertStatus(200);
-        $response->assertInertia(fn ($page) => $page
-            ->component('Auth/Register')
-            ->has('plans', 2)
-        );
+        $response->assertStatus(200)
+            ->assertJsonCount(2, 'data.plans');
     }
 
     public function test_user_can_register_with_free_trial_plan(): void
     {
         $standardPlan = Plan::where('type', 'standard')->first();
 
-        $response = $this->post('/register', [
+        $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'Tarek Ahmed',
             'email' => 'tarek@example.com',
             'password' => 'password123',
@@ -97,7 +95,9 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'billing_cycle' => 'monthly',
         ]);
 
-        $this->assertAuthenticated();
+        $response->assertCreated()
+            ->assertJsonStructure(['data' => ['token', 'bootstrap']]);
+
         $user = User::where('email', 'tarek@example.com')->first();
         $this->assertNotNull($user);
 
@@ -111,15 +111,13 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'user_id' => $user->id,
             'name' => 'متجر Tarek Ahmed',
         ]);
-
-        $response->assertRedirect(route('dashboard'));
     }
 
     public function test_user_registering_with_email_receives_unified_free_trial_without_upfront_fawry_charge(): void
     {
         $premiumPlan = Plan::where('type', 'premium')->first();
 
-        $response = $this->post('/register', [
+        $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'Khaled Omar',
             'email' => 'khaled@example.com',
             'password' => 'password123',
@@ -128,7 +126,9 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'billing_cycle' => 'monthly',
         ]);
 
-        $this->assertAuthenticated();
+        $response->assertCreated()
+            ->assertJsonStructure(['data' => ['token', 'bootstrap']]);
+
         $user = User::where('email', 'khaled@example.com')->first();
         $this->assertNotNull($user);
 
@@ -142,8 +142,6 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'user_id' => $user->id,
             'name' => 'متجر Khaled Omar',
         ]);
-
-        $response->assertRedirect(route('dashboard'));
     }
 
     public function test_fawry_ipn_webhook_activates_subscription_on_payment(): void
@@ -230,15 +228,16 @@ class FawryPaymentAndRegistrationTest extends TestCase
     public function test_superadmin_can_update_fawry_settings(): void
     {
         $admin = User::factory()->create(['is_super_admin' => true]);
+        Sanctum::actingAs($admin, ['role:super_admin']);
 
-        $response = $this->actingAs($admin)->post('/admin/fawry/settings', [
+        $response = $this->postJson('/api/v1/admin/fawry/settings', [
             'merchant_code' => 'TEST_CODE_999',
             'security_key' => 'SECRET_KEY_123',
             'merchant_wallet' => '01009998887',
             'mode' => 'sandbox',
         ]);
 
-        $response->assertRedirect();
+        $response->assertOk();
 
         $this->assertEquals('TEST_CODE_999', SystemSetting::get('fawry_merchant_code'));
         $this->assertEquals('SECRET_KEY_123', SystemSetting::get('fawry_security_key'));
@@ -246,45 +245,45 @@ class FawryPaymentAndRegistrationTest extends TestCase
         $this->assertEquals('sandbox', SystemSetting::get('fawry_mode'));
     }
 
-    public function test_user_can_access_subscription_page_and_checkout(): void
+    public function test_user_can_access_subscription_endpoint_and_checkout(): void
     {
         $user = User::factory()->create();
         $premiumPlan = Plan::where('type', 'premium')->first();
+        Sanctum::actingAs($user, ['role:owner']);
 
-        // Access index
-        $indexResponse = $this->actingAs($user)->get('/subscription');
-        $indexResponse->assertStatus(200);
-        $indexResponse->assertInertia(fn ($page) => $page->component('Subscription/Index'));
+        $indexResponse = $this->getJson('/api/v1/subscription');
+        $indexResponse->assertStatus(200)
+            ->assertJsonStructure(['data' => ['activeSubscription', 'plans', 'recentTransactions', 'fawryConfig']]);
 
-        // Checkout plan
-        $checkoutResponse = $this->actingAs($user)->postJson('/subscription/checkout', [
+        $checkoutResponse = $this->postJson('/api/v1/subscription/checkout', [
             'plan_id' => $premiumPlan->id,
             'billing_cycle' => 'yearly',
         ]);
 
-        $checkoutResponse->assertStatus(200);
-        $checkoutResponse->assertJsonStructure([
-            'status',
-            'charge' => [
-                'reference_number',
-                'fawry_reference_number',
-                'amount',
-                'currency',
-            ],
-        ]);
+        $checkoutResponse->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [
+                    'charge' => [
+                        'reference_number',
+                        'fawry_reference_number',
+                        'amount',
+                        'currency',
+                    ],
+                ],
+                'message',
+            ]);
     }
 
     public function test_registration_succeeds_without_plan_id_and_uses_default_trial_plan(): void
     {
-        $response = $this->post('/register', [
+        $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'Adel Mahmoud',
             'email' => 'adel@example.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard'));
+        $response->assertCreated();
         $user = User::where('email', 'adel@example.com')->first();
         $this->assertNotNull($user);
         $this->assertNotNull($user->activeSubscription);
@@ -294,20 +293,19 @@ class FawryPaymentAndRegistrationTest extends TestCase
     public function test_unpaid_user_enters_read_only_mode_and_cannot_create_business(): void
     {
         $user = User::factory()->unpaid()->create();
-        // User has no active subscription
+        Sanctum::actingAs($user, ['role:owner']);
 
-        $readResponse = $this->actingAs($user)->get('/businesses');
-        $readResponse->assertOk();
-        $readResponse->assertInertia(fn ($page) => $page
-            ->where('subscription_state.is_active', false)
-            ->where('subscription_state.is_read_only', true)
-        );
+        $readResponse = $this->getJson('/api/v1/bootstrap');
+        $readResponse->assertOk()
+            ->assertJsonPath('data.subscription_state.is_active', false)
+            ->assertJsonPath('data.subscription_state.is_read_only', true);
 
-        $writeResponse = $this->actingAs($user)->from('/businesses')->post('/businesses', [
+        $writeResponse = $this->postJson('/api/v1/businesses', [
             'name' => 'Blocked Store',
         ]);
-        $writeResponse->assertRedirect('/businesses');
-        $writeResponse->assertSessionHas('error', 'انتهى اشتراكك. حسابك في وضع القراءة فقط، يرجى تجديد الباقة للمتابعة.');
+        $writeResponse->assertStatus(402)
+            ->assertJsonPath('code', 'SUBSCRIPTION_READ_ONLY')
+            ->assertJsonPath('message', 'انتهى اشتراكك. حسابك في وضع القراءة فقط، يرجى تجديد الباقة للمتابعة.');
     }
 
     public function test_simulation_is_forbidden_in_live_mode(): void
@@ -316,7 +314,7 @@ class FawryPaymentAndRegistrationTest extends TestCase
         SystemSetting::set('fawry_mode', 'live');
         config(['services.fawry.mode' => 'live']);
 
-        $transaction = PaymentTransaction::create([
+        PaymentTransaction::create([
             'user_id' => $user->id,
             'reference_number' => 'SIM_TEST_REF',
             'amount' => 100.00,
@@ -325,12 +323,14 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'payment_method' => 'fawry',
         ]);
 
-        $response = $this->actingAs($user)->postJson('/subscription/simulate', [
+        Sanctum::actingAs($user, ['role:owner']);
+
+        $response = $this->postJson('/api/v1/subscription/simulate', [
             'reference_number' => 'SIM_TEST_REF',
         ]);
 
-        $response->assertStatus(403);
-        $response->assertJson(['status' => 'error']);
+        $response->assertStatus(403)
+            ->assertJsonStructure(['message']);
     }
 
     public function test_simulation_rejects_non_owner(): void
@@ -347,10 +347,16 @@ class FawryPaymentAndRegistrationTest extends TestCase
             'payment_method' => 'fawry',
         ]);
 
-        $response = $this->actingAs($attacker)->postJson('/subscription/simulate', [
+        Sanctum::actingAs($attacker, ['role:owner']);
+
+        $response = $this->postJson('/api/v1/subscription/simulate', [
             'reference_number' => 'SIM_ATTACK_REF',
         ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(404);
+        $this->assertDatabaseHas('payment_transactions', [
+            'reference_number' => 'SIM_ATTACK_REF',
+            'status' => 'pending',
+        ]);
     }
 }

@@ -5,27 +5,30 @@ namespace Tests\Feature;
 use App\Models\Business;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class GuidePageAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_authenticated_user_can_access_guide_page(): void
+    public function test_authenticated_user_can_access_guide_endpoint(): void
     {
         $user = User::factory()->create();
         $business = Business::create(['name' => 'متجر الدليل', 'user_id' => $user->id]);
+        Sanctum::actingAs($user, ['role:owner']);
 
-        $response = $this->actingAs($user)->get(route('guide.index'));
+        $response = $this->getJson('/api/v1/guide');
 
-        $response->assertStatus(200);
-        $response->assertInertia(fn ($page) => $page->component('Guide/Index'));
+        $response->assertStatus(200)
+            ->assertJsonStructure(['data' => ['business']])
+            ->assertJsonPath('data.business.id', $business->id);
     }
 
-    public function test_guest_is_redirected_to_login_when_accessing_guide(): void
+    public function test_guest_receives_401_when_accessing_guide(): void
     {
-        $response = $this->get(route('guide.index'));
+        $response = $this->getJson('/api/v1/guide');
 
-        $response->assertRedirect(route('login'));
+        $response->assertStatus(401);
     }
 }

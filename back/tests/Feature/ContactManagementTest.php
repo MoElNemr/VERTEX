@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ContactManagementTest extends TestCase
@@ -39,15 +40,17 @@ class ContactManagementTest extends TestCase
             'tags' => ['VIP', 'عميل قديم'],
             'notes' => 'يفضل التواصل بعد الظهر.',
         ]);
+
+        Sanctum::actingAs($this->owner, ['role:owner']);
     }
 
     public function test_user_can_view_contacts_index(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('contacts.index'));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson('/api/v1/contacts');
 
-        $res->assertOk();
+        $res->assertOk()
+            ->assertJsonCount(1, 'data');
     }
 
     public function test_contacts_search_filters_results(): void
@@ -60,11 +63,12 @@ class ContactManagementTest extends TestCase
             'platform_sender_id' => '998811',
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('contacts.index', ['search' => 'Mahmoud']));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson('/api/v1/contacts?search=Mahmoud');
 
-        $res->assertOk();
+        $res->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Mahmoud Hassan');
     }
 
     public function test_user_can_view_contact_details(): void
@@ -77,20 +81,18 @@ class ContactManagementTest extends TestCase
             'last_message_at' => now(),
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->getJson(route('contacts.show', $this->contact->id));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->getJson("/api/v1/contacts/{$this->contact->id}");
 
         $res->assertOk()
-            ->assertJsonPath('contact.name', 'Mahmoud Hassan')
-            ->assertJsonPath('contact.conversations_count', 1);
+            ->assertJsonPath('data.contact.name', 'Mahmoud Hassan')
+            ->assertJsonPath('data.contact.conversations_count', 1);
     }
 
     public function test_user_can_update_contact(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->patchJson(route('contacts.update', $this->contact->id), [
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->patchJson("/api/v1/contacts/{$this->contact->id}", [
                 'name' => 'Mahmoud H. Ali',
                 'phone' => '+201099887700',
                 'email' => 'updated@example.com',
@@ -99,8 +101,7 @@ class ContactManagementTest extends TestCase
             ]);
 
         $res->assertOk()
-            ->assertJsonPath('status', 'success')
-            ->assertJsonPath('contact.name', 'Mahmoud H. Ali');
+            ->assertJsonPath('data.contact.name', 'Mahmoud H. Ali');
 
         $this->assertDatabaseHas('contacts', [
             'id' => $this->contact->id,
@@ -112,20 +113,18 @@ class ContactManagementTest extends TestCase
 
     public function test_user_can_export_contacts_as_csv(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('contacts.export'));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->get('/api/v1/contacts/export');
 
         $res->assertOk();
-        $this->assertStringContainsString('text/csv', $res->headers->get('Content-Type'));
-        $this->assertStringContainsString('attachment;', $res->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('text/csv', (string) $res->headers->get('Content-Type'));
+        $this->assertStringContainsString('attachment;', (string) $res->headers->get('Content-Disposition'));
     }
 
     public function test_user_can_manually_create_contact(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->post(route('contacts.store'), [
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson('/api/v1/contacts', [
                 'name' => 'Tarek Nour',
                 'platform' => 'whatsapp',
                 'phone' => '+201011223344',
@@ -133,7 +132,9 @@ class ContactManagementTest extends TestCase
                 'tags' => ['جديد'],
             ]);
 
-        $res->assertRedirect();
+        $res->assertCreated()
+            ->assertJsonPath('data.contact.name', 'Tarek Nour');
+
         $this->assertDatabaseHas('contacts', [
             'business_id' => $this->business->id,
             'name' => 'Tarek Nour',
@@ -153,9 +154,8 @@ class ContactManagementTest extends TestCase
             'notes' => '@SUM(1+1)',
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('contacts.export'));
+        $res = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->get('/api/v1/contacts/export');
 
         $res->assertOk();
         $csvContent = $res->streamedContent();
@@ -163,14 +163,5 @@ class ContactManagementTest extends TestCase
         $this->assertStringContainsString("'+201055566677", $csvContent);
         $this->assertStringContainsString("'-12345", $csvContent);
         $this->assertStringContainsString("'@SUM(1+1)", $csvContent);
-    }
-
-    public function test_non_json_contact_show_redirects_to_contacts_index(): void
-    {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->get(route('contacts.show', $this->contact->id));
-
-        $res->assertRedirect(route('contacts.index', ['contact_id' => $this->contact->id]));
     }
 }

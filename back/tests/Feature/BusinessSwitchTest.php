@@ -7,6 +7,7 @@ use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class BusinessSwitchTest extends TestCase
@@ -16,15 +17,15 @@ class BusinessSwitchTest extends TestCase
     public function test_owner_can_switch_active_business(): void
     {
         $owner = User::factory()->create();
-        $business1 = Business::create(['user_id' => $owner->id, 'name' => 'Store One']);
+        Business::create(['user_id' => $owner->id, 'name' => 'Store One']);
         $business2 = Business::create(['user_id' => $owner->id, 'name' => 'Store Two']);
 
-        $response = $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business1->id])
-            ->post(route('businesses.switch', $business2->id));
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $response->assertStatus(302);
-        $this->assertEquals($business2->id, session('current_business_id'));
+        $response = $this->postJson("/api/v1/businesses/{$business2->id}/switch");
+
+        $response->assertOk()
+            ->assertJsonPath('data.bootstrap.currentBusiness.id', $business2->id);
     }
 
     public function test_owner_cannot_switch_to_another_users_business(): void
@@ -34,12 +35,12 @@ class BusinessSwitchTest extends TestCase
         $business1 = Business::create(['user_id' => $owner1->id, 'name' => 'Store One']);
         $business2 = Business::create(['user_id' => $owner2->id, 'name' => 'Other Store']);
 
-        $response = $this->actingAs($owner1, 'web')
-            ->withSession(['current_business_id' => $business1->id])
-            ->post(route('businesses.switch', $business2->id));
+        Sanctum::actingAs($owner1, ['role:owner']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $business1->id])
+            ->postJson("/api/v1/businesses/{$business2->id}/switch");
 
         $response->assertStatus(403);
-        $this->assertEquals($business1->id, session('current_business_id'));
     }
 
     public function test_team_member_can_switch_to_assigned_business(): void
@@ -59,12 +60,13 @@ class BusinessSwitchTest extends TestCase
 
         $teamMember->businesses()->attach([$business1->id, $business2->id]);
 
-        $response = $this->actingAs($teamMember, 'team')
-            ->withSession(['current_business_id' => $business1->id])
-            ->post(route('businesses.switch', $business2->id));
+        Sanctum::actingAs($teamMember, ['role:team']);
 
-        $response->assertStatus(302);
-        $this->assertEquals($business2->id, session('current_business_id'));
+        $response = $this->withHeaders(['X-Business-Id' => $business1->id])
+            ->postJson("/api/v1/businesses/{$business2->id}/switch");
+
+        $response->assertOk()
+            ->assertJsonPath('data.bootstrap.currentBusiness.id', $business2->id);
     }
 
     public function test_team_member_cannot_switch_to_unassigned_business(): void
@@ -84,25 +86,30 @@ class BusinessSwitchTest extends TestCase
 
         $teamMember->businesses()->attach($business1->id);
 
-        $response = $this->actingAs($teamMember, 'team')
-            ->withSession(['current_business_id' => $business1->id])
-            ->post(route('businesses.switch', $business2->id));
+        Sanctum::actingAs($teamMember, ['role:team']);
+
+        $response = $this->postJson("/api/v1/businesses/{$business2->id}/switch");
 
         $response->assertStatus(403);
     }
 
-    public function test_switching_from_channels_page_redirects_to_new_business_channels(): void
+    public function test_switching_updates_business_context_for_channels_endpoint(): void
     {
         $owner = User::factory()->create();
         $business1 = Business::create(['user_id' => $owner->id, 'name' => 'Store One']);
         $business2 = Business::create(['user_id' => $owner->id, 'name' => 'Store Two']);
 
-        $response = $this->actingAs($owner, 'web')
-            ->withSession(['current_business_id' => $business1->id])
-            ->from(route('channels.index', $business1->id))
-            ->post(route('businesses.switch', $business2->id));
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $response->assertRedirect(route('channels.index', $business2->id));
-        $this->assertEquals($business2->id, session('current_business_id'));
+        $switchResponse = $this->withHeaders(['X-Business-Id' => $business1->id])
+            ->postJson("/api/v1/businesses/{$business2->id}/switch");
+
+        $switchResponse->assertOk()
+            ->assertJsonPath('data.bootstrap.currentBusiness.id', $business2->id);
+
+        $this->withHeaders(['X-Business-Id' => $business2->id])
+            ->getJson("/api/v1/businesses/{$business2->id}/channels")
+            ->assertOk()
+            ->assertJsonPath('data.business.id', $business2->id);
     }
 }

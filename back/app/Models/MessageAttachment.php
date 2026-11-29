@@ -48,6 +48,10 @@ class MessageAttachment extends Model
             return $this->file_path;
         }
 
+        if (Route::has('api.v1.media.show')) {
+            return route('api.v1.media.show', $this->id);
+        }
+
         if (Route::has('media.show')) {
             return route('media.show', $this->id);
         }

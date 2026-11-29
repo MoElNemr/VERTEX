@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use InvalidArgumentException;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
@@ -120,7 +121,8 @@ class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
 
         // Expired attachment -> 410 Gone on both endpoints
         $attachment->update(['is_expired' => true, 'file_path' => null]);
-        $this->actingAs($owner)->get(route('media.show', $attachment->id))->assertStatus(410);
+        Sanctum::actingAs($owner, ['role:owner']);
+        $this->get(route('api.v1.media.show', $attachment->id))->assertStatus(410);
         $this->get($signedUrl)->assertStatus(410);
     }
 
@@ -543,15 +545,15 @@ class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
         ]);
 
         $photo = UploadedFile::fake()->image('invoice.png', 100, 100);
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $this->actingAs($owner)
-            ->withSession(['current_business_id' => $business->id])
-            ->post(route('inbox.send', $conv1->id), [
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->post("/api/v1/inbox/{$conv1->id}/messages", [
                 'body' => 'تفضل صورة الفاتورة',
                 'attachment' => $photo,
             ])
             ->assertOk()
-            ->assertJson(['status' => 'success']);
+            ->assertJsonStructure(['data' => ['message', 'conversation']]);
 
         $conv1->refresh();
         $this->assertNotNull($conv1->first_response_at);
@@ -571,17 +573,17 @@ class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
         Queue::assertNotPushed(ProcessBufferedAiReplyJob::class);
 
         // Toggling AI ON clears human pause on conv1
-        $this->actingAs($owner)
-            ->patchJson(route('inbox.ai-toggle', $conv1->id), ['ai_enabled' => true])
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->patchJson("/api/v1/inbox/{$conv1->id}/ai-toggle", ['ai_enabled' => true])
             ->assertOk()
-            ->assertJson(['status' => 'success', 'ai_enabled' => true]);
+            ->assertJsonPath('data.ai_enabled', true);
         $this->assertFalse($conv1->fresh()->isAiPaused());
 
         // Toggling AI OFF on conv1 leaves conv2 AI enabled
-        $this->actingAs($owner)
-            ->patchJson(route('inbox.ai-toggle', $conv1->id), ['ai_enabled' => false])
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->patchJson("/api/v1/inbox/{$conv1->id}/ai-toggle", ['ai_enabled' => false])
             ->assertOk()
-            ->assertJson(['ai_enabled' => false]);
+            ->assertJsonPath('data.ai_enabled', false);
 
         $msgConv2 = $conv2->messages()->create(['sender_type' => 'contact', 'body' => 'ممكن تفاصيل؟', 'type' => 'text']);
         app(AutoReplyService::class)->handleInboundDirectMessage($conv2, $msgConv2);
@@ -639,30 +641,34 @@ class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
         $conv->messages()->create(['sender_type' => 'contact', 'body' => 'كم سعر الشحن؟', 'type' => 'text']);
 
         // Summarize 1 & 2 succeed; 3rd hits daily limit 429
-        $this->actingAs($owner)
-            ->postJson(route('inbox.summarize', $conv->id))
-            ->assertOk()
-            ->assertJson(['remaining_daily' => 1, 'daily_limit' => 2]);
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $this->actingAs($owner)
-            ->postJson(route('inbox.summarize', $conv->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conv->id}/summarize")
             ->assertOk()
-            ->assertJson(['remaining_daily' => 0, 'daily_limit' => 2]);
+            ->assertJsonPath('data.remaining_daily', 1)
+            ->assertJsonPath('data.daily_limit', 2);
 
-        $this->actingAs($owner)
-            ->postJson(route('inbox.summarize', $conv->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conv->id}/summarize")
+            ->assertOk()
+            ->assertJsonPath('data.remaining_daily', 0)
+            ->assertJsonPath('data.daily_limit', 2);
+
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conv->id}/summarize")
             ->assertStatus(429);
 
         // Suggest reply 1 succeeds and consumes 1 AI quota unit; 2nd returns 402
-        $this->actingAs($owner)
-            ->postJson(route('inbox.ai-suggest', $conv->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conv->id}/ai-suggest")
             ->assertOk()
-            ->assertJson(['suggestion' => 'ملخص أو اقتراح ذكي جاهز.']);
+            ->assertJsonPath('data.suggestion', 'ملخص أو اقتراح ذكي جاهز.');
 
         $this->assertEquals(1, $sub->fresh()->ai_messages_used);
 
-        $this->actingAs($owner)
-            ->postJson(route('inbox.ai-suggest', $conv->id))
+        $this->withHeaders(['X-Business-Id' => $business->id])
+            ->postJson("/api/v1/inbox/{$conv->id}/ai-suggest")
             ->assertStatus(402);
     }
 
@@ -754,11 +760,13 @@ class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
     {
         $owner = User::factory()->create();
         $business = Business::create(['user_id' => $owner->id, 'name' => 'متجر تيك توك']);
+        Sanctum::actingAs($owner, ['role:owner']);
 
-        $res = $this->actingAs($owner)->get(route('channels.index', $business->id));
+        $res = $this->withHeaders(['X-Business-Id' => $business->id])
+            ->getJson("/api/v1/businesses/{$business->id}/channels");
         $res->assertOk();
 
-        $platforms = $res->viewData('page')['props']['aiSetting']['auto_reply_platforms'] ?? [];
+        $platforms = $res->json('data.aiSetting.auto_reply_platforms') ?? [];
         $this->assertContains('tiktok', $platforms);
     }
 }

@@ -10,45 +10,61 @@ class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_login_screen_can_be_rendered(): void
+    public function test_login_endpoint_validates_required_fields(): void
     {
-        $response = $this->get('/login');
+        $response = $this->postJson('/api/v1/auth/login', []);
 
-        $response->assertStatus(200);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['email', 'password']);
     }
 
-    public function test_users_can_authenticate_using_the_login_screen(): void
+    public function test_users_can_authenticate_using_the_login_api(): void
     {
         $user = User::factory()->create();
 
-        $response = $this->post('/login', [
+        $response = $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'password',
         ]);
 
-        $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertOk()
+            ->assertJsonStructure([
+                'data' => [
+                    'token',
+                    'bootstrap' => ['auth', 'businesses', 'subscription_state'],
+                ],
+            ]);
+
+        $token = (string) $response->json('data.token');
+        $this->assertNotEmpty($token);
+
+        $this->withToken($token)
+            ->getJson('/api/v1/bootstrap')
+            ->assertOk()
+            ->assertJsonPath('data.auth.user.id', $user->id);
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
     {
         $user = User::factory()->create();
 
-        $this->post('/login', [
+        $response = $this->postJson('/api/v1/auth/login', [
             'email' => $user->email,
             'password' => 'wrong-password',
         ]);
 
-        $this->assertGuest();
+        $response->assertStatus(422);
+        $this->assertCount(0, $user->fresh()->tokens);
     }
 
     public function test_users_can_logout(): void
     {
         $user = User::factory()->create();
+        $token = $user->createToken('test-device', ['role:owner'])->plainTextToken;
 
-        $response = $this->actingAs($user)->post('/logout');
+        $response = $this->withToken($token)->postJson('/api/v1/auth/logout');
 
-        $this->assertGuest();
-        $response->assertRedirect('/');
+        $response->assertOk();
+        $this->assertCount(0, $user->fresh()->tokens);
     }
 }

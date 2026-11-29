@@ -8,14 +8,11 @@ use App\Services\GoogleAuthService;
 use App\Services\MetaOAuthService;
 use App\Services\OAuthHandoffService;
 use App\Services\OnboardingService;
-use App\Services\TenantContext;
 use Exception;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 
 class SocialAuthController extends Controller
 {
@@ -27,26 +24,7 @@ class SocialAuthController extends Controller
     ) {}
 
     /**
-     * Redirect guest user to Facebook for authentication.
-     */
-    public function redirectToFacebook(Request $request): RedirectResponse
-    {
-        $state = Str::random(40);
-        session(['fb_auth_state' => $state]);
-
-        $redirectUri = route('auth.facebook.callback');
-        $authUrl = $this->metaOAuthService->getAuthorizationUrl(
-            $state,
-            $redirectUri,
-            MetaOAuthService::LOGIN_SCOPES,
-            false
-        );
-
-        return redirect()->away($authUrl);
-    }
-
-    /**
-     * Handle incoming Facebook OAuth callback for user authentication.
+     * Handle incoming Facebook OAuth callback via stateless Redis handoff.
      */
     public function handleFacebookCallback(Request $request): RedirectResponse
     {
@@ -55,18 +33,14 @@ class SocialAuthController extends Controller
         $isApiFlow = is_array($redisState) && (($redisState['flow'] ?? '') === 'facebook_login');
         $client = $isApiFlow ? (string) ($redisState['client'] ?? 'web') : 'web';
 
-        $errorRedirect = function (string $msg) use ($isApiFlow, $client): RedirectResponse {
-            if ($isApiFlow) {
-                $handoffCode = $this->handoffService->createHandoff([
-                    'flow' => 'login',
-                    'status' => 'error',
-                    'message' => $msg,
-                ]);
+        $errorRedirect = function (string $msg) use ($client): RedirectResponse {
+            $handoffCode = $this->handoffService->createHandoff([
+                'flow' => 'login',
+                'status' => 'error',
+                'message' => $msg,
+            ]);
 
-                return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
-            }
-
-            return redirect()->route('login')->with('error', $msg);
+            return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
         };
 
         if ($request->has('error')) {
@@ -76,10 +50,7 @@ class SocialAuthController extends Controller
         }
 
         if (! $isApiFlow) {
-            $sessionState = session()->pull('fb_auth_state');
-            if (! $sessionState || ! $returnedState || ! hash_equals($sessionState, (string) $returnedState)) {
-                return redirect()->route('login')->with('error', 'فشل التحقق الأمني من جلسة تسجيل الدخول (CSRF). يرجى المحاولة مرة أخرى.');
-            }
+            return $errorRedirect('فشل التحقق الأمني من جلسة تسجيل الدخول (CSRF). يرجى المحاولة مرة أخرى.');
         }
 
         $code = $request->query('code');
@@ -109,11 +80,7 @@ class SocialAuthController extends Controller
             $user = User::where('facebook_id', $fbId)->first();
 
             if ($user && $user->is_super_admin) {
-                $superAdminMsg = 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.';
-
-                return $isApiFlow
-                    ? $errorRedirect($superAdminMsg)
-                    : redirect()->route('admin.login')->withErrors(['email' => $superAdminMsg]);
+                return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
             }
 
             if (! $user) {
@@ -125,11 +92,7 @@ class SocialAuthController extends Controller
 
                 if ($existingByEmail) {
                     if ($existingByEmail->is_super_admin) {
-                        $superAdminMsg = 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.';
-
-                        return $isApiFlow
-                            ? $errorRedirect($superAdminMsg)
-                            : redirect()->route('admin.login')->withErrors(['email' => $superAdminMsg]);
+                        return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
                     }
 
                     return $errorRedirect('يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل. يرجى تسجيل الدخول بالبريد وكلمة المرور أو عبر Google.');
@@ -151,27 +114,13 @@ class SocialAuthController extends Controller
                 });
             }
 
-            if ($isApiFlow) {
-                $handoffCode = $this->handoffService->createHandoff([
-                    'flow' => 'login',
-                    'status' => 'success',
-                    'user_id' => $user->id,
-                ]);
+            $handoffCode = $this->handoffService->createHandoff([
+                'flow' => 'login',
+                'status' => 'success',
+                'user_id' => $user->id,
+            ]);
 
-                return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
-            }
-
-            Auth::guard('web')->login($user, true);
-            Auth::guard('team')->logout();
-            $request->session()->regenerate();
-
-            $business = $user->businesses()->first();
-            if ($business) {
-                session(['current_business_id' => $business->id]);
-                app(TenantContext::class)->set($business->id);
-            }
-
-            return redirect()->intended(route('dashboard'));
+            return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
         } catch (\Throwable $e) {
             Log::error('Facebook social auth failed', [
                 'error' => $e->getMessage(),
@@ -182,24 +131,7 @@ class SocialAuthController extends Controller
     }
 
     /**
-     * Redirect guest user to Google for authentication.
-     */
-    public function redirectToGoogle(Request $request): RedirectResponse
-    {
-        if (! $this->googleAuthService->isEnabled() || ! $this->googleAuthService->getClientId()) {
-            return redirect()->route('login')->with('error', 'تسجيل الدخول عبر Google غير مهيأ حالياً. يرجى إدخال بيانات الاعتماد من لوحة التحكم.');
-        }
-
-        $state = Str::random(40);
-        session(['google_auth_state' => $state]);
-
-        $authUrl = $this->googleAuthService->getAuthorizationUrl($state);
-
-        return redirect()->away($authUrl);
-    }
-
-    /**
-     * Handle incoming Google OAuth callback for user authentication.
+     * Handle incoming Google OAuth callback via stateless Redis handoff.
      */
     public function handleGoogleCallback(Request $request): RedirectResponse
     {
@@ -208,18 +140,14 @@ class SocialAuthController extends Controller
         $isApiFlow = is_array($redisState) && (($redisState['flow'] ?? '') === 'google_login');
         $client = $isApiFlow ? (string) ($redisState['client'] ?? 'web') : 'web';
 
-        $errorRedirect = function (string $msg) use ($isApiFlow, $client): RedirectResponse {
-            if ($isApiFlow) {
-                $handoffCode = $this->handoffService->createHandoff([
-                    'flow' => 'login',
-                    'status' => 'error',
-                    'message' => $msg,
-                ]);
+        $errorRedirect = function (string $msg) use ($client): RedirectResponse {
+            $handoffCode = $this->handoffService->createHandoff([
+                'flow' => 'login',
+                'status' => 'error',
+                'message' => $msg,
+            ]);
 
-                return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
-            }
-
-            return redirect()->route('login')->with('error', $msg);
+            return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
         };
 
         if ($request->has('error')) {
@@ -229,10 +157,7 @@ class SocialAuthController extends Controller
         }
 
         if (! $isApiFlow) {
-            $sessionState = session()->pull('google_auth_state');
-            if (! $sessionState || ! $returnedState || ! hash_equals($sessionState, (string) $returnedState)) {
-                return redirect()->route('login')->with('error', 'فشل التحقق الأمني من جلسة تسجيل الدخول (CSRF). يرجى المحاولة مرة أخرى.');
-            }
+            return $errorRedirect('فشل التحقق الأمني من جلسة تسجيل الدخول (CSRF). يرجى المحاولة مرة أخرى.');
         }
 
         $code = $request->query('code');
@@ -259,11 +184,7 @@ class SocialAuthController extends Controller
 
             if ($user) {
                 if ($user->is_super_admin) {
-                    $superAdminMsg = 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.';
-
-                    return $isApiFlow
-                        ? $errorRedirect($superAdminMsg)
-                        : redirect()->route('admin.login')->withErrors(['email' => $superAdminMsg]);
+                    return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
                 }
 
                 if ($avatar && ! $user->avatar) {
@@ -286,27 +207,13 @@ class SocialAuthController extends Controller
                 });
             }
 
-            if ($isApiFlow) {
-                $handoffCode = $this->handoffService->createHandoff([
-                    'flow' => 'login',
-                    'status' => 'success',
-                    'user_id' => $user->id,
-                ]);
+            $handoffCode = $this->handoffService->createHandoff([
+                'flow' => 'login',
+                'status' => 'success',
+                'user_id' => $user->id,
+            ]);
 
-                return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
-            }
-
-            Auth::guard('web')->login($user, true);
-            Auth::guard('team')->logout();
-            $request->session()->regenerate();
-
-            $business = $user->businesses()->first();
-            if ($business) {
-                session(['current_business_id' => $business->id]);
-                app(TenantContext::class)->set($business->id);
-            }
-
-            return redirect()->intended(route('dashboard'));
+            return redirect()->away($this->handoffService->buildRedirectUrl($client, $handoffCode));
         } catch (\Throwable $e) {
             Log::error('Google social auth failed', [
                 'error' => $e->getMessage(),

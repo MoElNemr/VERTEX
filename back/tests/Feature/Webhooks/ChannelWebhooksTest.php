@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WhatsappAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ChannelWebhooksTest extends TestCase
@@ -441,14 +442,15 @@ class ChannelWebhooksTest extends TestCase
             'last_message_at' => now(),
         ]);
 
-        $response = $this->actingAs($member, 'team')
-            ->withSession(['current_business_id' => $this->business->id])
-            ->postJson(route('inbox.send', $conversation->id), [
+        Sanctum::actingAs($member, ['role:team']);
+
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/messages", [
                 'body' => 'أهلاً بك يا أحمد، تم استلام طلبك بنجاح!',
             ]);
 
-        $response->assertOk();
-        $response->assertJson(['status' => 'success']);
+        $response->assertOk()
+            ->assertJsonStructure(['data' => ['message']]);
 
         $this->assertDatabaseHas('messages', [
             'conversation_id' => $conversation->id,
@@ -460,7 +462,9 @@ class ChannelWebhooksTest extends TestCase
 
     public function test_webhook_simulator_creates_telegram_conversation(): void
     {
-        $response = $this->actingAs($this->user)->postJson(route('webhooks.simulate.telegram', $this->business->id), [
+        Sanctum::actingAs($this->user, ['role:owner']);
+
+        $response = $this->postJson(route('webhooks.simulate.telegram', $this->business->id), [
             'sender_id' => 'sim_12345',
             'sender_name' => 'Simulated User',
             'text' => 'رسالة محاكاة لاختبار تيليجرام',

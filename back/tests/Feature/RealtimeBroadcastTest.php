@@ -11,6 +11,7 @@ use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class RealtimeBroadcastTest extends TestCase
@@ -55,14 +56,14 @@ class RealtimeBroadcastTest extends TestCase
     public function test_message_sent_event_is_dispatched_when_agent_sends_reply(): void
     {
         Event::fake([MessageSent::class]);
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->postJson(route('inbox.send', $this->conversation->id), [
+        $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/inbox/{$this->conversation->id}/messages", [
                 'body' => 'مرحباً، تم تأكيد طلبك!',
             ])
             ->assertOk()
-            ->assertJson(['status' => 'success']);
+            ->assertJsonStructure(['data' => ['message', 'conversation']]);
 
         Event::assertDispatched(MessageSent::class, function ($event) {
             return $event->conversation->id === $this->conversation->id
@@ -73,14 +74,14 @@ class RealtimeBroadcastTest extends TestCase
     public function test_conversation_updated_event_is_dispatched_on_status_change(): void
     {
         Event::fake([ConversationUpdated::class]);
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->patchJson(route('inbox.status', $this->conversation->id), [
+        $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->patchJson("/api/v1/inbox/{$this->conversation->id}/status", [
                 'status' => 'closed',
             ])
             ->assertOk()
-            ->assertJson(['status' => 'success']);
+            ->assertJsonPath('data.conversation.status', 'closed');
 
         Event::assertDispatched(ConversationUpdated::class, function ($event) {
             return $event->conversation->id === $this->conversation->id
@@ -101,14 +102,14 @@ class RealtimeBroadcastTest extends TestCase
         $this->business->teamMembers()->attach($teamMember->id, ['role' => 'agent']);
 
         Event::fake([ConversationUpdated::class]);
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->patchJson(route('inbox.assign', $this->conversation->id), [
+        $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->patchJson("/api/v1/inbox/{$this->conversation->id}/assign", [
                 'assigned_to' => $teamMember->id,
             ])
             ->assertOk()
-            ->assertJson(['status' => 'success']);
+            ->assertJsonPath('data.conversation.assigned_to', $teamMember->id);
 
         Event::assertDispatched(ConversationUpdated::class, function ($event) use ($teamMember) {
             return $event->conversation->id === $this->conversation->id

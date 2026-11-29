@@ -12,6 +12,7 @@ use App\Services\FawryService;
 use App\Services\GoogleAuthService;
 use App\Services\MessageQuotaService;
 use App\Services\MetaOAuthService;
+use App\Services\OAuthHandoffService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Redis;
 use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Laravel\Horizon\Contracts\WorkloadRepository;
+use Laravel\Sanctum\Sanctum;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -53,15 +55,15 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             'is_trial_default' => true,
         ]);
 
-        $response = $this->post('/register', [
+        $response = $this->postJson('/api/v1/auth/register', [
             'name' => 'سلمى علي',
             'email' => 'salma@example.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ]);
 
-        $response->assertRedirect(route('dashboard'));
-        $this->assertAuthenticated('web');
+        $response->assertCreated()
+            ->assertJsonStructure(['data' => ['token', 'bootstrap']]);
 
         $user = User::where('email', 'salma@example.com')->firstOrFail();
         $this->assertCount(1, $user->businesses);
@@ -107,15 +109,23 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             ]);
         $this->app->instance(GoogleAuthService::class, $googleMock);
 
-        session(['google_auth_state' => 'g_state_xyz']);
+        $state = app(OAuthHandoffService::class)->storeState([
+            'flow' => 'google_login',
+            'client' => 'web',
+        ]);
 
         $response = $this->get(route('auth.google.callback', [
-            'state' => 'g_state_xyz',
+            'state' => $state,
             'code' => 'google_code_123',
         ]));
 
-        $response->assertRedirect(route('dashboard'));
-        $this->assertAuthenticated('web');
+        $response->assertRedirect();
+        $location = (string) $response->headers->get('Location');
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $query['code'] ?? ''])
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['token', 'bootstrap']]);
 
         $user = User::where('email', 'nadia.google@example.com')->firstOrFail();
         $this->assertEquals('متجر Nadia Google', $user->businesses->first()->name);
@@ -162,19 +172,23 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
         $this->app->instance(MetaOAuthService::class, $metaMock);
 
         // 1. Missing email must not fabricate @facebook.vertex.local
-        session(['fb_auth_state' => 'fb_s1']);
-        $res1 = $this->get(route('auth.facebook.callback', ['state' => 'fb_s1', 'code' => 'c1']));
-        $res1->assertRedirect(route('login'));
-        $res1->assertSessionHas('error');
-        $this->assertGuest('web');
+        $s1 = app(OAuthHandoffService::class)->storeState(['flow' => 'facebook_login', 'client' => 'web']);
+        $res1 = $this->get(route('auth.facebook.callback', ['state' => $s1, 'code' => 'c1']));
+        $res1->assertRedirect();
+        parse_str((string) parse_url((string) $res1->headers->get('Location'), PHP_URL_QUERY), $q1);
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $q1['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
         $this->assertDatabaseMissing('users', ['facebook_id' => 'fb_no_email_1']);
 
         // 2. Existing user email must not auto-link facebook_id
-        session(['fb_auth_state' => 'fb_s2']);
-        $res2 = $this->get(route('auth.facebook.callback', ['state' => 'fb_s2', 'code' => 'c2']));
-        $res2->assertRedirect(route('login'));
-        $res2->assertSessionHas('error');
-        $this->assertGuest('web');
+        $s2 = app(OAuthHandoffService::class)->storeState(['flow' => 'facebook_login', 'client' => 'web']);
+        $res2 = $this->get(route('auth.facebook.callback', ['state' => $s2, 'code' => 'c2']));
+        $res2->assertRedirect();
+        parse_str((string) parse_url((string) $res2->headers->get('Location'), PHP_URL_QUERY), $q2);
+        $this->postJson('/api/v1/oauth/exchange', ['code' => $q2['code'] ?? ''])
+            ->assertStatus(422)
+            ->assertJsonPath('data.status', 'error');
         $this->assertNull($existingUser->fresh()->facebook_id);
     }
 
@@ -417,7 +431,9 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             '*/api/sessions/session_12/restart' => Http::response(['status' => 'restarted'], 200),
         ]);
 
-        $response = $this->actingAs($admin)->get(route('superadmin.index'));
+        Sanctum::actingAs($admin, ['role:super_admin']);
+
+        $response = $this->getJson('/api/v1/admin/overview');
         $response->assertOk();
 
         $content = $response->getContent();
@@ -427,53 +443,50 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
         $this->assertStringNotContainsString('gsk_super_secret_key_abcd', $content);
         $this->assertStringNotContainsString('fawry_sec_key_wxyz', $content);
 
-        $response->assertInertia(fn ($page) => $page
-            ->where('appSettings.meta.app_secret', '')
-            ->where('appSettings.meta.has_app_secret', true)
-            ->where('appSettings.tiktok.has_client_secret', true)
-            ->where('appSettings.google.has_client_secret', true)
-            ->where('appSettings.groq.has_api_key', true)
-            ->where('appSettings.fawry.has_security_key', true)
-            ->where('health.queue_worker', true)
-            ->where('health.pending_jobs', 7)
-            ->where('health.failed_jobs', 2)
-        );
+        $response->assertJsonPath('data.appSettings.meta.app_secret', '')
+            ->assertJsonPath('data.appSettings.meta.has_app_secret', true)
+            ->assertJsonPath('data.appSettings.tiktok.has_client_secret', true)
+            ->assertJsonPath('data.appSettings.google.has_client_secret', true)
+            ->assertJsonPath('data.appSettings.groq.has_api_key', true)
+            ->assertJsonPath('data.appSettings.fawry.has_security_key', true)
+            ->assertJsonPath('data.health.queue_worker', true)
+            ->assertJsonPath('data.health.pending_jobs', 7)
+            ->assertJsonPath('data.health.failed_jobs', 2);
 
         // Submitting empty secrets must NOT overwrite stored secrets
-        $this->actingAs($admin)->post(route('superadmin.settings.meta'), [
+        $this->postJson('/api/v1/admin/settings/meta', [
             'app_id' => '12345',
             'app_secret' => '',
             'verify_token' => 'verify_123',
-        ])->assertRedirect();
+        ])->assertOk();
 
-        $this->actingAs($admin)->post(route('superadmin.fawry.settings'), [
+        $this->postJson('/api/v1/admin/fawry/settings', [
             'merchant_code' => '1014316',
             'security_key' => '',
             'mode' => 'sandbox',
-        ])->assertRedirect();
+        ])->assertOk();
 
         $this->assertEquals('super_secret_meta_9876', SystemSetting::get('meta_app_secret'));
         $this->assertEquals('fawry_sec_key_wxyz', SystemSetting::get('fawry_security_key'));
 
         // Restart endpoint uses /api/sessions/{sessionId}/restart
-        $this->actingAs($admin)
-            ->postJson(route('superadmin.whatsapp.restart', 'session_12'))
+        $this->postJson('/api/v1/admin/whatsapp/session_12/restart')
             ->assertOk();
 
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/api/sessions/session_12/restart'));
 
         // Invalid sessionId rejected
-        $this->actingAs($admin)
-            ->postJson(route('superadmin.whatsapp.restart', 'invalid$session'))
+        $this->postJson('/api/v1/admin/whatsapp/invalid$session/restart')
             ->assertStatus(422);
     }
 
     public function test_superadmin_plan_zero_vs_null_and_user_plan_assignment_cancels_old_subscriptions(): void
     {
         $admin = User::factory()->create(['is_super_admin' => true]);
+        Sanctum::actingAs($admin, ['role:super_admin']);
 
         // Create plan with 0 monthly_message_quota (not converted to null!) and is_trial_default
-        $this->actingAs($admin)->post(route('superadmin.plans.store'), [
+        $this->postJson('/api/v1/admin/plans', [
             'name' => 'Zero Quota Plan',
             'type' => 'standard',
             'monthly_message_quota' => 0,
@@ -483,7 +496,7 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             'price_yearly' => 0,
             'is_active' => true,
             'is_trial_default' => true,
-        ])->assertRedirect();
+        ])->assertCreated();
 
         $zeroPlan = Plan::where('name', 'Zero Quota Plan')->firstOrFail();
         $this->assertSame(0, $zeroPlan->monthly_message_quota);
@@ -492,7 +505,7 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
         $this->assertTrue($zeroPlan->is_trial_default);
 
         // Create second plan marked as is_trial_default -> clears previous is_trial_default
-        $this->actingAs($admin)->post(route('superadmin.plans.store'), [
+        $this->postJson('/api/v1/admin/plans', [
             'name' => 'Unlimited Enterprise',
             'type' => 'premium',
             'monthly_message_quota' => null,
@@ -502,7 +515,7 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             'price_yearly' => 4990,
             'is_active' => true,
             'is_trial_default' => true,
-        ])->assertRedirect();
+        ])->assertCreated();
 
         $entPlan = Plan::where('name', 'Unlimited Enterprise')->firstOrFail();
         $this->assertNull($entPlan->monthly_message_quota);
@@ -525,10 +538,10 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             'ends_at' => now()->addDays(20),
         ]);
 
-        $this->actingAs($admin)->post(route('superadmin.users.assign-plan', $merchant->id), [
+        $this->postJson("/api/v1/admin/users/{$merchant->id}/assign-plan", [
             'plan_id' => $entPlan->id,
             'duration_months' => 6,
-        ])->assertRedirect();
+        ])->assertOk();
 
         $this->assertEquals('cancelled', $oldSub->fresh()->status);
 
@@ -543,46 +556,46 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
         $this->assertEquals(0, $activeSub->ai_messages_used);
     }
 
-    public function test_superadmin_cannot_create_or_promote_users_to_super_admin_via_web_endpoints(): void
+    public function test_superadmin_cannot_create_or_promote_users_to_super_admin_via_api_endpoints(): void
     {
         $admin = User::factory()->create(['is_super_admin' => true]);
         $merchant = User::factory()->create(['is_super_admin' => false]);
+        Sanctum::actingAs($admin, ['role:super_admin']);
 
         // 1. Toggle super admin endpoint removed
-        $this->actingAs($admin)
-            ->post("/admin/users/{$merchant->id}/toggle-super-admin")
+        $this->postJson("/api/v1/admin/users/{$merchant->id}/toggle-super-admin")
             ->assertNotFound();
 
         $this->assertFalse($merchant->fresh()->is_super_admin);
 
         // 2. storeUser ignores is_super_admin payload and forces false
-        $this->actingAs($admin)->post(route('superadmin.users.store'), [
+        $this->postJson('/api/v1/admin/users', [
             'name' => 'Attempted Admin',
             'email' => 'attempt_admin@example.com',
             'password' => 'password123',
             'is_super_admin' => true,
-        ])->assertRedirect();
+        ])->assertCreated();
 
         $created = User::where('email', 'attempt_admin@example.com')->firstOrFail();
         $this->assertFalse($created->is_super_admin);
 
         // 3. updateUser ignores is_super_admin payload on normal users and existing admins
-        $this->actingAs($admin)->put(route('superadmin.users.update', $merchant->id), [
+        $this->putJson("/api/v1/admin/users/{$merchant->id}", [
             'name' => $merchant->name,
             'email' => $merchant->email,
             'is_super_admin' => true,
-        ])->assertRedirect();
+        ])->assertOk();
         $this->assertFalse($merchant->fresh()->is_super_admin);
 
-        $this->actingAs($admin)->put(route('superadmin.users.update', $admin->id), [
+        $this->putJson("/api/v1/admin/users/{$admin->id}", [
             'name' => $admin->name,
             'email' => $admin->email,
             'is_super_admin' => false,
-        ])->assertRedirect();
+        ])->assertOk();
         $this->assertTrue($admin->fresh()->is_super_admin);
     }
 
-    public function test_superadmin_index_supports_server_side_search_for_businesses_and_users(): void
+    public function test_superadmin_overview_supports_server_side_search_for_businesses_and_users(): void
     {
         $admin = User::factory()->create(['is_super_admin' => true, 'name' => 'Root Admin']);
         $alphaOwner = User::factory()->create(['name' => 'Alpha Merchant', 'email' => 'alpha@example.com']);
@@ -592,20 +605,16 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
         Business::create(['user_id' => $betaOwner->id, 'name' => 'Beta Fashion']);
 
         Http::fake(['*/api/sessions' => Http::response(['sessions' => []], 200)]);
+        Sanctum::actingAs($admin, ['role:super_admin']);
 
-        $res = $this->actingAs($admin)->get(route('superadmin.index', [
-            'businesses_search' => 'Alpha',
-            'users_search' => 'beta@example.com',
-        ]));
+        $res = $this->getJson('/api/v1/admin/overview?businesses_search=Alpha&users_search='.urlencode('beta@example.com'));
 
         $res->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('businesses.data', 1)
-                ->where('businesses.data.0.name', 'Alpha Electronics')
-                ->has('users.data', 1)
-                ->where('users.data.0.email', 'beta@example.com')
-                ->where('filters.businesses_search', 'Alpha')
-                ->where('filters.users_search', 'beta@example.com')
-            );
+            ->assertJsonCount(1, 'data.businesses.data')
+            ->assertJsonPath('data.businesses.data.0.name', 'Alpha Electronics')
+            ->assertJsonCount(1, 'data.users.data')
+            ->assertJsonPath('data.users.data.0.email', 'beta@example.com')
+            ->assertJsonPath('data.filters.businesses_search', 'Alpha')
+            ->assertJsonPath('data.filters.users_search', 'beta@example.com');
     }
 }

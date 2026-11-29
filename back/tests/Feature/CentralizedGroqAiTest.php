@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class CentralizedGroqAiTest extends TestCase
@@ -18,14 +19,15 @@ class CentralizedGroqAiTest extends TestCase
     public function test_superadmin_can_save_groq_settings(): void
     {
         $superAdmin = User::factory()->create(['is_super_admin' => true]);
+        Sanctum::actingAs($superAdmin, ['role:super_admin']);
 
-        $response = $this->actingAs($superAdmin)->post(route('superadmin.settings.groq'), [
+        $response = $this->postJson('/api/v1/admin/settings/groq', [
             'api_key' => 'gsk_superadmin_central_secret_key_12345',
             'model' => 'llama-3.3-70b-versatile',
             'enabled' => true,
         ]);
 
-        $response->assertRedirect();
+        $response->assertOk();
         $this->assertEquals('gsk_superadmin_central_secret_key_12345', SystemSetting::get('groq_api_key'));
         $this->assertEquals('llama-3.3-70b-versatile', SystemSetting::get('groq_model'));
         $this->assertTrue((bool) SystemSetting::get('groq_enabled'));

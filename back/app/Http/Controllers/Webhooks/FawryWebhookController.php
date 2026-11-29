@@ -116,18 +116,14 @@ class FawryWebhookController extends Controller
             }
         }
 
-        if ($client === 'mobile' || $client === 'web') {
-            $code = $this->handoffService->createHandoff([
-                'flow' => 'fawry',
-                'status' => 'success',
-                'payment_status' => $status,
-                'ref' => $merchantRefNum,
-                'message' => $message,
-            ]);
+        $code = $this->handoffService->createHandoff([
+            'flow' => 'fawry',
+            'status' => 'success',
+            'payment_status' => $status,
+            'ref' => $merchantRefNum,
+            'message' => $message,
+        ]);
 
-            return redirect()->away($this->handoffService->buildRedirectUrl((string) $client, $code));
-        }
-
-        return redirect()->route('dashboard')->with('success', $message);
+        return redirect()->away($this->handoffService->buildRedirectUrl($client === 'mobile' ? 'mobile' : 'web', $code));
     }
 }

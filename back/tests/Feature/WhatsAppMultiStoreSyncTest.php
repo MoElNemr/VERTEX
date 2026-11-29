@@ -9,6 +9,7 @@ use App\Models\Message;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class WhatsAppMultiStoreSyncTest extends TestCase
@@ -177,21 +178,21 @@ class WhatsAppMultiStoreSyncTest extends TestCase
             'last_message_at' => now(),
         ]);
 
-        $this->actingAs($this->user);
-        session(['current_business_id' => $this->businessA->id]);
+        Sanctum::actingAs($this->user, ['role:owner']);
 
-        $response = $this->postJson(route('inbox.transfer', $conversation->id), [
-            'target_business_id' => $this->businessB->id,
-        ]);
+        $response = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/transfer", [
+                'target_business_id' => $this->businessB->id,
+            ]);
 
         $response->assertStatus(200)
-            ->assertJson(['status' => 'success']);
+            ->assertJsonPath('data.target_conversation_id', $conversation->id);
 
         $conversation->refresh();
         $this->assertEquals($this->businessB->id, $conversation->business_id);
     }
 
-    public function test_owner_can_send_message_even_if_session_has_different_business_id(): void
+    public function test_owner_can_send_message_even_if_header_has_different_business_id(): void
     {
         $contact = Contact::create([
             'business_id' => $this->businessA->id,
@@ -210,16 +211,16 @@ class WhatsAppMultiStoreSyncTest extends TestCase
             'last_message_at' => now(),
         ]);
 
-        // Acting as owner, but session currently points to Store Beta (businessB)
-        $this->actingAs($this->user);
-        session(['current_business_id' => $this->businessB->id]);
+        // Acting as owner with active header pointing to Store Beta (businessB)
+        Sanctum::actingAs($this->user, ['role:owner']);
 
-        $response = $this->postJson(route('inbox.send', $conversation->id), [
-            'body' => 'مرحباً، هذه رسالة تجريبية من المتجر الأول',
-        ]);
+        $response = $this->withHeaders(['X-Business-Id' => $this->businessB->id])
+            ->postJson("/api/v1/inbox/{$conversation->id}/messages", [
+                'body' => 'مرحباً، هذه رسالة تجريبية من المتجر الأول',
+            ]);
 
         $response->assertStatus(200)
-            ->assertJson(['status' => 'success']);
+            ->assertJsonStructure(['data' => ['message']]);
 
         $conversation->refresh();
         $this->assertEquals('open', $conversation->status);

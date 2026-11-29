@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class MediaMessageDeliveryTest extends TestCase
@@ -85,13 +86,15 @@ class MediaMessageDeliveryTest extends TestCase
         $this->assertNotNull($attachment->expires_at);
         $this->assertTrue($attachment->expires_at->isAfter(now()->addDays(2)));
         Storage::disk('local')->assertExists($attachment->file_path);
-        $this->assertEquals(route('media.show', $attachment->id), $attachment->url);
+        $this->assertEquals(route('api.v1.media.show', $attachment->id), $attachment->url);
 
         // Authorized owner can stream via MediaController::show; outsider receives 403
-        $this->actingAs($user)->get(route('media.show', $attachment->id))->assertOk();
+        Sanctum::actingAs($user, ['role:owner']);
+        $this->get(route('api.v1.media.show', $attachment->id))->assertOk();
 
         $outsider = User::factory()->create();
-        $this->actingAs($outsider)->get(route('media.show', $attachment->id))->assertForbidden();
+        Sanctum::actingAs($outsider, ['role:owner']);
+        $this->get(route('api.v1.media.show', $attachment->id))->assertForbidden();
     }
 
     public function test_incoming_meta_webhook_with_audio_voice_note_downloads_to_local_storage(): void

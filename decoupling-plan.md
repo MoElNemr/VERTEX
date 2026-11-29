@@ -246,25 +246,25 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 **Goal:** Finalize native mobile projects and strip all obsolete Inertia/Ziggy code from `back/`.
 
 #### 5.1 Native Mobile Setup (`front/`)
-- [ ] Run `cd front && npm run build && npx cap add android && npx cap add ios && npx cap sync`.
-- [ ] Configure `front/android/app/src/main/AndroidManifest.xml`:
+- [x] Run `cd front && npm run build && npx cap add android && npx cap add ios && npx cap sync`.
+- [x] Configure `front/android/app/src/main/AndroidManifest.xml`:
   - Permissions: `INTERNET`, `CAMERA`, `READ_MEDIA_IMAGES`, `READ_MEDIA_AUDIO`, `READ_MEDIA_VIDEO`.
   - Deep Link Intent Filter for scheme `vertex`, host `oauth`.
-- [ ] Configure `front/ios/App/App/Info.plist`:
+- [x] Configure `front/ios/App/App/Info.plist`:
   - `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSMicrophoneUsageDescription`.
   - `CFBundleURLTypes` with scheme `vertex`.
-- [ ] Re-run `npx cap sync`.
+- [x] Re-run `npx cap sync`.
 
 #### 5.2 Remove Inertia from `back/`
-- [ ] Remove `inertiajs/inertia-laravel` and `tightenco/ziggy` via `composer remove`.
-- [ ] Delete `back/app/Http/Middleware/HandleInertiaRequests.php`, `back/resources/js/`, dead `AiSettings/Index.vue` (`BUG-037`), legacy Inertia controllers/web routes (keeping `/webhooks/*`, `/media/signed/*`, `/meta/data-deletion*`, and OAuth callbacks), and unused frontend packages from `back/package.json`.
-- [ ] Update any remaining legacy tests to target `/api/v1/*`.
+- [x] Remove `inertiajs/inertia-laravel` and `tightenco/ziggy` via `composer remove`.
+- [x] Delete `back/app/Http/Middleware/HandleInertiaRequests.php`, `back/resources/js/`, dead `AiSettings/Index.vue` (`BUG-037`), legacy Inertia controllers/web routes (keeping `/webhooks/*`, `/media/signed/*`, `/meta/data-deletion*`, and OAuth callbacks), and unused frontend packages from `back/package.json`.
+- [x] Update any remaining legacy tests to target `/api/v1/*`.
 
 **Exit Gate:**
-- [ ] `cd back && vendor/bin/pint --format agent` passes with zero formatting issues.
-- [ ] `cd back && php artisan test` passes **100%**.
-- [ ] `cd front && npm run build && npx cap sync` passes cleanly.
-- [ ] Commit: `chore: finalize Capacitor native configs and remove legacy Inertia layer`.
+- [x] `cd back && vendor/bin/pint --format agent` passes with zero formatting issues.
+- [x] `cd back && php artisan test` passes **100%**.
+- [x] `cd front && npm run build && npx cap sync` passes cleanly.
+- [x] Commit: `chore: finalize Capacitor native configs and remove legacy Inertia layer`.
 
 ---
 
@@ -278,4 +278,4 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 - [x] **Phase 4B:** Dashboard + Businesses + Subscription + Profile + Guide views
 - [x] **Phase 4C:** Channels + Auto-Reply + Groq AI views
 - [x] **Phase 4D:** Inbox + Contacts + Team + SuperAdmin views
-- [ ] **Phase 5:** Capacitor Android/iOS sync + Deep links + Inertia removal + Pint + Final test run
+- [x] **Phase 5:** Capacitor Android/iOS sync + Deep links + Inertia removal + Pint + Final test run

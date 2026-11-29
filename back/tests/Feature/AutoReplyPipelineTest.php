@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AutoReplyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class AutoReplyPipelineTest extends TestCase
@@ -260,10 +261,11 @@ class AutoReplyPipelineTest extends TestCase
 
     public function test_auto_reply_rules_crud_via_channel_controller(): void
     {
+        Sanctum::actingAs($this->user, ['role:owner']);
+
         // 1. Store rule
-        $response = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->post(route('channels.auto-reply-rules.store', $this->business->id), [
+        $response = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->postJson("/api/v1/businesses/{$this->business->id}/auto-reply-rules", [
                 'name' => 'Refund Policy',
                 'platform' => 'all',
                 'trigger_type' => 'keyword',
@@ -273,7 +275,7 @@ class AutoReplyPipelineTest extends TestCase
                 'priority' => 3,
             ]);
 
-        $response->assertRedirect();
+        $response->assertCreated();
         $this->assertDatabaseHas('auto_reply_rules', [
             'business_id' => $this->business->id,
             'name' => 'Refund Policy',
@@ -284,17 +286,15 @@ class AutoReplyPipelineTest extends TestCase
         $this->assertEquals(['استرجاع', 'استبدال', 'ترجيع'], $rule->keywords);
 
         // 2. Toggle rule active state
-        $toggleResponse = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->patchJson(route('channels.auto-reply-rules.toggle', [$this->business->id, $rule->id]));
+        $toggleResponse = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->patchJson("/api/v1/businesses/{$this->business->id}/auto-reply-rules/{$rule->id}/toggle");
 
         $toggleResponse->assertOk();
         $this->assertFalse($rule->fresh()->is_active);
 
         // 3. Update rule
-        $updateResponse = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->put(route('channels.auto-reply-rules.update', [$this->business->id, $rule->id]), [
+        $updateResponse = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->putJson("/api/v1/businesses/{$this->business->id}/auto-reply-rules/{$rule->id}", [
                 'name' => 'Refund Policy V2',
                 'platform' => 'tiktok',
                 'trigger_type' => 'keyword',
@@ -304,16 +304,15 @@ class AutoReplyPipelineTest extends TestCase
                 'priority' => 1,
             ]);
 
-        $updateResponse->assertRedirect();
+        $updateResponse->assertOk();
         $this->assertEquals('Refund Policy V2', $rule->fresh()->name);
         $this->assertEquals('tiktok', $rule->fresh()->platform);
 
         // 4. Delete rule
-        $deleteResponse = $this->actingAs($this->user)
-            ->withSession(['current_business_id' => $this->business->id])
-            ->delete(route('channels.auto-reply-rules.destroy', [$this->business->id, $rule->id]));
+        $deleteResponse = $this->withHeaders(['X-Business-Id' => $this->business->id])
+            ->deleteJson("/api/v1/businesses/{$this->business->id}/auto-reply-rules/{$rule->id}");
 
-        $deleteResponse->assertRedirect();
+        $deleteResponse->assertOk();
         $this->assertDatabaseMissing('auto_reply_rules', ['id' => $rule->id]);
     }
 }

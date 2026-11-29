@@ -12,6 +12,7 @@ use App\Services\AiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class PerBusinessAiChannelsTest extends TestCase
@@ -43,43 +44,46 @@ class PerBusinessAiChannelsTest extends TestCase
         ]);
     }
 
-    public function test_channels_page_loads_with_ai_settings_for_each_business(): void
+    public function test_channels_endpoint_loads_with_ai_settings_for_each_business(): void
     {
-        // Channels page for Shoes Store
-        $res = $this->actingAs($this->merchant)
-            ->get(route('channels.index', $this->shoesStore->id));
+        Sanctum::actingAs($this->merchant, ['role:owner']);
 
-        $res->assertOk();
-        $this->assertEquals($this->shoesStore->id, $res->viewData('page')['props']['business']['id']);
-        $this->assertEquals($this->shoesStore->id, $res->viewData('page')['props']['aiSetting']['business_id']);
+        // Channels payload for Shoes Store
+        $res = $this->withHeaders(['X-Business-Id' => $this->shoesStore->id])
+            ->getJson("/api/v1/businesses/{$this->shoesStore->id}/channels");
 
-        // Channels page for Clothes Store
-        $resClothes = $this->actingAs($this->merchant)
-            ->get(route('channels.index', $this->clothesStore->id));
+        $res->assertOk()
+            ->assertJsonPath('data.aiSetting.business_id', $this->shoesStore->id);
 
-        $resClothes->assertOk();
-        $this->assertEquals($this->clothesStore->id, $resClothes->viewData('page')['props']['business']['id']);
-        $this->assertEquals($this->clothesStore->id, $resClothes->viewData('page')['props']['aiSetting']['business_id']);
+        // Channels payload for Clothes Store
+        $resClothes = $this->withHeaders(['X-Business-Id' => $this->clothesStore->id])
+            ->getJson("/api/v1/businesses/{$this->clothesStore->id}/channels");
+
+        $resClothes->assertOk()
+            ->assertJsonPath('data.business.id', $this->clothesStore->id)
+            ->assertJsonPath('data.aiSetting.business_id', $this->clothesStore->id);
     }
 
     public function test_each_store_maintains_independent_ai_prompts_and_settings(): void
     {
+        Sanctum::actingAs($this->merchant, ['role:owner']);
+
         // 1. Configure Shoes Store AI
         $shoesPrompt = 'قواعد متجر الأحذية: المقاسات أوروبية من 37 إلى 46، شحن 48 ساعة مع إمكانية المعاينة قبل الاستلام.';
-        $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->shoesStore->id), [
+        $this->withHeaders(['X-Business-Id' => $this->shoesStore->id])
+            ->postJson("/api/v1/businesses/{$this->shoesStore->id}/ai-settings", [
                 'ai_enabled' => true,
                 'ai_model' => 'gpt-4o-mini',
                 'ai_personality' => 'مستشار مبيعات خبير في الأحذية والمقاسات',
                 'ai_instructions' => $shoesPrompt,
                 'working_hours_only' => false,
             ])
-            ->assertRedirect();
+            ->assertOk();
 
         // 2. Configure Clothes Store AI
         $clothesPrompt = 'قواعد متجر الملابس: كولكشن الصيف مقاسات S إلى 3XL، قطن 100%، الاسترجاع مع وجود التيكت كارت.';
-        $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->clothesStore->id), [
+        $this->withHeaders(['X-Business-Id' => $this->clothesStore->id])
+            ->postJson("/api/v1/businesses/{$this->clothesStore->id}/ai-settings", [
                 'ai_enabled' => false,
                 'ai_model' => 'gpt-4o',
                 'ai_personality' => 'منسق أزياء راقي يساعد في تنسيق الأطقم',
@@ -88,7 +92,7 @@ class PerBusinessAiChannelsTest extends TestCase
                 'work_start_hour' => 10,
                 'work_end_hour' => 19,
             ])
-            ->assertRedirect();
+            ->assertOk();
 
         // 3. Assert Shoes Store in DB has exact shoes prompt and is enabled
         $shoesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->shoesStore->id)->first();
@@ -109,37 +113,40 @@ class PerBusinessAiChannelsTest extends TestCase
         $this->assertEquals(19, $clothesSetting->work_end_hour);
 
         // 5. Updating Clothes Store again does NOT affect Shoes Store
-        $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->clothesStore->id), [
+        $this->withHeaders(['X-Business-Id' => $this->clothesStore->id])
+            ->postJson("/api/v1/businesses/{$this->clothesStore->id}/ai-settings", [
                 'ai_enabled' => true,
                 'ai_instructions' => 'تحديث جديد لمتجر الملابس فقط',
             ])
-            ->assertRedirect();
+            ->assertOk();
 
         $this->assertEquals($shoesPrompt, $shoesSetting->fresh()->ai_instructions);
         $this->assertEquals('تحديث جديد لمتجر الملابس فقط', $clothesSetting->fresh()->ai_instructions);
     }
 
-    public function test_ai_settings_show_route_renders_channels_page_with_ai_tab(): void
+    public function test_ai_settings_show_endpoint_returns_business_ai_setting(): void
     {
-        $res = $this->actingAs($this->merchant)
-            ->get(route('ai-settings.show', $this->shoesStore->id));
+        Sanctum::actingAs($this->merchant, ['role:owner']);
 
-        $res->assertOk();
-        $this->assertEquals('Businesses/Channels', $res->viewData('page')['component']);
-        $this->assertEquals('ai', $res->viewData('page')['props']['initialTab']);
+        $res = $this->withHeaders(['X-Business-Id' => $this->shoesStore->id])
+            ->getJson("/api/v1/businesses/{$this->shoesStore->id}/ai-settings");
+
+        $res->assertOk()
+            ->assertJsonPath('data.aiSetting.business_id', $this->shoesStore->id);
     }
 
     public function test_ai_setting_update_includes_tiktok_default_and_ignores_per_store_api_key(): void
     {
-        $res = $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->shoesStore->id), [
+        Sanctum::actingAs($this->merchant, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->shoesStore->id])
+            ->postJson("/api/v1/businesses/{$this->shoesStore->id}/ai-settings", [
                 'ai_enabled' => true,
                 'ai_model' => 'llama-3.3-70b-versatile',
                 'api_key' => 'gsk_should_be_ignored_per_store',
             ]);
 
-        $res->assertRedirect();
+        $res->assertOk();
 
         $shoesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->shoesStore->id)->first();
 
@@ -152,22 +159,23 @@ class PerBusinessAiChannelsTest extends TestCase
     public function test_multiple_stores_share_centralized_groq_api_key_from_system_settings(): void
     {
         SystemSetting::set('groq_api_key', 'gsk_centralized_master_key_999', true);
+        Sanctum::actingAs($this->merchant, ['role:owner']);
 
-        $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->shoesStore->id), [
+        $this->withHeaders(['X-Business-Id' => $this->shoesStore->id])
+            ->postJson("/api/v1/businesses/{$this->shoesStore->id}/ai-settings", [
                 'ai_enabled' => true,
                 'ai_model' => 'llama-3.3-70b-versatile',
                 'ai_instructions' => 'تعليمات متجر الأحذية فقط',
             ])
-            ->assertRedirect();
+            ->assertOk();
 
-        $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->clothesStore->id), [
+        $this->withHeaders(['X-Business-Id' => $this->clothesStore->id])
+            ->postJson("/api/v1/businesses/{$this->clothesStore->id}/ai-settings", [
                 'ai_enabled' => true,
                 'ai_model' => 'llama-3.1-8b-instant',
                 'ai_instructions' => 'تعليمات متجر الملابس فقط',
             ])
-            ->assertRedirect();
+            ->assertOk();
 
         $shoesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->shoesStore->id)->first();
         $clothesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->clothesStore->id)->first();

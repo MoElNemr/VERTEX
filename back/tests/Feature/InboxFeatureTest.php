@@ -12,6 +12,7 @@ use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class InboxFeatureTest extends TestCase
@@ -98,6 +99,7 @@ class InboxFeatureTest extends TestCase
             'status' => 'open',
             'unread_count' => 3,
             'assigned_to' => $this->agentA->id,
+            'last_message_at' => now(),
         ]);
 
         Message::create([
@@ -109,32 +111,31 @@ class InboxFeatureTest extends TestCase
         ]);
     }
 
-    public function test_owner_with_no_businesses_is_redirected_to_businesses_index(): void
+    public function test_owner_with_no_businesses_receives_404_on_inbox(): void
     {
         $userWithoutBusiness = User::factory()->create();
+        Sanctum::actingAs($userWithoutBusiness, ['role:owner']);
 
-        $res = $this->actingAs($userWithoutBusiness)->get(route('inbox.index'));
-        $res->assertRedirect(route('businesses.index'));
+        $res = $this->getJson('/api/v1/inbox');
+        $res->assertStatus(404);
     }
 
-    public function test_owner_with_businesses_auto_selects_first_business_or_uses_session(): void
+    public function test_owner_with_businesses_auto_selects_first_business_or_uses_header(): void
     {
-        // When session is empty, SetCurrentBusiness selects first business automatically
-        $res = $this->actingAs($this->owner)->get(route('inbox.index'));
-        $res->assertOk();
-        $this->assertEquals($this->businessA->id, session('current_business_id'));
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        // With explicit session for business B
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessB->id])
-            ->get(route('inbox.index'));
-        $res->assertOk();
-        $this->assertEquals($this->businessB->id, session('current_business_id'));
+        $res = $this->getJson('/api/v1/inbox');
+        $res->assertOk()
+            ->assertJsonPath('business.id', $this->businessA->id);
+
+        $resB = $this->withHeaders(['X-Business-Id' => $this->businessB->id])
+            ->getJson('/api/v1/inbox');
+        $resB->assertOk()
+            ->assertJsonPath('business.id', $this->businessB->id);
     }
 
     public function test_agent_only_sees_assigned_conversations(): void
     {
-        // Unassigned conversation
         $contact2 = Contact::create([
             'business_id' => $this->businessA->id,
             'name' => 'Customer Two',
@@ -149,12 +150,13 @@ class InboxFeatureTest extends TestCase
             'assigned_to' => null,
         ]);
 
-        $res = $this->actingAs($this->agentA, 'team')
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->get(route('inbox.index'));
+        Sanctum::actingAs($this->agentA, ['role:team']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->getJson('/api/v1/inbox');
 
         $res->assertOk();
-        $conversations = $res->viewData('page')['props']['conversations'];
+        $conversations = $res->json('data');
         $this->assertCount(1, $conversations);
         $this->assertEquals($this->conversationA->id, $conversations[0]['id']);
     }
@@ -162,28 +164,28 @@ class InboxFeatureTest extends TestCase
     public function test_fetching_messages_resets_unread_count(): void
     {
         $this->assertEquals(3, $this->conversationA->fresh()->unread_count);
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->getJson(route('inbox.messages', $this->conversationA->id));
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->getJson("/api/v1/inbox/{$this->conversationA->id}/messages");
 
         $res->assertOk();
-        $this->assertCount(1, $res->json('messages'));
+        $this->assertCount(1, $res->json('data.messages'));
         $this->assertEquals(0, $this->conversationA->fresh()->unread_count);
     }
 
     public function test_send_message_updates_conversation_and_status(): void
     {
         $this->conversationA->update(['status' => 'closed']);
+        Sanctum::actingAs($this->owner, ['role:owner']);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->postJson(route('inbox.send', $this->conversationA->id), [
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->postJson("/api/v1/inbox/{$this->conversationA->id}/messages", [
                 'body' => 'Thank you for contacting us!',
             ]);
 
-        $res->assertOk();
-        $res->assertJsonPath('status', 'success');
+        $res->assertOk()
+            ->assertJsonStructure(['data' => ['message', 'conversation']]);
 
         $this->assertDatabaseHas('messages', [
             'conversation_id' => $this->conversationA->id,
@@ -191,15 +193,15 @@ class InboxFeatureTest extends TestCase
             'sender_type' => 'agent',
         ]);
 
-        // Auto reopened
         $this->assertEquals('open', $this->conversationA->fresh()->status);
     }
 
     public function test_update_conversation_status(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->patchJson(route('inbox.status', $this->conversationA->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->patchJson("/api/v1/inbox/{$this->conversationA->id}/status", [
                 'status' => 'closed',
             ]);
 
@@ -209,29 +211,25 @@ class InboxFeatureTest extends TestCase
 
     public function test_assign_agent_validates_store_membership(): void
     {
-        // Try assigning Agent B (who only belongs to Store Beta) to Store Alpha's conversation -> 422
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->patchJson(route('inbox.assign', $this->conversationA->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->patchJson("/api/v1/inbox/{$this->conversationA->id}/assign", [
                 'assigned_to' => $this->agentB->id,
             ]);
 
         $res->assertStatus(422);
 
-        // Assign valid Agent A
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->patchJson(route('inbox.assign', $this->conversationA->id), [
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->patchJson("/api/v1/inbox/{$this->conversationA->id}/assign", [
                 'assigned_to' => $this->agentA->id,
             ]);
 
         $res->assertOk();
         $this->assertEquals($this->agentA->id, $this->conversationA->fresh()->assigned_to);
 
-        // Unassign (null)
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->patchJson(route('inbox.assign', $this->conversationA->id), [
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->patchJson("/api/v1/inbox/{$this->conversationA->id}/assign", [
                 'assigned_to' => null,
             ]);
 
@@ -241,9 +239,10 @@ class InboxFeatureTest extends TestCase
 
     public function test_agent_cannot_reassign_conversation(): void
     {
-        $res = $this->actingAs($this->agentA, 'team')
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->patchJson(route('inbox.assign', $this->conversationA->id), [
+        Sanctum::actingAs($this->agentA, ['role:team']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->patchJson("/api/v1/inbox/{$this->conversationA->id}/assign", [
                 'assigned_to' => null,
             ]);
 
@@ -252,16 +251,16 @@ class InboxFeatureTest extends TestCase
 
     public function test_transfer_conversation_to_another_store_of_same_owner(): void
     {
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->postJson(route('inbox.transfer', $this->conversationA->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->postJson("/api/v1/inbox/{$this->conversationA->id}/transfer", [
                 'target_business_id' => $this->businessB->id,
             ]);
 
-        $res->assertOk();
-        $res->assertJsonPath('status', 'success');
+        $res->assertOk()
+            ->assertJsonPath('data.target_conversation_id', $this->conversationA->id);
 
-        // Check conversation transferred to Store B
         $this->assertEquals($this->businessB->id, $this->conversationA->fresh()->business_id);
     }
 
@@ -273,9 +272,10 @@ class InboxFeatureTest extends TestCase
             'name' => 'Foreign Store',
         ]);
 
-        $res = $this->actingAs($this->owner)
-            ->withSession(['current_business_id' => $this->businessA->id])
-            ->postJson(route('inbox.transfer', $this->conversationA->id), [
+        Sanctum::actingAs($this->owner, ['role:owner']);
+
+        $res = $this->withHeaders(['X-Business-Id' => $this->businessA->id])
+            ->postJson("/api/v1/inbox/{$this->conversationA->id}/transfer", [
                 'target_business_id' => $foreignBusiness->id,
             ]);
 
