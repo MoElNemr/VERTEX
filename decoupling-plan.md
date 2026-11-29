@@ -215,7 +215,7 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 - [x] `ProfileView.vue` & `GuideView.vue` (dark RTL).
 
 #### Slice 4C: Channels, Auto-Reply & AI Settings
-- [ ] `ChannelsView.vue` + Modals:
+- [x] `ChannelsView.vue` + Modals:
   - Meta 1-Click OAuth only (remove manual `facebookForm` & `instagramForm`; remove hardcoded secrets from `ChannelGuideModal.vue`).
   - Meta & TikTok OAuth open via `platform.openExternalUrl()`.
   - WhatsApp QR polls `GET .../whatsapp/status` (never repeated `POST .../qr`) + 8-digit pairing code flow.

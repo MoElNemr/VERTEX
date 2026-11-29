@@ -207,6 +207,7 @@ class ChannelController extends Controller
             'data' => [
                 'status' => $account?->status ?? 'disconnected',
                 'phone_number' => $account?->phone_number,
+                'qr_code' => $account?->qr_code,
                 'connected' => ($account?->status === 'connected'),
             ],
         ]);

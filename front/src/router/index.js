@@ -24,7 +24,7 @@ const routes = [
   { path: '/subscription', name: 'subscription.index', component: () => import('@/views/SubscriptionView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
   { path: '/profile', name: 'profile.edit', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
 
-  { path: '/businesses/:businessId/channels', name: 'channels.index', component: PlaceholderView, meta: { requiresAuth: true, requiresCanManageChannels: true } },
+  { path: '/businesses/:businessId/channels', name: 'channels.index', component: () => import('@/views/ChannelsView.vue'), meta: { requiresAuth: true, requiresCanManageChannels: true } },
   { path: '/team', name: 'team.index', component: PlaceholderView, meta: { requiresAuth: true, requiresCanManageTeam: true } },
 
   { path: '/admin', name: 'admin.overview', component: PlaceholderView, meta: { requiresAuth: true, requiresSuperAdmin: true } },
