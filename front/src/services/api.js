@@ -1,0 +1,64 @@
+import axios from 'axios';
+import { getBusinessIdSync, getTokenSync } from './storage';
+import { showToast } from './notifications';
+
+export function getApiBaseUrl() {
+  return (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+}
+
+const api = axios.create({
+  baseURL: `${getApiBaseUrl()}/api/v1`,
+  headers: {
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  },
+});
+
+let handlers = {
+  onUnauthorized: null,
+  onReadOnly: null,
+  onAccountDisabled: null,
+};
+
+export function registerApiHandlers(newHandlers) {
+  handlers = { ...handlers, ...newHandlers };
+}
+
+api.interceptors.request.use((config) => {
+  const token = getTokenSync();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  const businessId = getBusinessIdSync();
+  if (businessId) {
+    config.headers['X-Business-Id'] = String(businessId);
+  }
+
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const code = error?.response?.data?.code;
+    const message = error?.response?.data?.message || error?.response?.data?.error;
+
+    if (status === 401 && code === 'UNAUTHENTICATED') {
+      handlers.onUnauthorized?.();
+    } else if (status === 402 || code === 'SUBSCRIPTION_READ_ONLY') {
+      handlers.onReadOnly?.();
+      if (message) {
+        showToast(message, 'warning');
+      }
+    } else if (status === 403 && code === 'ACCOUNT_DISABLED') {
+      showToast(message || 'تم تعطيل حسابك.', 'error');
+      handlers.onAccountDisabled?.();
+    }
+
+    return Promise.reject(error);
+  }
+);
+
+export default api;

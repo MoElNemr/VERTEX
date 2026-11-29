@@ -1,0 +1,89 @@
+@import '@ionic/vue/css/core.css';
+@import '@ionic/vue/css/normalize.css';
+@import '@ionic/vue/css/structure.css';
+@import '@ionic/vue/css/typography.css';
+@import '@ionic/vue/css/palettes/dark.always.css';
+
+@import 'tailwindcss';
+@config '../../tailwind.config.js';
+
+:root {
+  --ion-font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --ion-background-color: #020617;
+  --ion-background-color-rgb: 2, 6, 23;
+  --ion-text-color: #f1f5f9;
+  --ion-text-color-rgb: 241, 245, 249;
+  --ion-toolbar-background: #0f172a;
+  --ion-toolbar-color: #f8fafc;
+  --ion-item-background: #0f172a;
+  --ion-card-background: #0f172a;
+  --ion-color-primary: #2563eb;
+  --ion-color-primary-contrast: #ffffff;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  background-color: #020617;
+  color: #f1f5f9;
+}
+
+body {
+  font-family: 'Cairo', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+ion-content {
+  --background: #020617;
+  --color: #f1f5f9;
+}
+
+ion-menu {
+  --background: #0f172a;
+  --width: 272px;
+}
+
+ion-split-pane {
+  --side-width: 256px;
+  --side-max-width: 256px;
+  --border: 1px solid rgba(30, 41, 59, 0.9);
+}
+
+ion-alert.vertex-alert {
+  --background: #0f172a;
+  --color: #f8fafc;
+}
+
+/* Sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+[dir='rtl'] select,
+select {
+  background-image: none !important;
+  appearance: auto !important;
+  -webkit-appearance: menulist !important;
+  padding-inline: 0.75rem !important;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #020617 inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc !important;
+  transition: background-color 5000s ease-in-out 0s;
+}

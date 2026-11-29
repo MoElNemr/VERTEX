@@ -193,9 +193,9 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
    - `layouts/AdminLayout.vue`: SuperAdmin shell with working mobile drawer (`BUG-005`).
 
 **Exit Gate:**
-- [ ] `cd front && npm run build` succeeds with zero TypeScript/Vite/CSS errors.
+- [x] `cd front && npm run build` succeeds with zero TypeScript/Vite/CSS errors.
 - [ ] Manual/smoke test: login -> `GET /api/v1/bootstrap` -> reload preserves token & `X-Business-Id`.
-- [ ] Commit: `feat(front): scaffold Vue 3 + Ionic + Capacitor core shell and services`.
+- [x] Commit: `feat(front): scaffold Vue 3 + Ionic + Capacitor core shell and services`.
 
 ---
 
@@ -273,7 +273,7 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 - [x] **Phase 0:** Branch `feat/ionic-vue-decoupled` + `back/` move + baseline tests green
 - [x] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
 - [x] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
-- [ ] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
+- [x] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
 - [ ] **Phase 4A:** Public + Auth + OAuthCallback views
 - [ ] **Phase 4B:** Dashboard + Businesses + Subscription + Profile + Guide views
 - [ ] **Phase 4C:** Channels + Auto-Reply + Groq AI views

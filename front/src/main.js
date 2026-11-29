@@ -1,0 +1,42 @@
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import { IonicVue } from '@ionic/vue';
+import App from './App.vue';
+import router from './router';
+import { registerApiHandlers } from './services/api';
+import { initNativePlatform } from './services/platform';
+import { useAuthStore } from './stores/auth';
+import './assets/main.css';
+
+const app = createApp(App);
+const pinia = createPinia();
+
+app.use(pinia);
+app.use(IonicVue, {
+  mode: 'md',
+});
+app.use(router);
+
+const authStore = useAuthStore(pinia);
+
+registerApiHandlers({
+  onUnauthorized: async () => {
+    const isAdminRoute = String(router.currentRoute.value?.name || '').startsWith('admin');
+    await authStore.clearAuth();
+    if (!router.currentRoute.value?.meta?.public && !router.currentRoute.value?.meta?.requiresGuest) {
+      router.replace({ name: isAdminRoute ? 'admin.login' : 'login' });
+    }
+  },
+  onReadOnly: () => {
+    authStore.markReadOnly();
+  },
+  onAccountDisabled: async () => {
+    await authStore.clearAuth();
+    router.replace({ name: 'team.login' });
+  },
+});
+
+router.isReady().then(async () => {
+  await initNativePlatform(router);
+  app.mount('#app');
+});
