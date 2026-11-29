@@ -203,10 +203,10 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 **Goal:** Migrate all pages from `back/resources/js/Pages/` to `front/src/views/` in 4 clean vertical slices so context stays tight and testable.
 
 #### Slice 4A: Public, Auth & OAuth
-- [ ] `WelcomeView.vue` (5 platforms, dynamic EGP plans from `/api/v1/public/plans`, 14-day free trial).
-- [ ] `LoginView.vue`, `RegisterView.vue` (render `"غير محدود"` when quota is `null`), `TeamLoginView.vue`, `AdminLoginView.vue`.
-- [ ] `ForgotPasswordView.vue`, `ResetPasswordView.vue`, `VerifyEmailView.vue`, `ConfirmPasswordView.vue` (dark RTL theme).
-- [ ] `OAuthCallbackView.vue` (reads `?code=`, calls `POST /api/v1/oauth/exchange`, routes to Dashboard or Channels Meta-select modal).
+- [x] `WelcomeView.vue` (5 platforms, dynamic EGP plans from `/api/v1/public/plans`, 14-day free trial).
+- [x] `LoginView.vue`, `RegisterView.vue` (render `"غير محدود"` when quota is `null`), `TeamLoginView.vue`, `AdminLoginView.vue`.
+- [x] `ForgotPasswordView.vue`, `ResetPasswordView.vue`, `VerifyEmailView.vue`, `ConfirmPasswordView.vue` (dark RTL theme).
+- [x] `OAuthCallbackView.vue` (reads `?code=`, calls `POST /api/v1/oauth/exchange`, routes to Dashboard or Channels Meta-select modal).
 
 #### Slice 4B: Dashboard, Businesses, Subscription, Profile & Guide
 - [ ] `DashboardView.vue` (accurate Groq AI labels, interactive hover tooltips, real `delivery_rate`, zero fake ROI).

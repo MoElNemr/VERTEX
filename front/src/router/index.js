@@ -3,17 +3,17 @@ import { useAuthStore } from '@/stores/auth';
 import PlaceholderView from '@/views/PlaceholderView.vue';
 
 const routes = [
-  { path: '/', name: 'welcome', component: PlaceholderView, meta: { public: true } },
-  { path: '/login', name: 'login', component: PlaceholderView, meta: { requiresGuest: true } },
-  { path: '/register', name: 'register', component: PlaceholderView, meta: { requiresGuest: true } },
-  { path: '/team/login', name: 'team.login', component: PlaceholderView, meta: { requiresGuest: true } },
-  { path: '/admin/login', name: 'admin.login', component: PlaceholderView, meta: { requiresGuest: true } },
-  { path: '/forgot-password', name: 'password.request', component: PlaceholderView, meta: { requiresGuest: true } },
-  { path: '/reset-password/:token', name: 'password.reset', component: PlaceholderView, meta: { requiresGuest: true } },
-  { path: '/oauth/callback', name: 'oauth.callback', component: PlaceholderView, meta: { public: true } },
+  { path: '/', name: 'welcome', component: () => import('@/views/WelcomeView.vue'), meta: { public: true } },
+  { path: '/login', name: 'login', component: () => import('@/views/auth/LoginView.vue'), meta: { requiresGuest: true } },
+  { path: '/register', name: 'register', component: () => import('@/views/auth/RegisterView.vue'), meta: { requiresGuest: true } },
+  { path: '/team/login', name: 'team.login', component: () => import('@/views/auth/TeamLoginView.vue'), meta: { requiresGuest: true } },
+  { path: '/admin/login', name: 'admin.login', component: () => import('@/views/auth/AdminLoginView.vue'), meta: { requiresGuest: true } },
+  { path: '/forgot-password', name: 'password.request', component: () => import('@/views/auth/ForgotPasswordView.vue'), meta: { requiresGuest: true } },
+  { path: '/reset-password/:token', name: 'password.reset', component: () => import('@/views/auth/ResetPasswordView.vue'), meta: { requiresGuest: true } },
+  { path: '/oauth/callback', name: 'oauth.callback', component: () => import('@/views/auth/OAuthCallbackView.vue'), meta: { public: true } },
 
-  { path: '/verify-email', name: 'verification.notice', component: PlaceholderView, meta: { requiresAuth: true } },
-  { path: '/confirm-password', name: 'password.confirm', component: PlaceholderView, meta: { requiresAuth: true } },
+  { path: '/verify-email', name: 'verification.notice', component: () => import('@/views/auth/VerifyEmailView.vue'), meta: { requiresAuth: true } },
+  { path: '/confirm-password', name: 'password.confirm', component: () => import('@/views/auth/ConfirmPasswordView.vue'), meta: { requiresAuth: true } },
 
   { path: '/dashboard', name: 'dashboard', component: PlaceholderView, meta: { requiresAuth: true } },
   { path: '/inbox', name: 'inbox.index', component: PlaceholderView, meta: { requiresAuth: true } },
