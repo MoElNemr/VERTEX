@@ -3,156 +3,154 @@
     <AdminLayout :health="health">
       <div class="space-y-6">
         <!-- 1. Header Banner + Live System Actions -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900/90 to-purple-950/40 border border-slate-800 relative overflow-hidden shadow-xl">
-          <div class="absolute -end-10 -top-10 w-48 h-48 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
-
-          <div class="flex items-center gap-3.5 relative">
-            <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/20 to-purple-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
-              <Crown class="w-6 h-6 animate-pulse" />
+        <BaseCard class="bg-gradient-to-br from-[var(--bg-surface)] via-[var(--bg-surface)] to-purple-50/80 dark:from-[var(--bg-surface)] dark:via-[var(--bg-surface)] dark:to-purple-950/35 relative overflow-hidden">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5 relative min-w-0">
+              <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-50 to-purple-50 border border-amber-200 dark:from-amber-500/20 dark:to-purple-500/20 dark:border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-300 shrink-0 shadow-inner">
+                <Crown class="w-6 h-6 animate-pulse" aria-hidden="true" />
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+                    مركز القيادة والتحكم <span dir="ltr" class="text-purple-600 dark:text-purple-300">(Super Admin)</span>
+                  </h1>
+                  <BaseBadge tone="warning">مالك المنصة</BaseBadge>
+                </div>
+                <p class="text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">
+                  التحكم الشامل في المستخدمين، المتاجر، خطط الأسعار، وبوابات الربط وخوادم الاتصال
+                </p>
+              </div>
             </div>
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-xl font-extrabold tracking-tight text-white">
-                  مركز القيادة والتحكم <span dir="ltr" class="text-purple-300">(Super Admin)</span>
-                </h1>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                  مالك المنصة
+
+            <div class="flex flex-wrap items-center gap-2.5 relative">
+              <BaseButton
+                variant="soft"
+                :loading="optimizingSystem"
+                @click="optimizeSystem"
+                title="تنظيف الذاكرة المؤقتة وتسريع الخادم"
+              >
+                <RefreshCw v-if="!optimizingSystem" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>تنظيف الكاش والتهيئة</span>
+              </BaseButton>
+
+              <BaseButton
+                variant="secondary"
+                :loading="loading"
+                @click="fetchOverview()"
+                title="تحديث البيانات"
+              >
+                <RefreshCw v-if="!loading" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>تحديث</span>
+              </BaseButton>
+
+              <div class="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="health.node_baileys ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
+                <span class="text-[var(--text-secondary)]">Baileys:</span>
+                <span :class="health.node_baileys ? 'text-emerald-700 dark:text-emerald-300 font-bold' : 'text-rose-700 dark:text-rose-300 font-bold'">
+                  {{ health.node_baileys ? 'شغال' : 'متوقف' }}
                 </span>
               </div>
-              <p class="text-xs text-slate-400 mt-0.5">
-                التحكم الشامل في المستخدمين، المتاجر، خطط الأسعار، وبوابات الربط وخوادم الاتصال
-              </p>
-            </div>
-          </div>
 
-          <div class="flex flex-wrap items-center gap-2 relative">
-            <button
-              type="button"
-              @click="optimizeSystem"
-              :disabled="optimizingSystem"
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600/20 hover:bg-purple-600 border border-purple-500/30 text-purple-300 hover:text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
-              title="تنظيف الذاكرة المؤقتة وتسريع الخادم"
-            >
-              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': optimizingSystem }" />
-              <span>تنظيف الكاش والتهيئة</span>
-            </button>
-
-            <button
-              type="button"
-              @click="fetchOverview()"
-              :disabled="loading"
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
-              title="تحديث البيانات"
-            >
-              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
-              <span>تحديث</span>
-            </button>
-
-            <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] font-mono">
-              <span class="w-2 h-2 rounded-full" :class="health.node_baileys ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
-              <span class="text-slate-400">Baileys:</span>
-              <span :class="health.node_baileys ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'">
-                {{ health.node_baileys ? 'شغال' : 'متوقف' }}
-              </span>
-            </div>
-
-            <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] font-mono">
-              <span class="w-2 h-2 rounded-full" :class="health.reverb_websockets ? 'bg-emerald-400' : 'bg-amber-400'"></span>
-              <span class="text-slate-400">Reverb:</span>
-              <span :class="health.reverb_websockets ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'">
-                {{ health.reverb_websockets ? (health.reverb_port || '8080') : 'غير متصل' }}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. Bento Grid Metrics -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4">
-          <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
-            <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
-              <span class="text-xs font-medium truncate">المتاجر</span>
-              <Store class="w-4 h-4 text-blue-400 shrink-0" />
-            </div>
-            <div>
-              <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_businesses }}</div>
-              <div class="text-[11px] text-slate-500 mt-1">إجمالي المتاجر المسجلة</div>
-            </div>
-          </div>
-
-          <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
-            <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
-              <span class="text-xs font-medium truncate">المستخدمين</span>
-              <Users class="w-4 h-4 text-purple-400 shrink-0" />
-            </div>
-            <div>
-              <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_users }}</div>
-              <div class="text-[11px] text-slate-500 mt-1">أصحاب المتاجر والمشرفين</div>
-            </div>
-          </div>
-
-          <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
-            <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
-              <span class="text-xs font-medium truncate">القنوات النشطة</span>
-              <Radio class="w-4 h-4 text-emerald-400 shrink-0" />
-            </div>
-            <div>
-              <div class="text-2xl font-black text-emerald-400 tracking-tight">{{ metrics.channels.total }}</div>
-              <div class="mt-2 flex flex-wrap items-center gap-1">
-                <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">WA:{{ metrics.channels.whatsapp }}</span>
-                <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">TG:{{ metrics.channels.telegram }}</span>
-                <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">FB:{{ metrics.channels.facebook }}</span>
-                <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">IG:{{ metrics.channels.instagram }}</span>
-                <span class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-800 text-[10px] font-mono text-slate-400">TT:{{ metrics.channels.tiktok || 0 }}</span>
+              <div class="min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="health.reverb_websockets ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-amber-500 dark:bg-amber-400'"></span>
+                <span class="text-[var(--text-secondary)]">Reverb:</span>
+                <span :class="health.reverb_websockets ? 'text-emerald-700 dark:text-emerald-300 font-bold' : 'text-amber-700 dark:text-amber-300 font-bold'">
+                  {{ health.reverb_websockets ? (health.reverb_port || '8080') : 'غير متصل' }}
+                </span>
               </div>
             </div>
           </div>
+        </BaseCard>
 
-          <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
-            <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
-              <span class="text-xs font-medium truncate">إجمالي الرسائل</span>
-              <MessageSquare class="w-4 h-4 text-sky-400 shrink-0" />
+        <!-- 2. Bento Grid Metrics -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+          <BaseCard interactive class="min-w-0 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[var(--text-secondary)] mb-2 gap-2">
+              <span class="text-sm font-medium truncate">المتاجر</span>
+              <Store class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
             </div>
             <div>
-              <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_messages }}</div>
-              <div class="text-[11px] text-slate-500 mt-1">عبر {{ metrics.total_contacts }} جهة اتصال</div>
+              <div class="text-2xl sm:text-3xl font-black text-[var(--text-primary)] font-mono">{{ metrics.total_businesses }}</div>
+              <div class="text-xs text-[var(--text-secondary)] mt-1">إجمالي المتاجر المسجلة</div>
             </div>
-          </div>
+          </BaseCard>
 
-          <div class="min-w-0 overflow-hidden p-4 rounded-xl bg-slate-900/80 border border-slate-800/80 hover:border-slate-700 transition flex flex-col justify-between">
-            <div class="flex items-center justify-between text-slate-400 mb-2 gap-2">
-              <span class="text-xs font-medium truncate">الباقات والصفوف</span>
-              <Server class="w-4 h-4 text-amber-400 shrink-0" />
+          <BaseCard interactive class="min-w-0 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[var(--text-secondary)] mb-2 gap-2">
+              <span class="text-sm font-medium truncate">المستخدمين</span>
+              <Users class="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" aria-hidden="true" />
             </div>
             <div>
-              <div class="text-2xl font-black text-white tracking-tight">{{ metrics.total_plans }}</div>
-              <div class="text-[11px] text-slate-500 mt-1 flex items-center gap-2 font-mono">
-                <span :class="health.queue_worker ? 'text-emerald-400' : 'text-amber-400'">
+              <div class="text-2xl sm:text-3xl font-black text-[var(--text-primary)] font-mono">{{ metrics.total_users }}</div>
+              <div class="text-xs text-[var(--text-secondary)] mt-1">أصحاب المتاجر والمشرفين</div>
+            </div>
+          </BaseCard>
+
+          <BaseCard interactive class="min-w-0 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[var(--text-secondary)] mb-2 gap-2">
+              <span class="text-sm font-medium truncate">القنوات النشطة</span>
+              <Radio class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            </div>
+            <div>
+              <div class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-300 font-mono">{{ metrics.channels.total }}</div>
+              <div class="mt-2.5 flex flex-wrap items-center gap-1.5" dir="ltr">
+                <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)]">WA:{{ metrics.channels.whatsapp }}</span>
+                <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)]">TG:{{ metrics.channels.telegram }}</span>
+                <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)]">FB:{{ metrics.channels.facebook }}</span>
+                <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)]">IG:{{ metrics.channels.instagram }}</span>
+                <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)]">TT:{{ metrics.channels.tiktok || 0 }}</span>
+              </div>
+            </div>
+          </BaseCard>
+
+          <BaseCard interactive class="min-w-0 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[var(--text-secondary)] mb-2 gap-2">
+              <span class="text-sm font-medium truncate">إجمالي الرسائل</span>
+              <MessageSquare class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+            </div>
+            <div>
+              <div class="text-2xl sm:text-3xl font-black text-[var(--text-primary)] font-mono">{{ metrics.total_messages }}</div>
+              <div class="text-xs text-[var(--text-secondary)] mt-1">عبر {{ metrics.total_contacts }} جهة اتصال</div>
+            </div>
+          </BaseCard>
+
+          <BaseCard interactive class="min-w-0 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[var(--text-secondary)] mb-2 gap-2">
+              <span class="text-sm font-medium truncate">الباقات والصفوف</span>
+              <Server class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            </div>
+            <div>
+              <div class="text-2xl sm:text-3xl font-black text-[var(--text-primary)] font-mono">{{ metrics.total_plans }}</div>
+              <div class="text-xs text-[var(--text-secondary)] mt-1 flex flex-wrap items-center gap-2 font-mono">
+                <span :class="health.queue_worker ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-amber-700 dark:text-amber-300 font-semibold'">
                   Queue: {{ health.queue_worker ? 'نشط' : 'خامل' }}
                 </span>
                 <span>• معلقة: {{ health.pending_jobs || 0 }}</span>
               </div>
             </div>
-          </div>
+          </BaseCard>
         </div>
 
-        <!-- 3. Navigation Tabs -->
-        <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <!-- 3. Navigation Tabs (Scrollable 44px strip) -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-1.5" role="tablist" aria-label="تبويبات الإدارة العليا">
           <button
             v-for="tab in tabs"
             :key="tab.id"
             type="button"
             @click="activeTab = tab.id"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition shrink-0 border cursor-pointer"
+            :aria-pressed="activeTab === tab.id"
+            class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition shrink-0 border cursor-pointer"
             :class="activeTab === tab.id
-              ? 'bg-purple-600 text-white border-purple-500 shadow-lg shadow-purple-600/20'
-              : 'bg-slate-900/90 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'"
+              ? 'bg-purple-600 text-white border-purple-600 shadow-lg shadow-purple-600/20'
+              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'"
           >
-            <component :is="tab.icon" class="w-3.5 h-3.5" />
+            <component :is="tab.icon" class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{{ tab.label }}</span>
             <span
               v-if="tab.badge !== undefined"
-              class="px-1.5 py-0.5 rounded-full text-[10px] font-mono"
-              :class="activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'"
+              class="px-2 py-0.5 rounded-full text-xs font-mono"
+              :class="activeTab === tab.id ? 'bg-white/20 text-white' : 'bg-[var(--bg-elevated)] text-[var(--text-primary)]'"
+              dir="ltr"
             >
               {{ tab.badge }}
             </span>
@@ -160,271 +158,291 @@
         </div>
 
         <!-- Loading Skeleton on First Load -->
-        <div v-if="loading && !initialized" class="flex justify-center py-16">
-          <Loader2 class="w-8 h-8 text-purple-500 animate-spin" />
-        </div>
+        <SkeletonLoader v-if="loading && !initialized" :rows="4" />
 
         <!-- 4. TAB: OVERVIEW -->
         <div v-else-if="activeTab === 'overview'" class="space-y-6">
           <!-- Infrastructure & Services Health Cards -->
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <Activity class="w-4 h-4 text-purple-400" />
+          <BaseCard class="space-y-4">
+            <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Activity class="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" aria-hidden="true" />
               <span>صحة الخوادم والخدمات الخلفية (Horizon / Redis / Reverb / Baileys)</span>
-            </h3>
+            </h2>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-slate-200">خادم واتساب (Baileys)</span>
-                  <span class="w-2.5 h-2.5 rounded-full" :class="health.node_baileys ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
+                  <span class="font-semibold text-[var(--text-primary)]">خادم واتساب (Baileys)</span>
+                  <span class="w-2.5 h-2.5 rounded-full" :class="health.node_baileys ? 'bg-emerald-500 dark:bg-emerald-400 animate-pulse' : 'bg-rose-500'"></span>
                 </div>
-                <div class="text-sm font-black" :class="health.node_baileys ? 'text-emerald-400' : 'text-rose-400'">
+                <div class="text-sm font-bold" :class="health.node_baileys ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'">
                   {{ health.node_baileys ? 'متصل ويعمل' : 'غير متاح' }}
                 </div>
-                <div class="text-[11px] text-slate-500 font-mono">
-                  جلسات حية: {{ liveSessionsList.length }}
-                </div>
+                <div class="text-xs text-[var(--text-secondary)] font-mono">جلسات حية: {{ liveSessionsList.length }}</div>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-slate-200">البث الفوري (Reverb WS)</span>
-                  <span class="w-2.5 h-2.5 rounded-full" :class="health.reverb_websockets ? 'bg-emerald-400' : 'bg-amber-400'"></span>
+                  <span class="font-semibold text-[var(--text-primary)]">البث الفوري (Reverb WS)</span>
+                  <span class="w-2.5 h-2.5 rounded-full" :class="health.reverb_websockets ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-amber-500 dark:bg-amber-400'"></span>
                 </div>
-                <div class="text-sm font-black" :class="health.reverb_websockets ? 'text-emerald-400' : 'text-amber-400'">
+                <div class="text-sm font-bold" :class="health.reverb_websockets ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'">
                   {{ health.reverb_websockets ? 'نشط (متاح)' : 'خامل / غير متصل' }}
                 </div>
-                <div class="text-[11px] text-slate-500 font-mono">
-                  المنفذ: {{ health.reverb_port || 8080 }}
-                </div>
+                <div class="text-xs text-[var(--text-secondary)] font-mono" dir="ltr">Port: {{ health.reverb_port || 8080 }}</div>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-slate-200">معالج الطوابير (Horizon / Queue)</span>
-                  <span class="w-2.5 h-2.5 rounded-full" :class="health.queue_worker ? 'bg-emerald-400' : 'bg-amber-400'"></span>
+                  <span class="font-semibold text-[var(--text-primary)]">معالج الطوابير (Queue)</span>
+                  <span class="w-2.5 h-2.5 rounded-full" :class="health.queue_worker ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-amber-500 dark:bg-amber-400'"></span>
                 </div>
-                <div class="text-sm font-black" :class="health.queue_worker ? 'text-emerald-400' : 'text-amber-400'">
+                <div class="text-sm font-bold" :class="health.queue_worker ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'">
                   {{ health.queue_worker ? 'يعمل بكفاءة' : 'لا يوجد نشاط حالي' }}
                 </div>
-                <div class="text-[11px] text-slate-500 font-mono">
-                  مهام معلقة: {{ health.pending_jobs || 0 }}
-                </div>
+                <div class="text-xs text-[var(--text-secondary)] font-mono">مهام معلقة: {{ health.pending_jobs || 0 }}</div>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <div class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-slate-200">مهام فاشلة (Failed Jobs)</span>
-                  <AlertTriangle v-if="(health.failed_jobs || 0) > 0" class="w-4 h-4 text-rose-400" />
-                  <CheckCircle v-else class="w-4 h-4 text-emerald-400" />
+                  <span class="font-semibold text-[var(--text-primary)]">مهام فاشلة (Failed Jobs)</span>
+                  <AlertTriangle v-if="(health.failed_jobs || 0) > 0" class="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
+                  <CheckCircle v-else class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 </div>
-                <div class="text-sm font-black font-mono" :class="(health.failed_jobs || 0) > 0 ? 'text-rose-400' : 'text-emerald-400'">
+                <div class="text-sm font-bold font-mono" :class="(health.failed_jobs || 0) > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'">
                   {{ health.failed_jobs || 0 }}
                 </div>
-                <div class="text-[11px] text-slate-500">
-                  سجل الأخطاء في الطابور
-                </div>
+                <div class="text-xs text-[var(--text-secondary)]">سجل الأخطاء في الطابور</div>
               </div>
             </div>
-          </div>
+          </BaseCard>
 
           <!-- Channels Network Health (5 Platforms) -->
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
+          <BaseCard class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                  <Radio class="w-4 h-4 text-emerald-400 shrink-0" />
+                <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Radio class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                   <span>حالة شبكة قنوات التواصل المربوطة (5 قنوات معتمدة)</span>
-                </h3>
-                <p class="text-xs text-slate-400 mt-0.5">الحسابات والصفحات النشطة والمتصلة حالياً عبر كافة المتاجر</p>
+                </h2>
+                <p class="text-sm text-[var(--text-secondary)] mt-0.5">الحسابات والصفحات النشطة والمتصلة حالياً عبر كافة المتاجر</p>
               </div>
-              <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shrink-0">
-                {{ metrics.channels.total }} قناة متصلة
-              </span>
+              <BaseBadge tone="success">{{ metrics.channels.total }} قناة متصلة</BaseBadge>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
-              <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-emerald-800/40 space-y-1">
+            <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+              <div class="min-w-0 p-4 rounded-xl bg-[var(--bg-elevated)] border border-emerald-200 dark:border-emerald-500/25 space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-emerald-400 truncate">واتساب</span>
-                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                  <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300 truncate">واتساب</span>
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse shrink-0"></span>
                 </div>
-                <div class="text-xl font-black text-white font-mono">{{ metrics.channels.whatsapp }}</div>
-                <div class="text-[11px] text-slate-400">جلسات نشطة</div>
+                <div class="text-2xl font-black text-[var(--text-primary)] font-mono">{{ metrics.channels.whatsapp }}</div>
+                <div class="text-xs text-[var(--text-secondary)]">جلسات نشطة</div>
               </div>
 
-              <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-sky-800/40 space-y-1">
+              <div class="min-w-0 p-4 rounded-xl bg-[var(--bg-elevated)] border border-sky-200 dark:border-sky-500/25 space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-sky-400 truncate">تيليجرام</span>
-                  <span class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
+                  <span class="text-xs font-bold text-sky-700 dark:text-sky-300 truncate">تيليجرام</span>
+                  <span class="w-2 h-2 rounded-full bg-sky-500 dark:bg-sky-400 shrink-0"></span>
                 </div>
-                <div class="text-xl font-black text-white font-mono">{{ metrics.channels.telegram }}</div>
-                <div class="text-[11px] text-slate-400">بوتات متصلة</div>
+                <div class="text-2xl font-black text-[var(--text-primary)] font-mono">{{ metrics.channels.telegram }}</div>
+                <div class="text-xs text-[var(--text-secondary)]">بوتات متصلة</div>
               </div>
 
-              <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-blue-800/40 space-y-1">
+              <div class="min-w-0 p-4 rounded-xl bg-[var(--bg-elevated)] border border-indigo-200 dark:border-indigo-500/25 space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-blue-400 truncate">فيسبوك</span>
-                  <span class="w-2 h-2 rounded-full bg-blue-400 shrink-0"></span>
+                  <span class="text-xs font-bold text-indigo-700 dark:text-indigo-300 truncate">فيسبوك</span>
+                  <span class="w-2 h-2 rounded-full bg-indigo-500 dark:bg-indigo-400 shrink-0"></span>
                 </div>
-                <div class="text-xl font-black text-white font-mono">{{ metrics.channels.facebook }}</div>
-                <div class="text-[11px] text-slate-400">صفحات مربوطة</div>
+                <div class="text-2xl font-black text-[var(--text-primary)] font-mono">{{ metrics.channels.facebook }}</div>
+                <div class="text-xs text-[var(--text-secondary)]">صفحات مربوطة</div>
               </div>
 
-              <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-pink-800/40 space-y-1">
+              <div class="min-w-0 p-4 rounded-xl bg-[var(--bg-elevated)] border border-pink-200 dark:border-pink-500/25 space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-pink-400 truncate">إنستجرام</span>
-                  <span class="w-2 h-2 rounded-full bg-pink-400 shrink-0"></span>
+                  <span class="text-xs font-bold text-pink-700 dark:text-pink-300 truncate">إنستجرام</span>
+                  <span class="w-2 h-2 rounded-full bg-pink-500 dark:bg-pink-400 shrink-0"></span>
                 </div>
-                <div class="text-xl font-black text-white font-mono">{{ metrics.channels.instagram }}</div>
-                <div class="text-[11px] text-slate-400">حسابات أعمال</div>
+                <div class="text-2xl font-black text-[var(--text-primary)] font-mono">{{ metrics.channels.instagram }}</div>
+                <div class="text-xs text-[var(--text-secondary)]">حسابات أعمال</div>
               </div>
 
-              <div class="min-w-0 p-3.5 rounded-xl bg-slate-950/80 border border-cyan-800/40 space-y-1 col-span-2 sm:col-span-1">
+              <div class="min-w-0 p-4 rounded-xl bg-[var(--bg-elevated)] border border-cyan-200 dark:border-cyan-500/25 space-y-1.5 col-span-2 sm:col-span-1">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-cyan-400 truncate">تيك توك</span>
-                  <span class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+                  <span class="text-xs font-bold text-cyan-700 dark:text-cyan-300 truncate">تيك توك</span>
+                  <span class="w-2 h-2 rounded-full bg-cyan-500 dark:bg-cyan-400 shrink-0"></span>
                 </div>
-                <div class="text-xl font-black text-white font-mono">{{ metrics.channels.tiktok || 0 }}</div>
-                <div class="text-[11px] text-slate-400">حسابات أعمال</div>
+                <div class="text-2xl font-black text-[var(--text-primary)] font-mono">{{ metrics.channels.tiktok || 0 }}</div>
+                <div class="text-xs text-[var(--text-secondary)]">حسابات أعمال</div>
               </div>
             </div>
-          </div>
+          </BaseCard>
 
           <!-- Management Quick Actions -->
-          <div class="p-5 rounded-2xl bg-gradient-to-r from-slate-900/90 to-purple-950/30 border border-slate-800 space-y-3">
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <Zap class="w-4 h-4 text-amber-400" />
+          <BaseCard class="bg-gradient-to-br from-[var(--bg-surface)] to-purple-50/70 dark:from-[var(--bg-surface)] dark:to-purple-950/30 space-y-4">
+            <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Zap class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
               <span>إجراءات سريعة لإدارة النظام</span>
-            </h3>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <button
                 type="button"
                 @click="activeTab = 'apps'"
-                class="p-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800 hover:border-purple-500/50 text-start transition group cursor-pointer"
+                class="min-h-[84px] p-4 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-purple-400 dark:hover:border-purple-500/40 text-start transition cursor-pointer flex items-center gap-3"
               >
-                <Key class="w-4 h-4 text-amber-400 mb-1 group-hover:scale-110 transition" />
-                <div class="text-xs font-bold text-white">ربط Meta &amp; TikTok</div>
-                <div class="text-[10px] text-slate-400">مفاتيح API والتطبيقات</div>
+                <Key class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <div class="text-sm font-semibold text-[var(--text-primary)]">ربط Meta &amp; TikTok</div>
+                  <div class="text-xs text-[var(--text-secondary)] mt-0.5">مفاتيح API والتطبيقات</div>
+                </div>
               </button>
 
               <button
                 type="button"
                 @click="openCreateBusinessModal"
-                class="p-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800 hover:border-blue-500/50 text-start transition group cursor-pointer"
+                class="min-h-[84px] p-4 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-indigo-400 dark:hover:border-indigo-500/40 text-start transition cursor-pointer flex items-center gap-3"
               >
-                <Store class="w-4 h-4 text-blue-400 mb-1 group-hover:scale-110 transition" />
-                <div class="text-xs font-bold text-white">إضافة متجر جديد</div>
-                <div class="text-[10px] text-slate-400">تسجيل متجر وربطه بمالك</div>
+                <Store class="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <div class="text-sm font-semibold text-[var(--text-primary)]">إضافة متجر جديد</div>
+                  <div class="text-xs text-[var(--text-secondary)] mt-0.5">تسجيل متجر وربطه بمالك</div>
+                </div>
               </button>
 
               <button
                 type="button"
                 @click="openCreateUserModal"
-                class="p-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 text-start transition group cursor-pointer"
+                class="min-h-[84px] p-4 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-emerald-400 dark:hover:border-emerald-500/40 text-start transition cursor-pointer flex items-center gap-3"
               >
-                <Users class="w-4 h-4 text-emerald-400 mb-1 group-hover:scale-110 transition" />
-                <div class="text-xs font-bold text-white">إضافة مستخدم جديد</div>
-                <div class="text-[10px] text-slate-400">إنشاء حساب تاجر جديد</div>
+                <Users class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <div class="text-sm font-semibold text-[var(--text-primary)]">إضافة مستخدم جديد</div>
+                  <div class="text-xs text-[var(--text-secondary)] mt-0.5">إنشاء حساب تاجر جديد</div>
+                </div>
               </button>
 
               <button
                 type="button"
                 @click="openCreatePlanModal"
-                class="p-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-slate-800 hover:border-pink-500/50 text-start transition group cursor-pointer"
+                class="min-h-[84px] p-4 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-pink-400 dark:hover:border-pink-500/40 text-start transition cursor-pointer flex items-center gap-3"
               >
-                <CreditCard class="w-4 h-4 text-pink-400 mb-1 group-hover:scale-110 transition" />
-                <div class="text-xs font-bold text-white">إنشاء باقة تسعير</div>
-                <div class="text-[10px] text-slate-400">تحديد أسعار وحصص الرسائل</div>
+                <CreditCard class="w-5 h-5 text-pink-600 dark:text-pink-400 shrink-0" aria-hidden="true" />
+                <div>
+                  <div class="text-sm font-semibold text-[var(--text-primary)]">إنشاء باقة تسعير</div>
+                  <div class="text-xs text-[var(--text-secondary)] mt-0.5">تحديد أسعار وحصص الرسائل</div>
+                </div>
               </button>
             </div>
-          </div>
+          </BaseCard>
 
           <!-- Recent Stores Preview -->
-          <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
-            <div class="flex items-center justify-between">
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <Store class="w-4 h-4 text-blue-400" />
+          <BaseCard class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <Store class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
                 <span>أحدث المتاجر المنشأة</span>
-              </h3>
+              </h2>
               <button
                 type="button"
                 @click="activeTab = 'businesses'"
-                class="text-xs text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
+                class="min-h-[44px] px-3 rounded-xl text-sm text-[var(--accent-primary)] hover:bg-indigo-50 dark:hover:bg-indigo-500/10 font-semibold cursor-pointer transition"
               >
                 عرض الكل ({{ businesses.total || 0 }}) &larr;
               </button>
             </div>
 
-            <div class="overflow-x-auto">
-              <table class="w-full text-xs text-start">
-                <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px] font-mono">
+            <!-- Mobile Stacked Store Cards (< md) -->
+            <div class="md:hidden space-y-3">
+              <div
+                v-for="b in (businesses.data || []).slice(0, 5)"
+                :key="'ov-m-' + b.id"
+                class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-[var(--text-primary)] text-sm">{{ b.name }}</div>
+                    <div class="text-xs text-[var(--text-secondary)] mt-0.5">{{ b.user?.name || 'غير معروف' }}</div>
+                    <div class="text-xs font-mono text-[var(--text-muted)] truncate" dir="ltr">{{ b.user?.email }}</div>
+                  </div>
+                  <div class="flex flex-wrap gap-1 font-mono text-xs shrink-0" dir="ltr">
+                    <span v-if="b.whatsapp_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 font-semibold">WA</span>
+                    <span v-if="b.telegram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 font-semibold">TG</span>
+                    <span v-if="b.facebook_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 font-semibold">FB</span>
+                    <span v-if="b.instagram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300 font-semibold">IG</span>
+                    <span v-if="b.tiktok_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300 font-semibold">TT</span>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+                  <span>{{ b.contacts_count || 0 }} عميل • {{ b.conversations_count || 0 }} محادثة</span>
+                  <BaseButton size="sm" :loading="impersonatingId === b.id" @click="impersonateBusiness(b.id)">
+                    <LogIn class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>دخول للمتجر</span>
+                  </BaseButton>
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop Table (md+) -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-sm text-start">
+                <thead class="text-[var(--text-secondary)] border-b border-[var(--border-subtle)] text-xs font-semibold">
                   <tr>
-                    <th class="py-2.5 px-3 text-start">المتجر</th>
-                    <th class="py-2.5 px-3 text-start">المالك</th>
-                    <th class="py-2.5 px-3 text-center">القنوات</th>
-                    <th class="py-2.5 px-3 text-center">جهات الاتصال</th>
-                    <th class="py-2.5 px-3 text-center">المحادثات</th>
-                    <th class="py-2.5 px-3 text-end">إجراء</th>
+                    <th class="py-3 px-3 text-start">المتجر</th>
+                    <th class="py-3 px-3 text-start">المالك</th>
+                    <th class="py-3 px-3 text-center">القنوات</th>
+                    <th class="py-3 px-3 text-center">جهات الاتصال</th>
+                    <th class="py-3 px-3 text-center">المحادثات</th>
+                    <th class="py-3 px-3 text-end">إجراء</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-800/60">
-                  <tr v-for="b in (businesses.data || []).slice(0, 5)" :key="b.id" class="hover:bg-slate-800/50 transition">
-                    <td class="py-3 px-3 font-bold text-slate-200">{{ b.name }}</td>
-                    <td class="py-3 px-3 text-slate-400">
-                      <div>{{ b.user?.name || 'غير معروف' }}</div>
-                      <div class="text-[10px] font-mono text-slate-500">{{ b.user?.email }}</div>
+                <tbody class="divide-y divide-[var(--border-subtle)]">
+                  <tr v-for="b in (businesses.data || []).slice(0, 5)" :key="b.id" class="hover:bg-[var(--bg-elevated)] transition">
+                    <td class="py-3.5 px-3 font-semibold text-[var(--text-primary)]">{{ b.name }}</td>
+                    <td class="py-3.5 px-3 text-[var(--text-secondary)]">
+                      <div class="text-[var(--text-primary)]">{{ b.user?.name || 'غير معروف' }}</div>
+                      <div class="text-xs font-mono text-[var(--text-muted)]" dir="ltr">{{ b.user?.email }}</div>
                     </td>
-                    <td class="py-3 px-3 text-center">
-                      <div class="inline-flex items-center gap-1 font-mono text-[10px]">
-                        <span v-if="b.whatsapp_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">WA</span>
-                        <span v-if="b.telegram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400">TG</span>
-                        <span v-if="b.facebook_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400">FB</span>
-                        <span v-if="b.instagram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-400">IG</span>
-                        <span v-if="b.tiktok_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400">TT</span>
+                    <td class="py-3.5 px-3 text-center">
+                      <div class="inline-flex items-center gap-1 font-mono text-xs" dir="ltr">
+                        <span v-if="b.whatsapp_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 font-semibold">WA</span>
+                        <span v-if="b.telegram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 font-semibold">TG</span>
+                        <span v-if="b.facebook_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 font-semibold">FB</span>
+                        <span v-if="b.instagram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300 font-semibold">IG</span>
+                        <span v-if="b.tiktok_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300 font-semibold">TT</span>
                       </div>
                     </td>
-                    <td class="py-3 px-3 text-center font-mono font-bold text-slate-300">{{ b.contacts_count || 0 }}</td>
-                    <td class="py-3 px-3 text-center font-mono font-bold text-slate-300">{{ b.conversations_count || 0 }}</td>
-                    <td class="py-3 px-3 text-end">
-                      <button
-                        type="button"
-                        @click="impersonateBusiness(b.id)"
-                        :disabled="impersonatingId === b.id"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white transition text-[11px] font-semibold border border-blue-500/30 cursor-pointer disabled:opacity-50"
-                      >
-                        <LogIn class="w-3 h-3" />
+                    <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.contacts_count || 0 }}</td>
+                    <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.conversations_count || 0 }}</td>
+                    <td class="py-3.5 px-3 text-end">
+                      <BaseButton size="sm" :loading="impersonatingId === b.id" @click="impersonateBusiness(b.id)">
+                        <LogIn class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>دخول للمتجر</span>
-                      </button>
+                      </BaseButton>
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
-          </div>
+          </BaseCard>
         </div>
 
         <!-- 5. TAB: APPS & API INTEGRATIONS -->
         <div v-else-if="activeTab === 'apps'" class="space-y-6">
           <!-- META APP -->
-          <div class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-5 text-start">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400 font-bold shrink-0">
+                <div class="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 dark:bg-indigo-500/20 dark:border-indigo-500/30 dark:text-indigo-300 flex items-center justify-center font-bold shrink-0">
                   FB
                 </div>
                 <div>
-                  <h3 class="text-sm font-bold text-white flex flex-wrap items-center gap-2">
-                    <span>تطبيق Meta للأعمال (Facebook Messenger &amp; Instagram Direct)</span>
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="metaConfigured ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'"
-                    >
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
+                    <span>تطبيق Meta للأعمال (Messenger &amp; Instagram Direct)</span>
+                    <BaseBadge :tone="metaConfigured ? 'success' : 'warning'">
                       {{ metaConfigured ? 'مهيأ ومربوط' : 'بانتظار الإعداد' }}
-                    </span>
-                  </h3>
-                  <p class="text-xs text-slate-400 mt-0.5">
+                    </BaseBadge>
+                  </h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">
                     يمكن التجار من ربط صفحات الفيسبوك وحسابات الإنستجرام بنقرة واحدة (OAuth)
                   </p>
                 </div>
@@ -434,11 +452,12 @@
             <form @submit.prevent="submitMetaForm" class="space-y-4">
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">معرف تطبيق Meta (App ID)</label>
-                  <input
+                  <InputLabel for="meta-app-id" value="معرف تطبيق Meta (App ID)" class="mb-1.5" />
+                  <TextInput
+                    id="meta-app-id"
                     v-model="metaForm.app_id"
                     type="text"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-blue-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     placeholder="e.g. 104523984578901"
                   />
@@ -446,26 +465,33 @@
 
                 <div>
                   <div class="flex items-center justify-between mb-1">
-                    <label class="text-xs font-semibold text-slate-300">المفتاح السري (App Secret)</label>
-                    <button type="button" @click="showMetaSecret = !showMetaSecret" class="text-[10px] text-blue-400 hover:text-blue-300 cursor-pointer">
+                    <InputLabel for="meta-app-secret" value="المفتاح السري (App Secret)" />
+                    <button type="button" @click="showMetaSecret = !showMetaSecret" class="min-h-[44px] px-2.5 text-xs text-[var(--accent-primary)] hover:opacity-80 cursor-pointer font-semibold inline-flex items-center">
                       {{ showMetaSecret ? 'إخفاء' : 'إظهار' }}
                     </button>
                   </div>
-                  <input
+                  <TextInput
+                    id="meta-app-secret"
                     v-model="metaForm.app_secret"
                     :type="showMetaSecret ? 'text' : 'password'"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-blue-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     :placeholder="appSettings.meta?.app_secret_preview || 'اتركه فارغاً للإبقاء على المفتاح الحالي'"
                   />
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">رمز التحقق للويب هوك (Verify Token)</label>
-                  <input
+                  <div class="flex items-center justify-between mb-1">
+                    <InputLabel for="meta-verify-token" value="رمز التحقق للويب هوك (Verify Token)" />
+                    <button type="button" @click="showMetaVerifyToken = !showMetaVerifyToken" class="min-h-[44px] px-2.5 text-xs text-emerald-700 dark:text-emerald-300 hover:opacity-80 cursor-pointer font-semibold inline-flex items-center">
+                      {{ showMetaVerifyToken ? 'إخفاء' : 'إظهار' }}
+                    </button>
+                  </div>
+                  <TextInput
+                    id="meta-verify-token"
                     v-model="metaForm.verify_token"
-                    type="text"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-emerald-400 focus:border-blue-500 focus:ring-0 font-mono"
+                    :type="showMetaVerifyToken ? 'text' : 'password'"
+                    class="font-mono text-emerald-700 dark:text-emerald-300"
                     dir="ltr"
                     placeholder="vertex_secret_token"
                   />
@@ -473,61 +499,54 @@
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-                  <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-slate-400">رابط الويب هوك (Webhook Callback URL):</span>
-                    <button type="button" @click="copyText(appSettings.meta?.webhook_url, 'meta_wh')" class="text-blue-400 hover:text-blue-300 font-bold inline-flex items-center gap-1 cursor-pointer">
-                      <Check v-if="copiedItem === 'meta_wh'" class="w-3 h-3 text-emerald-400" />
-                      <Copy v-else class="w-3 h-3" />
+                <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-[var(--text-secondary)]">رابط الويب هوك (Webhook Callback URL):</span>
+                    <button type="button" @click="copyText(appSettings.meta?.webhook_url, 'meta_wh')" class="min-h-[44px] px-2.5 text-[var(--accent-primary)] hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <Check v-if="copiedItem === 'meta_wh'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{{ copiedItem === 'meta_wh' ? 'تم النسخ' : 'نسخ' }}</span>
                     </button>
                   </div>
-                  <div class="text-[11px] font-mono text-slate-300 truncate select-all" dir="ltr">{{ appSettings.meta?.webhook_url }}</div>
+                  <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.meta?.webhook_url }}</div>
                 </div>
 
-                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-                  <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-slate-400">رابط إعادة التوجيه (OAuth Redirect URI):</span>
-                    <button type="button" @click="copyText(appSettings.meta?.redirect_uri, 'meta_redir')" class="text-blue-400 hover:text-blue-300 font-bold inline-flex items-center gap-1 cursor-pointer">
-                      <Check v-if="copiedItem === 'meta_redir'" class="w-3 h-3 text-emerald-400" />
-                      <Copy v-else class="w-3 h-3" />
+                <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-[var(--text-secondary)]">رابط إعادة التوجيه (OAuth Redirect URI):</span>
+                    <button type="button" @click="copyText(appSettings.meta?.redirect_uri, 'meta_redir')" class="min-h-[44px] px-2.5 text-[var(--accent-primary)] hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <Check v-if="copiedItem === 'meta_redir'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{{ copiedItem === 'meta_redir' ? 'تم النسخ' : 'نسخ' }}</span>
                     </button>
                   </div>
-                  <div class="text-[11px] font-mono text-slate-300 truncate select-all" dir="ltr">{{ appSettings.meta?.redirect_uri }}</div>
+                  <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.meta?.redirect_uri }}</div>
                 </div>
               </div>
 
               <div class="pt-1 flex justify-end">
-                <button
-                  type="submit"
-                  :disabled="savingApp === 'meta'"
-                  class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition shadow-lg shadow-blue-600/20 disabled:opacity-50 cursor-pointer"
-                >
+                <BaseButton type="submit" :loading="savingApp === 'meta'" class="w-full sm:w-auto">
                   {{ savingApp === 'meta' ? 'جاري الحفظ...' : 'حفظ إعدادات Meta App' }}
-                </button>
+                </BaseButton>
               </div>
             </form>
-          </div>
+          </BaseCard>
 
           <!-- TIKTOK APP -->
-          <div class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-5 text-start">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-cyan-600/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-bold shrink-0">
+                <div class="w-11 h-11 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 dark:bg-cyan-500/20 dark:border-cyan-500/30 dark:text-cyan-300 flex items-center justify-center font-bold shrink-0">
                   TT
                 </div>
                 <div>
-                  <h3 class="text-sm font-bold text-white flex flex-wrap items-center gap-2">
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
                     <span>تطبيق تيك توك للأعمال (TikTok for Developers)</span>
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="tiktokConfigured ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'"
-                    >
+                    <BaseBadge :tone="tiktokConfigured ? 'cyan' : 'warning'">
                       {{ tiktokConfigured ? 'مهيأ ومربوط' : 'بانتظار الإعداد' }}
-                    </span>
-                  </h3>
-                  <p class="text-xs text-slate-400 mt-0.5">
+                    </BaseBadge>
+                  </h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">
                     يمكن التجار من ربط حسابات TikTok واستقبال رسائل الـ Direct Messages والتعليقات عبر PKCE OAuth
                   </p>
                 </div>
@@ -537,11 +556,12 @@
             <form @submit.prevent="submitTikTokForm" class="space-y-4">
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">مفتاح العميل (Client Key)</label>
-                  <input
+                  <InputLabel for="tt-client-key" value="مفتاح العميل (Client Key)" class="mb-1.5" />
+                  <TextInput
+                    id="tt-client-key"
                     v-model="tiktokForm.client_key"
                     type="text"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-cyan-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     placeholder="e.g. awx1234abcd5678"
                   />
@@ -549,26 +569,28 @@
 
                 <div>
                   <div class="flex items-center justify-between mb-1">
-                    <label class="text-xs font-semibold text-slate-300">الرمز السري (Client Secret)</label>
-                    <button type="button" @click="showTikTokSecret = !showTikTokSecret" class="text-[10px] text-cyan-400 hover:text-cyan-300 cursor-pointer">
+                    <InputLabel for="tt-client-secret" value="الرمز السري (Client Secret)" />
+                    <button type="button" @click="showTikTokSecret = !showTikTokSecret" class="min-h-[44px] px-2.5 text-xs text-cyan-700 dark:text-cyan-300 hover:opacity-80 cursor-pointer font-semibold inline-flex items-center">
                       {{ showTikTokSecret ? 'إخفاء' : 'إظهار' }}
                     </button>
                   </div>
-                  <input
+                  <TextInput
+                    id="tt-client-secret"
                     v-model="tiktokForm.client_secret"
                     :type="showTikTokSecret ? 'text' : 'password'"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-cyan-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     :placeholder="appSettings.tiktok?.client_secret_preview || 'اتركه فارغاً للإبقاء على المفتاح الحالي'"
                   />
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">نطاقات الصلاحيات (TikTok Scopes)</label>
-                  <input
+                  <InputLabel for="tt-scopes" value="نطاقات الصلاحيات (TikTok Scopes)" class="mb-1.5" />
+                  <TextInput
+                    id="tt-scopes"
                     v-model="tiktokForm.scopes"
                     type="text"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-cyan-300 focus:border-cyan-500 focus:ring-0 font-mono"
+                    class="font-mono text-cyan-700 dark:text-cyan-200"
                     dir="ltr"
                     placeholder="user.info.basic,im.message"
                   />
@@ -576,65 +598,58 @@
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-                  <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-slate-400">رابط إعادة التوجيه (Redirect URI):</span>
-                    <button type="button" @click="copyText(appSettings.tiktok?.redirect_uri, 'tt_redir')" class="text-cyan-400 hover:text-cyan-300 font-bold inline-flex items-center gap-1 cursor-pointer">
-                      <Check v-if="copiedItem === 'tt_redir'" class="w-3 h-3 text-emerald-400" />
-                      <Copy v-else class="w-3 h-3" />
+                <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-[var(--text-secondary)]">رابط إعادة التوجيه (Redirect URI):</span>
+                    <button type="button" @click="copyText(appSettings.tiktok?.redirect_uri, 'tt_redir')" class="min-h-[44px] px-2.5 text-cyan-700 dark:text-cyan-300 hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <Check v-if="copiedItem === 'tt_redir'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{{ copiedItem === 'tt_redir' ? 'تم النسخ' : 'نسخ' }}</span>
                     </button>
                   </div>
-                  <div class="text-[11px] font-mono text-slate-300 truncate select-all" dir="ltr">{{ appSettings.tiktok?.redirect_uri }}</div>
+                  <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.tiktok?.redirect_uri }}</div>
                 </div>
 
-                <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-                  <div class="flex items-center justify-between text-[11px]">
-                    <span class="text-slate-400">رابط الويب هوك (Webhook URL):</span>
-                    <button type="button" @click="copyText(appSettings.tiktok?.webhook_url, 'tt_wh')" class="text-cyan-400 hover:text-cyan-300 font-bold inline-flex items-center gap-1 cursor-pointer">
-                      <Check v-if="copiedItem === 'tt_wh'" class="w-3 h-3 text-emerald-400" />
-                      <Copy v-else class="w-3 h-3" />
+                <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-[var(--text-secondary)]">رابط الويب هوك (Webhook URL):</span>
+                    <button type="button" @click="copyText(appSettings.tiktok?.webhook_url, 'tt_wh')" class="min-h-[44px] px-2.5 text-cyan-700 dark:text-cyan-300 hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <Check v-if="copiedItem === 'tt_wh'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{{ copiedItem === 'tt_wh' ? 'تم النسخ' : 'نسخ' }}</span>
                     </button>
                   </div>
-                  <div class="text-[11px] font-mono text-slate-300 truncate select-all" dir="ltr">{{ appSettings.tiktok?.webhook_url }}</div>
+                  <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.tiktok?.webhook_url }}</div>
                 </div>
               </div>
 
               <div class="pt-1 flex justify-end">
-                <button
-                  type="submit"
-                  :disabled="savingApp === 'tiktok'"
-                  class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs transition shadow-lg shadow-cyan-600/20 disabled:opacity-50 cursor-pointer"
-                >
+                <BaseButton type="submit" :loading="savingApp === 'tiktok'" class="w-full sm:w-auto">
                   {{ savingApp === 'tiktok' ? 'جاري الحفظ...' : 'حفظ إعدادات TikTok App' }}
-                </button>
+                </BaseButton>
               </div>
             </form>
-          </div>
+          </BaseCard>
 
           <!-- GOOGLE OAUTH APP -->
-          <div class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-5 text-start">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-rose-600/20 border border-rose-500/30 flex items-center justify-center text-rose-400 font-bold shrink-0">
+                <div class="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 dark:bg-rose-500/20 dark:border-rose-500/30 dark:text-rose-300 flex items-center justify-center font-bold shrink-0">
                   G
                 </div>
                 <div>
-                  <h3 class="text-sm font-bold text-white flex flex-wrap items-center gap-2">
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
                     <span>تسجيل الدخول عبر Google OAuth</span>
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="googleForm.enabled && googleConfigured ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                    >
+                    <BaseBadge :tone="googleForm.enabled && googleConfigured ? 'success' : 'neutral'">
                       {{ googleForm.enabled && googleConfigured ? 'مفعل' : 'معطل / غير مهيأ' }}
-                    </span>
-                  </h3>
-                  <p class="text-xs text-slate-400 mt-0.5">يسمح للتجار بالتسجيل وتسجيل الدخول السريع بحساب Google</p>
+                    </BaseBadge>
+                  </h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">يسمح للتجار بالتسجيل وتسجيل الدخول السريع بحساب Google</p>
                 </div>
               </div>
-              <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                <input type="checkbox" v-model="googleForm.enabled" class="rounded bg-slate-950 border-slate-700 text-rose-500 focus:ring-0" />
+              <label class="inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-primary)] cursor-pointer min-h-[44px] px-2">
+                <input type="checkbox" v-model="googleForm.enabled" class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-rose-600 focus:ring-0 w-5 h-5 cursor-pointer" />
                 <span>تفعيل زر Google</span>
               </label>
             </div>
@@ -642,78 +657,73 @@
             <form @submit.prevent="submitGoogleForm" class="space-y-4">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">Google Client ID</label>
-                  <input
+                  <InputLabel for="google-client-id" value="Google Client ID" class="mb-1.5" />
+                  <TextInput
+                    id="google-client-id"
                     v-model="googleForm.client_id"
                     type="text"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-rose-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     placeholder="xxxx.apps.googleusercontent.com"
                   />
                 </div>
                 <div>
                   <div class="flex items-center justify-between mb-1">
-                    <label class="text-xs font-semibold text-slate-300">Google Client Secret</label>
-                    <button type="button" @click="showGoogleSecret = !showGoogleSecret" class="text-[10px] text-rose-400 hover:text-rose-300 cursor-pointer">
+                    <InputLabel for="google-client-secret" value="Google Client Secret" />
+                    <button type="button" @click="showGoogleSecret = !showGoogleSecret" class="min-h-[44px] px-2.5 text-xs text-rose-600 dark:text-rose-300 hover:opacity-80 cursor-pointer font-semibold inline-flex items-center">
                       {{ showGoogleSecret ? 'إخفاء' : 'إظهار' }}
                     </button>
                   </div>
-                  <input
+                  <TextInput
+                    id="google-client-secret"
                     v-model="googleForm.client_secret"
                     :type="showGoogleSecret ? 'text' : 'password'"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-rose-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     :placeholder="appSettings.google?.client_secret_preview || 'اتركه فارغاً للإبقاء على المفتاح الحالي'"
                   />
                 </div>
               </div>
 
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-slate-400">رابط إعادة التوجيه (Authorized Redirect URI):</span>
-                  <button type="button" @click="copyText(appSettings.google?.redirect_uri, 'gg_redir')" class="text-rose-400 hover:text-rose-300 font-bold inline-flex items-center gap-1 cursor-pointer">
-                    <Check v-if="copiedItem === 'gg_redir'" class="w-3 h-3 text-emerald-400" />
-                    <Copy v-else class="w-3 h-3" />
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[var(--text-secondary)]">رابط إعادة التوجيه (Authorized Redirect URI):</span>
+                  <button type="button" @click="copyText(appSettings.google?.redirect_uri, 'gg_redir')" class="min-h-[44px] px-2.5 text-rose-600 dark:text-rose-300 hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                    <Check v-if="copiedItem === 'gg_redir'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{{ copiedItem === 'gg_redir' ? 'تم النسخ' : 'نسخ' }}</span>
                   </button>
                 </div>
-                <div class="text-[11px] font-mono text-slate-300 truncate select-all" dir="ltr">{{ appSettings.google?.redirect_uri }}</div>
+                <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.google?.redirect_uri }}</div>
               </div>
 
               <div class="pt-1 flex justify-end">
-                <button
-                  type="submit"
-                  :disabled="savingApp === 'google'"
-                  class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition shadow-lg shadow-rose-600/20 disabled:opacity-50 cursor-pointer"
-                >
+                <BaseButton type="submit" :loading="savingApp === 'google'" class="w-full sm:w-auto">
                   {{ savingApp === 'google' ? 'جاري الحفظ...' : 'حفظ إعدادات Google OAuth' }}
-                </button>
+                </BaseButton>
               </div>
             </form>
-          </div>
+          </BaseCard>
 
           <!-- GROQ AI CENTRALIZED KEY -->
-          <div class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-5 text-start">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center text-purple-400 shrink-0">
-                  <Sparkles class="w-5 h-5" />
+                <div class="w-11 h-11 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 dark:bg-purple-500/20 dark:border-purple-500/30 dark:text-purple-300 flex items-center justify-center shrink-0">
+                  <Sparkles class="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 class="text-sm font-bold text-white flex flex-wrap items-center gap-2">
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
                     <span>الذكاء الاصطناعي المركزي (Groq Cloud API)</span>
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="groqForm.enabled && appSettings.groq?.has_api_key ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'"
-                    >
+                    <BaseBadge :tone="groqForm.enabled && appSettings.groq?.has_api_key ? 'purple' : 'warning'">
                       {{ groqForm.enabled && appSettings.groq?.has_api_key ? 'مفعل وجاهز' : 'غير مفعل' }}
-                    </span>
-                  </h3>
-                  <p class="text-xs text-slate-400 mt-0.5">يدير كافة الردود الذكية والتلخيص والتفريغ الصوتي مركزيًا بدون مفاتيح لدى المتاجر</p>
+                    </BaseBadge>
+                  </h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">يدير كافة الردود الذكية والتلخيص والتفريغ الصوتي مركزيًا بدون مفاتيح لدى المتاجر</p>
                 </div>
               </div>
-              <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                <input type="checkbox" v-model="groqForm.enabled" class="rounded bg-slate-950 border-slate-700 text-purple-500 focus:ring-0" />
+              <label class="inline-flex items-center gap-2.5 text-sm font-medium text-[var(--text-primary)] cursor-pointer min-h-[44px] px-2">
+                <input type="checkbox" v-model="groqForm.enabled" class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-purple-600 focus:ring-0 w-5 h-5 cursor-pointer" />
                 <span>تفعيل الذكاء الاصطناعي للمنصة</span>
               </label>
             </div>
@@ -722,67 +732,58 @@
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <div class="flex items-center justify-between mb-1">
-                    <label class="text-xs font-semibold text-slate-300">مفتاح Groq API السري</label>
-                    <button type="button" @click="showGroqSecret = !showGroqSecret" class="text-[10px] text-purple-400 hover:text-purple-300 cursor-pointer">
+                    <InputLabel for="groq-api-key" value="مفتاح Groq API السري" />
+                    <button type="button" @click="showGroqSecret = !showGroqSecret" class="min-h-[44px] px-2.5 text-xs text-purple-600 dark:text-purple-300 hover:opacity-80 cursor-pointer font-semibold inline-flex items-center">
                       {{ showGroqSecret ? 'إخفاء' : 'إظهار' }}
                     </button>
                   </div>
-                  <input
+                  <TextInput
+                    id="groq-api-key"
                     v-model="groqForm.api_key"
                     :type="showGroqSecret ? 'text' : 'password'"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     :placeholder="appSettings.groq?.api_key_preview || 'gsk_••••••••••••••••••••••••'"
                   />
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">الموديل الافتراضي للمنصة</label>
-                  <select
-                    v-model="groqForm.model"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0"
-                  >
+                  <InputLabel for="groq-model" value="الموديل الافتراضي للمنصة" class="mb-1.5" />
+                  <BaseSelect id="groq-model" v-model="groqForm.model">
                     <option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (الأفضل للأعمال واللغة العربية)</option>
                     <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (فائق السرعة)</option>
-                  </select>
+                  </BaseSelect>
                 </div>
               </div>
 
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-400">
-                <span class="font-bold text-purple-400">ملاحظة معمارية:</span>
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm text-[var(--text-secondary)] leading-relaxed">
+                <strong class="text-purple-700 dark:text-purple-300">ملاحظة معمارية:</strong>
                 المتاجر لا يمكنها رؤية هذا المفتاح؛ استهلاك الردود الذكية يُحتسب من حصة رسائل الـ AI الشهرية لكل متجر.
               </div>
 
               <div class="pt-1 flex justify-end">
-                <button
-                  type="submit"
-                  :disabled="savingApp === 'groq'"
-                  class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition shadow-lg shadow-purple-600/20 disabled:opacity-50 cursor-pointer"
-                >
+                <BaseButton type="submit" :loading="savingApp === 'groq'" class="w-full sm:w-auto">
                   {{ savingApp === 'groq' ? 'جاري الحفظ...' : 'حفظ وتحديث إعدادات Groq AI' }}
-                </button>
+                </BaseButton>
               </div>
             </form>
-          </div>
+          </BaseCard>
 
           <!-- FAWRY PAYMENT GATEWAY -->
-          <div class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-5 text-start">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-amber-600/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-                  <CreditCard class="w-5 h-5" />
+                <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 dark:bg-amber-500/20 dark:border-amber-500/30 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <CreditCard class="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 class="text-sm font-bold text-white flex flex-wrap items-center gap-2">
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
                     <span>بوابة الدفع الإلكتروني فوري (FawryPay)</span>
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="fawryConfigured ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                    >
+                    <BaseBadge :tone="fawryConfigured ? 'warning' : 'neutral'">
                       {{ fawryForm.mode === 'production' ? 'إنتاج (Live)' : 'تجريبي (Sandbox)' }}
-                    </span>
-                  </h3>
-                  <p class="text-xs text-slate-400 mt-0.5">تحصيل اشتراكات الباقات بالجنيه المصري (ج.م) مع توقيع SHA-256</p>
+                    </BaseBadge>
+                  </h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">تحصيل اشتراكات الباقات بالجنيه المصري (ج.م) مع توقيع SHA-256</p>
                 </div>
               </div>
             </div>
@@ -790,379 +791,456 @@
             <form @submit.prevent="submitFawryForm" class="space-y-4">
               <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">كود التاجر (Merchant Code)</label>
-                  <input
+                  <InputLabel for="fawry-merchant-code" value="كود التاجر (Merchant Code)" class="mb-1.5" />
+                  <TextInput
+                    id="fawry-merchant-code"
                     v-model="fawryForm.merchant_code"
                     type="text"
                     required
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                   />
                 </div>
 
                 <div>
                   <div class="flex items-center justify-between mb-1">
-                    <label class="text-xs font-semibold text-slate-300">المفتاح الأمني (Security Key)</label>
-                    <button type="button" @click="showFawrySecret = !showFawrySecret" class="text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer">
+                    <InputLabel for="fawry-security-key" value="المفتاح الأمني (Security Key)" />
+                    <button type="button" @click="showFawrySecret = !showFawrySecret" class="min-h-[44px] px-2.5 text-xs text-amber-700 dark:text-amber-300 hover:opacity-80 cursor-pointer font-semibold inline-flex items-center">
                       {{ showFawrySecret ? 'إخفاء' : 'إظهار' }}
                     </button>
                   </div>
-                  <input
+                  <TextInput
+                    id="fawry-security-key"
                     v-model="fawryForm.security_key"
                     :type="showFawrySecret ? 'text' : 'password'"
                     :required="!appSettings.fawry?.has_security_key"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                     :placeholder="appSettings.fawry?.security_key_preview || 'مطلوب عند التهيئة الأولى'"
                   />
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">محفظة التاجر (اختياري)</label>
-                  <input
+                  <InputLabel for="fawry-wallet" value="محفظة التاجر (اختياري)" class="mb-1.5" />
+                  <TextInput
+                    id="fawry-wallet"
                     v-model="fawryForm.merchant_wallet"
                     type="text"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
+                    class="font-mono"
                     dir="ltr"
                   />
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1">وضع التشغيل</label>
-                  <select
-                    v-model="fawryForm.mode"
-                    class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0"
-                  >
+                  <InputLabel for="fawry-mode" value="وضع التشغيل" class="mb-1.5" />
+                  <BaseSelect id="fawry-mode" v-model="fawryForm.mode">
                     <option value="sandbox">تجريبي (Sandbox)</option>
                     <option value="production">إنتاج فعلي (Production)</option>
-                  </select>
+                  </BaseSelect>
                 </div>
               </div>
 
-              <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="text-slate-400">رابط استدعاء إشعارات فوري (Fawry Callback / Webhook URL):</span>
-                  <button type="button" @click="copyText(appSettings.fawry?.webhook_url, 'fw_wh')" class="text-amber-400 hover:text-amber-300 font-bold inline-flex items-center gap-1 cursor-pointer">
-                    <Check v-if="copiedItem === 'fw_wh'" class="w-3 h-3 text-emerald-400" />
-                    <Copy v-else class="w-3 h-3" />
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-[var(--text-secondary)]">رابط استدعاء إشعارات فوري (Fawry Webhook URL):</span>
+                  <button type="button" @click="copyText(appSettings.fawry?.webhook_url, 'fw_wh')" class="min-h-[44px] px-2.5 text-amber-700 dark:text-amber-300 hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                    <Check v-if="copiedItem === 'fw_wh'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{{ copiedItem === 'fw_wh' ? 'تم النسخ' : 'نسخ' }}</span>
                   </button>
                 </div>
-                <div class="text-[11px] font-mono text-slate-300 truncate select-all" dir="ltr">{{ appSettings.fawry?.webhook_url }}</div>
+                <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.fawry?.webhook_url }}</div>
               </div>
 
               <div class="pt-1 flex justify-end">
-                <button
-                  type="submit"
-                  :disabled="savingApp === 'fawry'"
-                  class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition shadow-lg shadow-amber-600/20 disabled:opacity-50 cursor-pointer"
-                >
+                <BaseButton type="submit" :loading="savingApp === 'fawry'" class="w-full sm:w-auto">
                   {{ savingApp === 'fawry' ? 'جاري الحفظ...' : 'حفظ إعدادات فوري (Fawry)' }}
-                </button>
+                </BaseButton>
               </div>
             </form>
-          </div>
+          </BaseCard>
         </div>
 
-        <!-- 6. TAB: BUSINESSES (Server-side search & pagination) -->
-        <div v-else-if="activeTab === 'businesses'" class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
+        <!-- 6. TAB: BUSINESSES (Mobile Cards + Desktop Compact Table) -->
+        <BaseCard v-else-if="activeTab === 'businesses'" class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <Store class="w-4 h-4 text-blue-400" />
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <Store class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
                 <span>كافة المتاجر المسجلة ({{ businesses.total || 0 }})</span>
-              </h3>
-              <button
-                type="button"
-                @click="openCreateBusinessModal"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition text-xs font-semibold shadow-sm cursor-pointer"
-              >
-                <Plus class="w-3.5 h-3.5" />
+              </h2>
+              <BaseButton size="sm" @click="openCreateBusinessModal">
+                <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>إضافة متجر جديد</span>
-              </button>
+              </BaseButton>
             </div>
 
-            <div class="relative w-full sm:w-72">
-              <Search class="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div class="relative w-full sm:w-80">
+              <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 v-model="businessesSearch"
                 @input="onBusinessesSearchInput"
-                type="text"
+                type="search"
                 placeholder="بحث باسم المتجر أو المالك في الخادم..."
-                class="w-full pr-9 pl-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:border-blue-500 focus:ring-0"
+                aria-label="بحث في المتاجر"
+                class="w-full min-h-[44px] ps-10 pe-4 py-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-indigo-500/25"
               />
             </div>
           </div>
 
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs text-start">
-              <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px] font-mono">
-                <tr>
-                  <th class="py-3 px-3 text-start">#</th>
-                  <th class="py-3 px-3 text-start">اسم المتجر</th>
-                  <th class="py-3 px-3 text-start">المالك</th>
-                  <th class="py-3 px-3 text-center">قنوات الربط</th>
-                  <th class="py-3 px-3 text-center">العملاء</th>
-                  <th class="py-3 px-3 text-center">المحادثات</th>
-                  <th class="py-3 px-3 text-center">تاريخ الإنشاء</th>
-                  <th class="py-3 px-3 text-end">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/60">
-                <tr v-if="(businesses.data || []).length === 0">
-                  <td colspan="8" class="py-8 text-center text-slate-500">لا توجد متاجر مطابقة للبحث.</td>
-                </tr>
-                <tr v-for="b in (businesses.data || [])" :key="b.id" class="hover:bg-slate-800/50 transition">
-                  <td class="py-3 px-3 font-mono text-slate-500">{{ b.id }}</td>
-                  <td class="py-3 px-3 font-bold text-slate-200">{{ b.name }}</td>
-                  <td class="py-3 px-3 text-slate-300">
-                    <div>{{ b.user?.name || 'غير معروف' }}</div>
-                    <div class="text-[10px] font-mono text-slate-500">{{ b.user?.email }}</div>
-                  </td>
-                  <td class="py-3 px-3 text-center">
-                    <div class="inline-flex items-center gap-1 font-mono text-[10px]">
-                      <span v-if="b.whatsapp_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">WA</span>
-                      <span v-if="b.telegram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 font-bold">TG</span>
-                      <span v-if="b.facebook_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 font-bold">FB</span>
-                      <span v-if="b.instagram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-400 font-bold">IG</span>
-                      <span v-if="b.tiktok_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400 font-bold">TT</span>
-                      <span v-if="!b.whatsapp_account && !b.telegram_account && !b.facebook_account && !b.instagram_account && !b.tiktok_account" class="text-slate-600">بدون</span>
-                    </div>
-                  </td>
-                  <td class="py-3 px-3 text-center font-mono font-bold text-slate-300">{{ b.contacts_count || 0 }}</td>
-                  <td class="py-3 px-3 text-center font-mono font-bold text-slate-300">{{ b.conversations_count || 0 }}</td>
-                  <td class="py-3 px-3 text-center font-mono text-[11px] text-slate-400">
-                    {{ b.created_at ? new Date(b.created_at).toLocaleDateString('ar-EG') : '—' }}
-                  </td>
-                  <td class="py-3 px-3 text-end">
-                    <div class="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        @click="impersonateBusiness(b.id)"
-                        :disabled="impersonatingId === b.id"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-50"
-                        title="دخول لإدارة المتجر"
-                      >
-                        <LogIn class="w-3.5 h-3.5" />
-                        <span>دخول</span>
-                      </button>
-                      <button
-                        type="button"
-                        @click="openEditBusinessModal(b)"
-                        class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-                        title="تعديل المتجر"
-                      >
-                        <Pencil class="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        @click="deleteBusiness(b)"
-                        class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition cursor-pointer"
-                        title="حذف المتجر"
-                      >
-                        <Trash2 class="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div v-if="(businesses.data || []).length === 0" class="py-10 text-center text-sm text-[var(--text-secondary)]">
+            لا توجد متاجر مطابقة للبحث.
           </div>
 
+          <template v-else>
+            <!-- Mobile Stacked Store Cards (< md) -->
+            <div class="md:hidden space-y-3">
+              <div
+                v-for="b in (businesses.data || [])"
+                :key="'b-m-' + b.id"
+                class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-mono text-[var(--text-muted)]" dir="ltr">#{{ b.id }}</span>
+                      <h3 class="font-semibold text-[var(--text-primary)] text-sm truncate">{{ b.name }}</h3>
+                    </div>
+                    <div class="text-xs text-[var(--text-secondary)] mt-1">{{ b.user?.name || 'غير معروف' }}</div>
+                    <div class="text-xs font-mono text-[var(--text-muted)] truncate" dir="ltr">{{ b.user?.email }}</div>
+                  </div>
+                  <div class="flex flex-wrap gap-1 font-mono text-xs shrink-0" dir="ltr">
+                    <span v-if="b.whatsapp_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 font-semibold">WA</span>
+                    <span v-if="b.telegram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 font-semibold">TG</span>
+                    <span v-if="b.facebook_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 font-semibold">FB</span>
+                    <span v-if="b.instagram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300 font-semibold">IG</span>
+                    <span v-if="b.tiktok_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300 font-semibold">TT</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between text-xs text-[var(--text-secondary)] pt-1">
+                  <span>{{ b.contacts_count || 0 }} عميل • {{ b.conversations_count || 0 }} محادثة</span>
+                  <span class="font-mono text-[var(--text-muted)]">{{ b.created_at ? new Date(b.created_at).toLocaleDateString('ar-EG') : '—' }}</span>
+                </div>
+
+                <div class="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <BaseButton class="flex-1" size="sm" :loading="impersonatingId === b.id" @click="impersonateBusiness(b.id)">
+                    <LogIn class="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>دخول للمتجر</span>
+                  </BaseButton>
+                  <button
+                    type="button"
+                    @click="openEditBusinessModal(b)"
+                    class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition cursor-pointer"
+                    title="تعديل المتجر"
+                    aria-label="تعديل المتجر"
+                  >
+                    <Pencil class="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    @click="deleteBusiness(b)"
+                    class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-500/30 transition cursor-pointer"
+                    title="حذف المتجر"
+                    aria-label="حذف المتجر"
+                  >
+                    <Trash2 class="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop Table (md+) -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-sm text-start">
+                <thead class="text-[var(--text-secondary)] border-b border-[var(--border-subtle)] text-xs font-semibold">
+                  <tr>
+                    <th class="py-3 px-3 text-start">#</th>
+                    <th class="py-3 px-3 text-start">اسم المتجر</th>
+                    <th class="py-3 px-3 text-start">المالك</th>
+                    <th class="py-3 px-3 text-center">قنوات الربط</th>
+                    <th class="py-3 px-3 text-center">العملاء</th>
+                    <th class="py-3 px-3 text-center">المحادثات</th>
+                    <th class="py-3 px-3 text-center">تاريخ الإنشاء</th>
+                    <th class="py-3 px-3 text-end">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border-subtle)]">
+                  <tr v-for="b in (businesses.data || [])" :key="b.id" class="hover:bg-[var(--bg-elevated)] transition">
+                    <td class="py-3.5 px-3 font-mono text-[var(--text-muted)]">{{ b.id }}</td>
+                    <td class="py-3.5 px-3 font-semibold text-[var(--text-primary)]">{{ b.name }}</td>
+                    <td class="py-3.5 px-3 text-[var(--text-secondary)]">
+                      <div class="text-[var(--text-primary)]">{{ b.user?.name || 'غير معروف' }}</div>
+                      <div class="text-xs font-mono text-[var(--text-muted)]" dir="ltr">{{ b.user?.email }}</div>
+                    </td>
+                    <td class="py-3.5 px-3 text-center">
+                      <div class="inline-flex items-center gap-1 font-mono text-xs" dir="ltr">
+                        <span v-if="b.whatsapp_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 font-semibold">WA</span>
+                        <span v-if="b.telegram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 font-semibold">TG</span>
+                        <span v-if="b.facebook_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 font-semibold">FB</span>
+                        <span v-if="b.instagram_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300 font-semibold">IG</span>
+                        <span v-if="b.tiktok_account?.status === 'connected'" class="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300 font-semibold">TT</span>
+                        <span v-if="!b.whatsapp_account && !b.telegram_account && !b.facebook_account && !b.instagram_account && !b.tiktok_account" class="text-[var(--text-muted)]">بدون</span>
+                      </div>
+                    </td>
+                    <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.contacts_count || 0 }}</td>
+                    <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.conversations_count || 0 }}</td>
+                    <td class="py-3.5 px-3 text-center font-mono text-xs text-[var(--text-secondary)]">
+                      {{ b.created_at ? new Date(b.created_at).toLocaleDateString('ar-EG') : '—' }}
+                    </td>
+                    <td class="py-3.5 px-3 text-end">
+                      <div class="flex items-center justify-end gap-2">
+                        <BaseButton size="sm" :loading="impersonatingId === b.id" @click="impersonateBusiness(b.id)" title="دخول لإدارة المتجر">
+                          <LogIn class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>دخول</span>
+                        </BaseButton>
+                        <button
+                          type="button"
+                          @click="openEditBusinessModal(b)"
+                          class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition cursor-pointer"
+                          title="تعديل المتجر"
+                          aria-label="تعديل المتجر"
+                        >
+                          <Pencil class="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          @click="deleteBusiness(b)"
+                          class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-500/30 transition cursor-pointer"
+                          title="حذف المتجر"
+                          aria-label="حذف المتجر"
+                        >
+                          <Trash2 class="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+
           <!-- Server-Side Pagination -->
-          <div v-if="(businesses.last_page || 1) > 1" class="flex items-center justify-between pt-3 border-t border-slate-800 text-xs">
-            <span class="text-slate-400">
+          <div v-if="(businesses.last_page || 1) > 1" class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)] text-sm">
+            <span class="text-[var(--text-secondary)]">
               صفحة {{ businesses.current_page }} من {{ businesses.last_page }} (الإجمالي: {{ businesses.total }})
             </span>
             <div class="flex items-center gap-2">
-              <button
-                type="button"
-                @click="changeBusinessesPage(businesses.current_page - 1)"
-                :disabled="businesses.current_page <= 1 || loading"
-                class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-              >
+              <BaseButton variant="secondary" size="sm" :disabled="businesses.current_page <= 1 || loading" @click="changeBusinessesPage(businesses.current_page - 1)">
                 السابق
-              </button>
-              <button
-                type="button"
-                @click="changeBusinessesPage(businesses.current_page + 1)"
-                :disabled="businesses.current_page >= businesses.last_page || loading"
-                class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-              >
+              </BaseButton>
+              <BaseButton variant="secondary" size="sm" :disabled="businesses.current_page >= businesses.last_page || loading" @click="changeBusinessesPage(businesses.current_page + 1)">
                 التالي
-              </button>
+              </BaseButton>
             </div>
           </div>
-        </div>
+        </BaseCard>
 
-        <!-- 7. TAB: USERS & STORE OWNERS (Server-side search & pagination) -->
-        <div v-else-if="activeTab === 'users'" class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
+        <!-- 7. TAB: USERS & STORE OWNERS (Mobile Cards + Desktop Table) -->
+        <BaseCard v-else-if="activeTab === 'users'" class="space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <Users class="w-4 h-4 text-purple-400" />
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <Users class="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" aria-hidden="true" />
                 <span>المستخدمين وأصحاب المتاجر ({{ users.total || 0 }})</span>
-              </h3>
-              <button
-                type="button"
-                @click="openCreateUserModal"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white transition text-xs font-semibold shadow-sm cursor-pointer"
-              >
-                <Plus class="w-3.5 h-3.5" />
+              </h2>
+              <BaseButton size="sm" @click="openCreateUserModal">
+                <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>إضافة مستخدم جديد</span>
-              </button>
+              </BaseButton>
             </div>
 
-            <div class="relative w-full sm:w-72">
-              <Search class="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div class="relative w-full sm:w-80">
+              <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 v-model="usersSearch"
                 @input="onUsersSearchInput"
-                type="text"
+                type="search"
                 placeholder="بحث بالاسم أو البريد في الخادم..."
-                class="w-full pr-9 pl-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:border-purple-500 focus:ring-0"
+                aria-label="بحث في المستخدمين"
+                class="w-full min-h-[44px] ps-10 pe-4 py-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/25"
               />
             </div>
           </div>
 
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs text-start">
-              <thead class="text-slate-400 border-b border-slate-800 uppercase text-[10px] font-mono">
-                <tr>
-                  <th class="py-3 px-3 text-start">#</th>
-                  <th class="py-3 px-3 text-start">الاسم</th>
-                  <th class="py-3 px-3 text-start">البريد الإلكتروني</th>
-                  <th class="py-3 px-3 text-center">المتاجر</th>
-                  <th class="py-3 px-3 text-center">الباقة الحالية</th>
-                  <th class="py-3 px-3 text-center">الرتبة</th>
-                  <th class="py-3 px-3 text-end">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/60">
-                <tr v-if="(users.data || []).length === 0">
-                  <td colspan="7" class="py-8 text-center text-slate-500">لا يوجد مستخدمون مطابقون للبحث.</td>
-                </tr>
-                <tr v-for="u in (users.data || [])" :key="u.id" class="hover:bg-slate-800/50 transition">
-                  <td class="py-3 px-3 font-mono text-slate-500">{{ u.id }}</td>
-                  <td class="py-3 px-3 font-bold text-white flex items-center gap-2">
-                    <span>{{ u.name }}</span>
-                    <Crown v-if="u.is_super_admin" class="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  </td>
-                  <td class="py-3 px-3 font-mono text-slate-300">{{ u.email }}</td>
-                  <td class="py-3 px-3 text-center font-mono font-bold text-purple-400">{{ u.businesses_count || 0 }} متجر</td>
-                  <td class="py-3 px-3 text-center">
-                    <span v-if="u.active_subscription?.plan" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      {{ u.active_subscription.plan.name }}
-                    </span>
-                    <span v-else class="text-slate-600 text-[10px]">بدون اشتراك</span>
-                  </td>
-                  <td class="py-3 px-3 text-center">
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="u.is_super_admin ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-800 text-slate-300'"
-                    >
-                      {{ u.is_super_admin ? 'Super Admin' : 'Store Owner' }}
-                    </span>
-                  </td>
-                  <td class="py-3 px-3 text-end">
-                    <div class="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        @click="openAssignPlanModal(u)"
-                        class="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 transition cursor-pointer"
-                        title="تعيين باقة"
-                      >
-                        <CreditCard class="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        @click="openEditUserModal(u)"
-                        class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-                        title="تعديل المستخدم"
-                      >
-                        <Pencil class="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        @click="deleteUser(u)"
-                        class="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition cursor-pointer"
-                        title="حذف المستخدم"
-                      >
-                        <Trash2 class="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div v-if="(users.data || []).length === 0" class="py-10 text-center text-sm text-[var(--text-secondary)]">
+            لا يوجد مستخدمون مطابقون للبحث.
           </div>
 
+          <template v-else>
+            <!-- Mobile Stacked User Cards (< md) -->
+            <div class="md:hidden space-y-3">
+              <div
+                v-for="u in (users.data || [])"
+                :key="'u-m-' + u.id"
+                class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="font-semibold text-[var(--text-primary)] text-sm truncate">{{ u.name }}</span>
+                      <Crown v-if="u.is_super_admin" class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                    </div>
+                    <div class="text-xs font-mono text-[var(--text-secondary)] truncate mt-0.5" dir="ltr">{{ u.email }}</div>
+                  </div>
+                  <BaseBadge :tone="u.is_super_admin ? 'warning' : 'neutral'" class="shrink-0">
+                    {{ u.is_super_admin ? 'Super Admin' : 'Store Owner' }}
+                  </BaseBadge>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                  <span class="font-mono text-purple-700 dark:text-purple-300 font-bold">{{ u.businesses_count || 0 }} متجر</span>
+                  <BaseBadge v-if="u.active_subscription?.plan" tone="warning">{{ u.active_subscription.plan.name }}</BaseBadge>
+                  <span v-else class="text-[var(--text-muted)]">بدون اشتراك</span>
+                </div>
+
+                <div class="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <BaseButton class="flex-1" variant="secondary" size="sm" @click="openAssignPlanModal(u)">
+                    <CreditCard class="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" aria-hidden="true" />
+                    <span>تعيين باقة</span>
+                  </BaseButton>
+                  <button
+                    type="button"
+                    @click="openEditUserModal(u)"
+                    class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition cursor-pointer"
+                    title="تعديل المستخدم"
+                    aria-label="تعديل المستخدم"
+                  >
+                    <Pencil class="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    @click="deleteUser(u)"
+                    class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-500/30 transition cursor-pointer"
+                    title="حذف المستخدم"
+                    aria-label="حذف المستخدم"
+                  >
+                    <Trash2 class="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop Table (md+) -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-sm text-start">
+                <thead class="text-[var(--text-secondary)] border-b border-[var(--border-subtle)] text-xs font-semibold">
+                  <tr>
+                    <th class="py-3 px-3 text-start">#</th>
+                    <th class="py-3 px-3 text-start">الاسم</th>
+                    <th class="py-3 px-3 text-start">البريد الإلكتروني</th>
+                    <th class="py-3 px-3 text-center">المتاجر</th>
+                    <th class="py-3 px-3 text-center">الباقة الحالية</th>
+                    <th class="py-3 px-3 text-center">الرتبة</th>
+                    <th class="py-3 px-3 text-end">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border-subtle)]">
+                  <tr v-for="u in (users.data || [])" :key="u.id" class="hover:bg-[var(--bg-elevated)] transition">
+                    <td class="py-3.5 px-3 font-mono text-[var(--text-muted)]">{{ u.id }}</td>
+                    <td class="py-3.5 px-3 font-semibold text-[var(--text-primary)]">
+                      <div class="flex items-center gap-2">
+                        <span>{{ u.name }}</span>
+                        <Crown v-if="u.is_super_admin" class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                      </div>
+                    </td>
+                    <td class="py-3.5 px-3 font-mono text-[var(--text-secondary)]" dir="ltr">{{ u.email }}</td>
+                    <td class="py-3.5 px-3 text-center font-mono font-bold text-purple-700 dark:text-purple-300">{{ u.businesses_count || 0 }} متجر</td>
+                    <td class="py-3.5 px-3 text-center">
+                      <BaseBadge v-if="u.active_subscription?.plan" tone="warning">{{ u.active_subscription.plan.name }}</BaseBadge>
+                      <span v-else class="text-[var(--text-muted)] text-xs">بدون اشتراك</span>
+                    </td>
+                    <td class="py-3.5 px-3 text-center">
+                      <BaseBadge :tone="u.is_super_admin ? 'warning' : 'neutral'">
+                        {{ u.is_super_admin ? 'Super Admin' : 'Store Owner' }}
+                      </BaseBadge>
+                    </td>
+                    <td class="py-3.5 px-3 text-end">
+                      <div class="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          @click="openAssignPlanModal(u)"
+                          class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-300 dark:border-amber-500/30 transition cursor-pointer"
+                          title="تعيين باقة"
+                          aria-label="تعيين باقة للمستخدم"
+                        >
+                          <CreditCard class="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          @click="openEditUserModal(u)"
+                          class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition cursor-pointer"
+                          title="تعديل المستخدم"
+                          aria-label="تعديل المستخدم"
+                        >
+                          <Pencil class="w-4 h-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          @click="deleteUser(u)"
+                          class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-500/30 transition cursor-pointer"
+                          title="حذف المستخدم"
+                          aria-label="حذف المستخدم"
+                        >
+                          <Trash2 class="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+
           <!-- Server-Side Pagination -->
-          <div v-if="(users.last_page || 1) > 1" class="flex items-center justify-between pt-3 border-t border-slate-800 text-xs">
-            <span class="text-slate-400">
+          <div v-if="(users.last_page || 1) > 1" class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[var(--border-subtle)] text-sm">
+            <span class="text-[var(--text-secondary)]">
               صفحة {{ users.current_page }} من {{ users.last_page }} (الإجمالي: {{ users.total }})
             </span>
             <div class="flex items-center gap-2">
-              <button
-                type="button"
-                @click="changeUsersPage(users.current_page - 1)"
-                :disabled="users.current_page <= 1 || loading"
-                class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-              >
+              <BaseButton variant="secondary" size="sm" :disabled="users.current_page <= 1 || loading" @click="changeUsersPage(users.current_page - 1)">
                 السابق
-              </button>
-              <button
-                type="button"
-                @click="changeUsersPage(users.current_page + 1)"
-                :disabled="users.current_page >= users.last_page || loading"
-                class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
-              >
+              </BaseButton>
+              <BaseButton variant="secondary" size="sm" :disabled="users.current_page >= users.last_page || loading" @click="changeUsersPage(users.current_page + 1)">
                 التالي
-              </button>
+              </BaseButton>
             </div>
           </div>
-        </div>
+        </BaseCard>
 
         <!-- 8. TAB: PRICING PLANS -->
-        <div v-else-if="activeTab === 'plans'" class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-6">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <BaseCard v-else-if="activeTab === 'plans'" class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <CreditCard class="w-4 h-4 text-pink-400" />
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <CreditCard class="w-4 h-4 text-pink-600 dark:text-pink-400 shrink-0" aria-hidden="true" />
                 <span>باقات التسعير والاشتراكات ({{ plans.length }})</span>
-              </h3>
-              <p class="text-xs text-slate-400 mt-0.5">إدارة الخطط، حصص الرسائل والذكاء الاصطناعي، وحد التلخيص اليومي بالعملة الموحدة (ج.م)</p>
+              </h2>
+              <p class="text-sm text-[var(--text-secondary)] mt-1">إدارة الخطط، حصص الرسائل والذكاء الاصطناعي، وحد التلخيص اليومي بالعملة الموحدة (ج.م)</p>
             </div>
-            <button
-              type="button"
-              @click="openCreatePlanModal"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold shadow-lg shadow-pink-600/20 transition cursor-pointer"
-            >
-              <Plus class="w-3.5 h-3.5" />
+            <BaseButton class="w-full sm:w-auto shrink-0" @click="openCreatePlanModal">
+              <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>إنشاء باقة جديدة</span>
-            </button>
+            </BaseButton>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
             <div
               v-for="p in plans"
               :key="p.id"
               class="p-5 rounded-2xl border flex flex-col justify-between space-y-4 transition"
-              :class="p.is_active ? 'bg-slate-950/80 border-slate-800 hover:border-slate-700' : 'bg-slate-950/40 border-rose-900/40 opacity-75'"
+              :class="p.is_active
+                ? 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                : 'bg-[var(--bg-elevated)]/60 border-rose-300 dark:border-rose-500/30 opacity-80'"
             >
-              <div class="space-y-3">
+              <div class="space-y-3.5">
                 <div class="flex items-start justify-between gap-2">
                   <div>
                     <div class="flex items-center gap-2 flex-wrap">
-                      <h4 class="text-base font-extrabold text-white">{{ p.name }}</h4>
-                      <span
-                        v-if="p.is_trial_default"
-                        class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                      >
-                        تجريبية افتراضية
-                      </span>
+                      <h3 class="text-base font-bold text-[var(--text-primary)]">{{ p.name }}</h3>
+                      <BaseBadge v-if="p.is_trial_default" tone="warning">تجريبية افتراضية</BaseBadge>
                     </div>
-                    <span class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 uppercase">
+                    <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-md text-xs font-mono bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] uppercase">
                       {{ p.type }}
                     </span>
                   </div>
@@ -1170,145 +1248,159 @@
                   <button
                     type="button"
                     @click="togglePlanActive(p)"
-                    class="px-2.5 py-1 rounded-full text-[10px] font-bold border transition cursor-pointer"
-                    :class="p.is_active ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60' : 'bg-rose-950/60 text-rose-300 border-rose-800/60'"
+                    class="min-h-[44px] px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer shrink-0"
+                    :class="p.is_active
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                      : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30'"
                   >
                     {{ p.is_active ? 'مفعلة' : 'معطلة' }}
                   </button>
                 </div>
 
-                <p v-if="p.description" class="text-xs text-slate-400 leading-relaxed">{{ p.description }}</p>
+                <p v-if="p.description" class="text-sm text-[var(--text-secondary)] leading-relaxed">{{ p.description }}</p>
 
-                <div class="grid grid-cols-2 gap-2 p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-center">
+                <div class="grid grid-cols-2 gap-2.5 p-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-center">
                   <div>
-                    <span class="block text-[10px] text-slate-400">شهرياً</span>
-                    <span class="text-sm font-black text-white font-mono">{{ p.price_monthly }} ج.م</span>
+                    <span class="block text-xs text-[var(--text-secondary)]">شهرياً</span>
+                    <span class="text-sm font-black text-[var(--text-primary)] font-mono">{{ p.price_monthly }} ج.م</span>
                   </div>
                   <div>
-                    <span class="block text-[10px] text-slate-400">سنوياً</span>
-                    <span class="text-sm font-black text-white font-mono">{{ p.price_yearly }} ج.م</span>
+                    <span class="block text-xs text-[var(--text-secondary)]">سنوياً</span>
+                    <span class="text-sm font-black text-[var(--text-primary)] font-mono">{{ p.price_yearly }} ج.م</span>
                   </div>
                 </div>
 
-                <div class="space-y-1.5 text-xs text-slate-300">
+                <div class="space-y-2 text-xs text-[var(--text-primary)]">
                   <div class="flex items-center justify-between">
-                    <span class="text-slate-400">الحد الأقصى للمتاجر:</span>
+                    <span class="text-[var(--text-secondary)]">الحد الأقصى للمتاجر:</span>
                     <span class="font-mono font-bold">{{ p.max_businesses ?? 'غير محدود' }}</span>
                   </div>
                   <div class="flex items-center justify-between">
-                    <span class="text-slate-400">الرسائل الاعتيادية / شهر:</span>
+                    <span class="text-[var(--text-secondary)]">الرسائل الاعتيادية / شهر:</span>
                     <span class="font-mono font-bold">{{ p.monthly_message_quota ?? 'غير محدود' }}</span>
                   </div>
                   <div class="flex items-center justify-between">
-                    <span class="text-slate-400">ردود AI الذكية / شهر:</span>
-                    <span class="font-mono font-bold text-purple-300">{{ p.monthly_ai_quota ?? 'غير محدود' }}</span>
+                    <span class="text-[var(--text-secondary)]">ردود AI الذكية / شهر:</span>
+                    <span class="font-mono font-bold text-purple-700 dark:text-purple-300">{{ p.monthly_ai_quota ?? 'غير محدود' }}</span>
                   </div>
                   <div class="flex items-center justify-between">
-                    <span class="text-slate-400">حد التلخيص اليومي:</span>
-                    <span class="font-mono font-bold text-sky-300">{{ p.daily_summarize_limit ?? 'غير محدود' }}</span>
+                    <span class="text-[var(--text-secondary)]">حد التلخيص اليومي:</span>
+                    <span class="font-mono font-bold text-sky-700 dark:text-sky-300">{{ p.daily_summarize_limit ?? 'غير محدود' }}</span>
                   </div>
                 </div>
               </div>
 
-              <div class="pt-3 border-t border-slate-800 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  @click="openEditPlanModal(p)"
-                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition cursor-pointer"
-                >
-                  <Pencil class="w-3.5 h-3.5" />
+              <div class="pt-3.5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-2.5">
+                <BaseButton variant="secondary" size="sm" @click="openEditPlanModal(p)">
+                  <Pencil class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>تعديل</span>
-                </button>
-                <button
-                  type="button"
-                  @click="deletePlan(p)"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold transition cursor-pointer"
-                >
-                  <Trash2 class="w-3.5 h-3.5" />
+                </BaseButton>
+                <BaseButton variant="danger" size="sm" @click="deletePlan(p)">
+                  <Trash2 class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>حذف</span>
-                </button>
+                </BaseButton>
               </div>
             </div>
           </div>
-        </div>
+        </BaseCard>
 
         <!-- 9. TAB: TRANSACTIONS -->
-        <div v-else-if="activeTab === 'transactions'" class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4 text-start">
+        <BaseCard v-else-if="activeTab === 'transactions'" class="space-y-4 text-start">
           <div>
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <Clock class="w-4 h-4 text-amber-400" />
+            <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Clock class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
               <span>سجل المعاملات والمدفوعات الإلكترونية ({{ paymentTransactions.length }})</span>
-            </h3>
-            <p class="text-xs text-slate-400 mt-0.5">عمليات سداد الاشتراكات وتجديد الباقات المسجلة عبر بوابة فوري بالجنيه المصري (ج.م)</p>
+            </h2>
+            <p class="text-sm text-[var(--text-secondary)] mt-0.5">عمليات سداد الاشتراكات وتجديد الباقات المسجلة عبر بوابة فوري بالجنيه المصري (ج.م)</p>
           </div>
 
-          <div v-if="paymentTransactions.length === 0" class="p-8 text-center text-slate-500 text-xs bg-slate-950/60 rounded-xl border border-slate-800">
+          <div v-if="paymentTransactions.length === 0" class="p-8 text-center text-[var(--text-secondary)] text-sm bg-[var(--bg-elevated)] rounded-xl border border-[var(--border-subtle)]">
             لا توجد عمليات دفع مسجلة حتى الآن.
           </div>
 
-          <div v-else class="overflow-x-auto">
-            <table class="w-full text-xs text-start">
-              <thead>
-                <tr class="text-slate-400 border-b border-slate-800 pb-2 text-[10px] uppercase font-mono">
-                  <th class="text-start py-2">رقم المرجع (Fawry Ref)</th>
-                  <th class="text-start py-2">التاجر / المستخدم</th>
-                  <th class="text-start py-2">الباقة</th>
-                  <th class="text-start py-2">المبلغ</th>
-                  <th class="text-start py-2">الحالة</th>
-                  <th class="text-start py-2">التاريخ</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/60">
-                <tr v-for="t in paymentTransactions" :key="t.id" class="text-slate-300">
-                  <td class="py-2.5 font-mono text-amber-400 font-bold select-all" dir="ltr">
-                    {{ t.fawry_reference_number || t.reference_number }}
-                  </td>
-                  <td class="py-2.5">
-                    <div class="font-bold text-white">{{ t.user?.name || 'مستخدم' }}</div>
-                    <div class="text-[10px] text-slate-500 font-mono">{{ t.user?.email }}</div>
-                  </td>
-                  <td class="py-2.5">
-                    <span class="px-2 py-0.5 rounded text-[10px] bg-slate-800 font-semibold">
-                      {{ t.plan?.name || t.type }}
-                    </span>
-                  </td>
-                  <td class="py-2.5 font-bold text-white font-mono">{{ t.amount }} ج.م</td>
-                  <td class="py-2.5">
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                      :class="t.status === 'paid' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'"
-                    >
-                      {{ t.status === 'paid' ? 'مدفوع ومكتمل' : 'بانتظار السداد' }}
-                    </span>
-                  </td>
-                  <td class="py-2.5 font-mono text-slate-400 text-[11px]">
-                    {{ t.created_at ? new Date(t.created_at).toLocaleDateString('ar-EG') : '—' }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+          <template v-else>
+            <!-- Mobile Stacked Transactions -->
+            <div class="md:hidden space-y-3">
+              <div
+                v-for="t in paymentTransactions"
+                :key="'tx-m-' + t.id"
+                class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2 text-xs"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-amber-700 dark:text-amber-300 font-bold select-all" dir="ltr">{{ t.fawry_reference_number || t.reference_number }}</span>
+                  <BaseBadge :tone="t.status === 'paid' ? 'success' : 'warning'">
+                    {{ t.status === 'paid' ? 'مدفوع ومكتمل' : 'بانتظار السداد' }}
+                  </BaseBadge>
+                </div>
+                <div class="font-semibold text-[var(--text-primary)] text-sm">{{ t.user?.name || 'مستخدم' }}</div>
+                <div class="text-[var(--text-muted)] font-mono truncate" dir="ltr">{{ t.user?.email }}</div>
+                <div class="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                  <span>{{ t.plan?.name || t.type }}</span>
+                  <span class="font-bold text-[var(--text-primary)] font-mono">{{ t.amount }} ج.م</span>
+                </div>
+                <div class="text-[var(--text-muted)] font-mono">
+                  {{ t.created_at ? new Date(t.created_at).toLocaleDateString('ar-EG') : '—' }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop Table -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-sm text-start">
+                <thead>
+                  <tr class="text-[var(--text-secondary)] border-b border-[var(--border-subtle)] text-xs font-semibold">
+                    <th class="text-start py-3 px-2 font-mono">رقم المرجع (Fawry Ref)</th>
+                    <th class="text-start py-3 px-2">التاجر / المستخدم</th>
+                    <th class="text-start py-3 px-2">الباقة</th>
+                    <th class="text-start py-3 px-2">المبلغ</th>
+                    <th class="text-start py-3 px-2">الحالة</th>
+                    <th class="text-start py-3 px-2">التاريخ</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border-subtle)]">
+                  <tr v-for="t in paymentTransactions" :key="t.id" class="text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] transition">
+                    <td class="py-3.5 px-2 font-mono text-amber-700 dark:text-amber-300 font-bold select-all" dir="ltr">
+                      {{ t.fawry_reference_number || t.reference_number }}
+                    </td>
+                    <td class="py-3.5 px-2">
+                      <div class="font-semibold text-[var(--text-primary)]">{{ t.user?.name || 'مستخدم' }}</div>
+                      <div class="text-xs text-[var(--text-muted)] font-mono" dir="ltr">{{ t.user?.email }}</div>
+                    </td>
+                    <td class="py-3.5 px-2">
+                      <BaseBadge tone="neutral">{{ t.plan?.name || t.type }}</BaseBadge>
+                    </td>
+                    <td class="py-3.5 px-2 font-bold text-[var(--text-primary)] font-mono">{{ t.amount }} ج.م</td>
+                    <td class="py-3.5 px-2">
+                      <BaseBadge :tone="t.status === 'paid' ? 'success' : 'warning'">
+                        {{ t.status === 'paid' ? 'مدفوع ومكتمل' : 'بانتظار السداد' }}
+                      </BaseBadge>
+                    </td>
+                    <td class="py-3.5 px-2 font-mono text-[var(--text-secondary)] text-xs">
+                      {{ t.created_at ? new Date(t.created_at).toLocaleDateString('ar-EG') : '—' }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+        </BaseCard>
 
         <!-- 10. TAB: WHATSAPP LIVE SESSIONS -->
-        <div v-else-if="activeTab === 'sessions'" class="p-6 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
+        <BaseCard v-else-if="activeTab === 'sessions'" class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                <Radio class="w-4 h-4 text-emerald-400" />
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <Radio class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>جلسات واتساب الحية على خادم Baileys ({{ liveSessionsList.length }})</span>
-              </h3>
-              <p class="text-xs text-slate-400 mt-0.5">إعادة تشغيل أي جلسة متوقفة أو معلقة دون التأثير على باقي المتاجر</p>
+              </h2>
+              <p class="text-sm text-[var(--text-secondary)] mt-0.5">إعادة تشغيل أي جلسة متوقفة أو معلقة دون التأثير على باقي المتاجر</p>
             </div>
-            <span
-              class="px-3 py-1 rounded-full text-xs font-mono font-bold border"
-              :class="health.node_baileys ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800' : 'bg-rose-950/60 text-rose-300 border-rose-800'"
-            >
+            <BaseBadge :tone="health.node_baileys ? 'success' : 'danger'">
               Baileys: {{ health.node_baileys ? 'متصل' : 'متوقف' }}
-            </span>
+            </BaseBadge>
           </div>
 
-          <div v-if="liveSessionsList.length === 0" class="p-8 text-center text-xs text-slate-500 bg-slate-950/60 rounded-xl border border-slate-800">
+          <div v-if="liveSessionsList.length === 0" class="p-8 text-center text-sm text-[var(--text-secondary)] bg-[var(--bg-elevated)] rounded-xl border border-[var(--border-subtle)]">
             لا توجد جلسات واتساب نشطة مسجلة حالياً على الخادم.
           </div>
 
@@ -1316,371 +1408,329 @@
             <div
               v-for="s in liveSessionsList"
               :key="s.sessionId"
-              class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-3"
+              class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3"
             >
-              <div class="min-w-0 space-y-1">
-                <div class="text-xs font-mono font-bold text-white truncate" dir="ltr">{{ s.sessionId }}</div>
-                <div class="flex items-center gap-2 text-[11px]">
-                  <span
-                    class="px-2 py-0.5 rounded font-mono font-bold"
-                    :class="s.status === 'connected' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'"
-                  >
+              <div class="min-w-0 space-y-1.5">
+                <div class="text-sm font-mono font-bold text-[var(--text-primary)] truncate" dir="ltr">{{ s.sessionId }}</div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <BaseBadge :tone="s.status === 'connected' ? 'success' : 'warning'">
                     {{ s.status || 'unknown' }}
-                  </span>
-                  <span v-if="s.phone" class="text-slate-400 font-mono" dir="ltr">{{ s.phone }}</span>
+                  </BaseBadge>
+                  <span v-if="s.phone" class="text-[var(--text-secondary)] font-mono" dir="ltr">{{ s.phone }}</span>
                 </div>
               </div>
 
-              <button
-                type="button"
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                :loading="restartingSession === s.sessionId"
                 @click="restartWhatsAppSession(s.sessionId)"
-                :disabled="restartingSession === s.sessionId"
-                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white text-xs font-semibold transition shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': restartingSession === s.sessionId }" />
+                <RefreshCw v-if="restartingSession !== s.sessionId" class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>إعادة تشغيل</span>
-              </button>
+              </BaseButton>
             </div>
           </div>
-        </div>
+        </BaseCard>
       </div>
 
       <!-- MODAL: USER CREATE / EDIT -->
-      <Modal :show="userModalOpen" @close="userModalOpen = false" max-width="md">
-        <div class="p-6 bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 space-y-5">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h3 class="font-bold text-white text-base">
-              {{ userModalMode === 'create' ? 'إضافة مستخدم جديد' : 'تعديل بيانات المستخدم' }}
-            </h3>
-            <button type="button" @click="userModalOpen = false" class="text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-5 h-5" />
-            </button>
+      <BaseModal
+        :show="userModalOpen"
+        :title="userModalMode === 'create' ? 'إضافة مستخدم جديد' : 'تعديل بيانات المستخدم'"
+        max-width="md"
+        @close="userModalOpen = false"
+      >
+        <form id="admin-user-form" @submit.prevent="submitUserForm" class="space-y-4">
+          <div>
+            <InputLabel for="admin-user-name" value="الاسم الكامل" class="mb-1.5" />
+            <TextInput
+              id="admin-user-name"
+              v-model="userForm.name"
+              type="text"
+              required
+              :invalid="Boolean(userFormErrors.name)"
+              placeholder="محمد علي"
+            />
+            <InputError :message="userFormErrors.name" class="mt-1" />
           </div>
 
-          <form @submit.prevent="submitUserForm" class="space-y-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">الاسم الكامل</label>
-              <input
-                v-model="userForm.name"
-                type="text"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0"
-                placeholder="محمد علي"
-              />
-              <InputError :message="userFormErrors.name" class="mt-1" />
-            </div>
+          <div>
+            <InputLabel for="admin-user-email" value="البريد الإلكتروني" class="mb-1.5" />
+            <TextInput
+              id="admin-user-email"
+              v-model="userForm.email"
+              type="email"
+              required
+              class="font-mono text-start"
+              dir="ltr"
+              :invalid="Boolean(userFormErrors.email)"
+              placeholder="user@example.com"
+            />
+            <InputError :message="userFormErrors.email" class="mt-1" />
+          </div>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">البريد الإلكتروني</label>
-              <input
-                v-model="userForm.email"
-                type="email"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0 font-mono text-left"
-                dir="ltr"
-                placeholder="user@example.com"
-              />
-              <InputError :message="userFormErrors.email" class="mt-1" />
-            </div>
+          <div>
+            <InputLabel
+              for="admin-user-password"
+              :value="`كلمة المرور ${userModalMode === 'edit' ? '(اتركها فارغة للتخطي)' : ''}`"
+              class="mb-1.5"
+            />
+            <TextInput
+              id="admin-user-password"
+              v-model="userForm.password"
+              type="password"
+              :required="userModalMode === 'create'"
+              class="font-mono"
+              dir="ltr"
+              :invalid="Boolean(userFormErrors.password)"
+              placeholder="••••••••"
+            />
+            <InputError :message="userFormErrors.password" class="mt-1" />
+          </div>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">
-                كلمة المرور {{ userModalMode === 'edit' ? '(اتركها فارغة للتخطي)' : '' }}
-              </label>
-              <input
-                v-model="userForm.password"
-                type="password"
-                :required="userModalMode === 'create'"
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0 font-mono"
-                dir="ltr"
-                placeholder="••••••••"
-              />
-              <InputError :message="userFormErrors.password" class="mt-1" />
-            </div>
+          <div>
+            <InputLabel for="admin-user-plan" value="خطة التسعير (الاشتراك)" class="mb-1.5" />
+            <BaseSelect id="admin-user-plan" v-model="userForm.plan_id">
+              <option value="">بدون خطة حالياً</option>
+              <option v-for="p in plans" :key="p.id" :value="p.id">
+                {{ p.name }} ({{ p.price_monthly }} ج.م/شهر)
+              </option>
+            </BaseSelect>
+          </div>
+        </form>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">خطة التسعير (الاشتراك)</label>
-              <select
-                v-model="userForm.plan_id"
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0"
-              >
-                <option value="">بدون خطة حالياً</option>
-                <option v-for="p in plans" :key="p.id" :value="p.id">
-                  {{ p.name }} ({{ p.price_monthly }} ج.م/شهر)
-                </option>
-              </select>
-            </div>
-
-            <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
-              <button type="button" @click="userModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer">
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="savingModal"
-                class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition shadow-md disabled:opacity-50 cursor-pointer"
-              >
-                {{ savingModal ? 'جاري الحفظ...' : (userModalMode === 'create' ? 'إنشاء المستخدم' : 'حفظ التعديلات') }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </Modal>
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="userModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="admin-user-form" :loading="savingModal">
+              {{ savingModal ? 'جاري الحفظ...' : (userModalMode === 'create' ? 'إنشاء المستخدم' : 'حفظ التعديلات') }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
 
       <!-- MODAL: ASSIGN PLAN TO USER -->
-      <Modal :show="assignPlanModalOpen" @close="assignPlanModalOpen = false" max-width="md">
-        <div class="p-6 bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 space-y-5">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h3 class="font-bold text-white text-base">
-              تعيين باقة للمستخدم: {{ selectedUserForPlan?.name }}
-            </h3>
-            <button type="button" @click="assignPlanModalOpen = false" class="text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-5 h-5" />
-            </button>
+      <BaseModal
+        :show="assignPlanModalOpen"
+        :title="`تعيين باقة للمستخدم: ${selectedUserForPlan?.name || ''}`"
+        max-width="md"
+        @close="assignPlanModalOpen = false"
+      >
+        <form id="admin-assign-plan-form" @submit.prevent="submitAssignPlan" class="space-y-4">
+          <div>
+            <InputLabel for="assign-plan-id" value="اختر باقة التسعير" class="mb-1.5" />
+            <BaseSelect id="assign-plan-id" v-model="assignPlanForm.plan_id" required>
+              <option v-for="p in plans" :key="p.id" :value="p.id">
+                {{ p.name }} - {{ p.price_monthly }} ج.م/شهر ({{ p.type }})
+              </option>
+            </BaseSelect>
           </div>
 
-          <form @submit.prevent="submitAssignPlan" class="space-y-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">اختر باقة التسعير</label>
-              <select
-                v-model="assignPlanForm.plan_id"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0"
-              >
-                <option v-for="p in plans" :key="p.id" :value="p.id">
-                  {{ p.name }} - {{ p.price_monthly }} ج.م/شهر ({{ p.type }})
-                </option>
-              </select>
-            </div>
+          <div>
+            <InputLabel for="assign-duration" value="مدة الاشتراك (بالأشهر)" class="mb-1.5" />
+            <TextInput
+              id="assign-duration"
+              v-model="assignPlanForm.duration_months"
+              type="number"
+              min="1"
+              max="120"
+              required
+              class="font-mono"
+            />
+            <span class="text-xs text-[var(--text-secondary)] mt-1 block">مثال: 12 شهراً تعني سنة كاملة من تاريخ اليوم</span>
+          </div>
+        </form>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">مدة الاشتراك (بالأشهر)</label>
-              <input
-                v-model="assignPlanForm.duration_months"
-                type="number"
-                min="1"
-                max="120"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-              />
-              <span class="text-[11px] text-slate-500">مثال: 12 شهراً تعني سنة كاملة من تاريخ اليوم</span>
-            </div>
-
-            <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
-              <button type="button" @click="assignPlanModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer">
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="savingModal"
-                class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition shadow-md disabled:opacity-50 cursor-pointer"
-              >
-                {{ savingModal ? 'جاري التفعيل...' : 'تأكيد تفعيل الاشتراك' }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </Modal>
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="assignPlanModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="admin-assign-plan-form" :loading="savingModal">
+              {{ savingModal ? 'جاري التفعيل...' : 'تأكيد تفعيل الاشتراك' }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
 
       <!-- MODAL: BUSINESS CREATE / EDIT -->
-      <Modal :show="businessModalOpen" @close="businessModalOpen = false" max-width="md">
-        <div class="p-6 bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 space-y-5">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h3 class="font-bold text-white text-base">
-              {{ businessModalMode === 'create' ? 'إضافة متجر جديد' : 'تعديل المتجر' }}
-            </h3>
-            <button type="button" @click="businessModalOpen = false" class="text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-5 h-5" />
-            </button>
+      <BaseModal
+        :show="businessModalOpen"
+        :title="businessModalMode === 'create' ? 'إضافة متجر جديد' : 'تعديل المتجر'"
+        max-width="md"
+        @close="businessModalOpen = false"
+      >
+        <form id="admin-business-form" @submit.prevent="submitBusinessForm" class="space-y-4">
+          <div>
+            <InputLabel for="admin-biz-name" value="اسم المتجر / الشركة" class="mb-1.5" />
+            <TextInput
+              id="admin-biz-name"
+              v-model="businessForm.name"
+              type="text"
+              required
+              :invalid="Boolean(businessFormErrors.name)"
+              placeholder="متجر الأناقة"
+            />
+            <InputError :message="businessFormErrors.name" class="mt-1" />
           </div>
 
-          <form @submit.prevent="submitBusinessForm" class="space-y-4">
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">اسم المتجر / الشركة</label>
-              <input
-                v-model="businessForm.name"
-                type="text"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-blue-500 focus:ring-0"
-                placeholder="متجر الأناقة"
-              />
-              <InputError :message="businessFormErrors.name" class="mt-1" />
-            </div>
+          <div>
+            <InputLabel for="admin-biz-owner" value="مالك المتجر (المستخدم المسجل)" class="mb-1.5" />
+            <BaseSelect id="admin-biz-owner" v-model="businessForm.user_id" required :invalid="Boolean(businessFormErrors.user_id)">
+              <option v-for="u in allUsersSimple" :key="u.id" :value="u.id">
+                {{ u.name }} ({{ u.email }})
+              </option>
+            </BaseSelect>
+            <InputError :message="businessFormErrors.user_id" class="mt-1" />
+          </div>
+        </form>
 
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">مالك المتجر (المستخدم المسجل)</label>
-              <select
-                v-model="businessForm.user_id"
-                required
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-blue-500 focus:ring-0"
-              >
-                <option v-for="u in allUsersSimple" :key="u.id" :value="u.id">
-                  {{ u.name }} ({{ u.email }})
-                </option>
-              </select>
-              <InputError :message="businessFormErrors.user_id" class="mt-1" />
-            </div>
-
-            <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
-              <button type="button" @click="businessModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer">
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="savingModal"
-                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition shadow-md disabled:opacity-50 cursor-pointer"
-              >
-                {{ savingModal ? 'جاري الحفظ...' : (businessModalMode === 'create' ? 'إنشاء المتجر' : 'حفظ التعديلات') }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </Modal>
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="businessModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="admin-business-form" :loading="savingModal">
+              {{ savingModal ? 'جاري الحفظ...' : (businessModalMode === 'create' ? 'إنشاء المتجر' : 'حفظ التعديلات') }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
 
       <!-- MODAL: PRICING PLAN CREATE / EDIT -->
-      <Modal :show="planModalOpen" @close="planModalOpen = false" max-width="lg">
-        <div class="p-6 bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 space-y-5 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h3 class="font-bold text-white text-base">
-              {{ planModalMode === 'create' ? 'إضافة باقة تسعير جديدة' : 'تعديل باقة التسعير' }}
-            </h3>
-            <button type="button" @click="planModalOpen = false" class="text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-5 h-5" />
-            </button>
-          </div>
-
-          <form @submit.prevent="submitPlanForm" class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">اسم الباقة</label>
-                <input
-                  v-model="planForm.name"
-                  type="text"
-                  required
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0"
-                  placeholder="باقة المشاريع الناشئة"
-                />
-                <InputError :message="planFormErrors.name" class="mt-1" />
-              </div>
-
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">نوع الباقة</label>
-                <select
-                  v-model="planForm.type"
-                  required
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0"
-                >
-                  <option value="standard">Standard (أساسية)</option>
-                  <option value="premium">Premium (متقدمة)</option>
-                </select>
-              </div>
+      <BaseModal
+        :show="planModalOpen"
+        :title="planModalMode === 'create' ? 'إضافة باقة تسعير جديدة' : 'تعديل باقة التسعير'"
+        max-width="lg"
+        @close="planModalOpen = false"
+      >
+        <form id="admin-plan-form" @submit.prevent="submitPlanForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <InputLabel for="plan-name" value="اسم الباقة" class="mb-1.5" />
+              <TextInput
+                id="plan-name"
+                v-model="planForm.name"
+                type="text"
+                required
+                :invalid="Boolean(planFormErrors.name)"
+                placeholder="باقة المشاريع الناشئة"
+              />
+              <InputError :message="planFormErrors.name" class="mt-1" />
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1">وصف الباقة (اختياري)</label>
-              <input
-                v-model="planForm.description"
-                type="text"
-                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0"
-                placeholder="مناسبة للمتاجر المتوسطة..."
+              <InputLabel for="plan-type" value="نوع الباقة" class="mb-1.5" />
+              <BaseSelect id="plan-type" v-model="planForm.type" required>
+                <option value="standard">Standard (أساسية)</option>
+                <option value="premium">Premium (متقدمة)</option>
+              </BaseSelect>
+            </div>
+          </div>
+
+          <div>
+            <InputLabel for="plan-desc" value="وصف الباقة (اختياري)" class="mb-1.5" />
+            <TextInput
+              id="plan-desc"
+              v-model="planForm.description"
+              type="text"
+              placeholder="مناسبة للمتاجر المتوسطة..."
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <InputLabel for="plan-monthly" value="السعر الشهري (ج.م)" class="mb-1.5" />
+              <TextInput
+                id="plan-monthly"
+                v-model="planForm.price_monthly"
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                class="font-mono"
               />
             </div>
-
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">السعر الشهري (ج.م)</label>
-                <input
-                  v-model="planForm.price_monthly"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-                />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">السعر السنوي (ج.م)</label>
-                <input
-                  v-model="planForm.price_yearly"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  required
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-                />
-              </div>
+            <div>
+              <InputLabel for="plan-yearly" value="السعر السنوي (ج.م)" class="mb-1.5" />
+              <TextInput
+                id="plan-yearly"
+                v-model="planForm.price_yearly"
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                class="font-mono"
+              />
             </div>
+          </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">الحد الأقصى للمتاجر (فارغ = غير محدود)</label>
-                <input
-                  v-model="planForm.max_businesses"
-                  type="number"
-                  min="1"
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-                  placeholder="مثال: 1"
-                />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">كوتة الرسائل الشهرية (فارغ = غير محدود)</label>
-                <input
-                  v-model="planForm.monthly_message_quota"
-                  type="number"
-                  min="1"
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-                  placeholder="مثال: 1000"
-                />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">كوتة الذكاء الاصطناعي الشهرية (فارغ = غير محدود)</label>
-                <input
-                  v-model="planForm.monthly_ai_quota"
-                  type="number"
-                  min="1"
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-                  placeholder="مثال: 500"
-                />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1">حد التلخيص اليومي (فارغ = غير محدود)</label>
-                <input
-                  v-model="planForm.daily_summarize_limit"
-                  type="number"
-                  min="1"
-                  class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0 font-mono"
-                  placeholder="مثال: 20"
-                />
-              </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <InputLabel for="plan-max-biz" value="الحد الأقصى للمتاجر (فارغ = ∞)" class="mb-1.5" />
+              <TextInput
+                id="plan-max-biz"
+                v-model="planForm.max_businesses"
+                type="number"
+                min="1"
+                class="font-mono"
+                placeholder="مثال: 1"
+              />
             </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer">
-                <span class="text-xs font-semibold text-slate-200">الباقة مفعلة للبيع</span>
-                <input type="checkbox" v-model="planForm.is_active" class="rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-0" />
-              </label>
-
-              <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer">
-                <span class="text-xs font-semibold text-amber-300">خطة تجريبية افتراضية</span>
-                <input type="checkbox" v-model="planForm.is_trial_default" class="rounded bg-slate-900 border-slate-700 text-amber-500 focus:ring-0" />
-              </label>
+            <div>
+              <InputLabel for="plan-msg-quota" value="كوتة الرسائل الشهرية (فارغ = ∞)" class="mb-1.5" />
+              <TextInput
+                id="plan-msg-quota"
+                v-model="planForm.monthly_message_quota"
+                type="number"
+                min="1"
+                class="font-mono"
+                placeholder="مثال: 1000"
+              />
             </div>
-
-            <div class="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
-              <button type="button" @click="planModalOpen = false" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer">
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="savingModal"
-                class="px-5 py-2 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold transition shadow-md disabled:opacity-50 cursor-pointer"
-              >
-                {{ savingModal ? 'جاري الحفظ...' : (planModalMode === 'create' ? 'إنشاء الباقة' : 'حفظ التعديلات') }}
-              </button>
+            <div>
+              <InputLabel for="plan-ai-quota" value="كوتة الذكاء الاصطناعي (فارغ = ∞)" class="mb-1.5" />
+              <TextInput
+                id="plan-ai-quota"
+                v-model="planForm.monthly_ai_quota"
+                type="number"
+                min="1"
+                class="font-mono"
+                placeholder="مثال: 500"
+              />
             </div>
-          </form>
-        </div>
-      </Modal>
+            <div>
+              <InputLabel for="plan-summarize" value="حد التلخيص اليومي (فارغ = ∞)" class="mb-1.5" />
+              <TextInput
+                id="plan-summarize"
+                v-model="planForm.daily_summarize_limit"
+                type="number"
+                min="1"
+                class="font-mono"
+                placeholder="مثال: 20"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <label class="flex items-center justify-between min-h-[52px] p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] cursor-pointer">
+              <span class="text-sm font-semibold text-[var(--text-primary)]">الباقة مفعلة للبيع</span>
+              <input type="checkbox" v-model="planForm.is_active" class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-emerald-600 focus:ring-0 w-5 h-5 cursor-pointer" />
+            </label>
+
+            <label class="flex items-center justify-between min-h-[52px] p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] cursor-pointer">
+              <span class="text-sm font-semibold text-amber-700 dark:text-amber-300">خطة تجريبية افتراضية</span>
+              <input type="checkbox" v-model="planForm.is_trial_default" class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-amber-600 focus:ring-0 w-5 h-5 cursor-pointer" />
+            </label>
+          </div>
+        </form>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="planModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="admin-plan-form" :loading="savingModal">
+              {{ savingModal ? 'جاري الحفظ...' : (planModalMode === 'create' ? 'إنشاء الباقة' : 'حفظ التعديلات') }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
     </AdminLayout>
   </ion-page>
 </template>
@@ -1688,10 +1738,17 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
-import Modal from '@/components/Modal.vue';
 import InputError from '@/components/InputError.vue';
+import InputLabel from '@/components/InputLabel.vue';
+import TextInput from '@/components/TextInput.vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseCard from '@/components/ui/BaseCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
+import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import api from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { showToast, showConfirm } from '@/services/notifications';
@@ -1737,6 +1794,7 @@ const savingModal = ref(false);
 const copiedItem = ref('');
 
 const showMetaSecret = ref(false);
+const showMetaVerifyToken = ref(false);
 const showTikTokSecret = ref(false);
 const showGoogleSecret = ref(false);
 const showGroqSecret = ref(false);
@@ -2336,7 +2394,12 @@ const deletePlan = async (plan) => {
   }
 };
 
+onIonViewWillEnter(() => {
+  document.title = 'لوحة الإدارة العليا (Super Admin) - Vertex';
+});
+
 onMounted(() => {
+  document.title = 'لوحة الإدارة العليا (Super Admin) - Vertex';
   fetchOverview();
 });
 

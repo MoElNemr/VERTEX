@@ -1,9 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import Modal from '@/components/Modal.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
-import { AlertCircle, Check, CheckCircle2, Loader2, Sparkles, X } from 'lucide-vue-next';
+import { AlertCircle, Check, CheckCircle2, Sparkles } from 'lucide-vue-next';
 
 const props = defineProps({
   show: {
@@ -80,143 +81,129 @@ async function confirmSelection() {
 </script>
 
 <template>
-  <Modal :show="show" max-width="2xl" @close="closeModal">
-    <div class="p-6">
-      <div class="flex items-center justify-between pb-4 border-b border-slate-800">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-[#1877F2]/10 text-[#1877F2] flex items-center justify-center font-bold border border-[#1877F2]/20">
-            <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
-              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-            </svg>
-          </div>
-          <div>
-            <h3 class="font-bold text-base text-white">اختيار الصفحة وحساب إنستجرام للربط</h3>
-            <p class="text-xs text-slate-400">حدد الصفحة الرسمية التي ترغب في ربطها بهذا المتجر</p>
-          </div>
+  <BaseModal :show="show" max-width="2xl" :closeable="!isSubmitting" @close="closeModal">
+    <template #header>
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-[#1877F2]/15 text-[#1877F2] flex items-center justify-center font-bold border border-blue-200 dark:border-[#1877F2]/25 shrink-0">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+          </svg>
         </div>
-        <button
-          type="button"
-          @click="closeModal"
-          class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-        >
-          <X class="w-5 h-5" />
-        </button>
+        <div class="min-w-0">
+          <h2 class="font-semibold text-base sm:text-lg text-[var(--text-primary)] truncate">اختيار الصفحة وحساب إنستجرام للربط</h2>
+          <p class="text-xs text-[var(--text-secondary)] truncate mt-0.5">حدد الصفحة الرسمية التي ترغب في ربطها بهذا المتجر</p>
+        </div>
       </div>
+    </template>
 
-      <div class="mt-4">
-        <label class="block text-xs font-bold text-slate-300 mb-2">
+    <div class="space-y-5">
+      <div>
+        <span class="block text-sm font-semibold text-[var(--text-primary)] mb-2.5">
           الصفحات المتاحة في حساب ميتا الخاص بك ({{ accounts.length }})
-        </label>
+        </span>
 
-        <div class="max-h-64 overflow-y-auto space-y-2 pe-1">
-          <div
+        <div class="max-h-64 overflow-y-auto space-y-2.5 pe-1">
+          <button
             v-for="account in accounts"
             :key="account.id"
+            type="button"
             @click="selectedPageId = account.id"
-            class="p-3.5 rounded-xl border transition cursor-pointer flex items-center justify-between"
+            :aria-pressed="String(selectedPageId) === String(account.id)"
+            class="w-full text-start min-h-[64px] p-3.5 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-3"
             :class="String(selectedPageId) === String(account.id)
-              ? 'bg-blue-950/40 border-[#1877F2] ring-1 ring-[#1877F2]'
-              : 'bg-slate-950 border-slate-800 hover:border-slate-700'"
+              ? 'bg-blue-50 dark:bg-blue-500/15 border-[#1877F2] ring-1 ring-[#1877F2]'
+              : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
           >
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               <img
                 v-if="account.picture?.data?.url"
                 :src="account.picture.data.url"
                 :alt="account.name"
-                class="w-10 h-10 rounded-full object-cover border border-slate-700 bg-slate-800"
+                class="w-11 h-11 rounded-full object-cover border border-[var(--border-strong)] bg-[var(--bg-surface)] shrink-0"
               />
               <div
                 v-else
-                class="w-10 h-10 rounded-full bg-blue-600/20 text-[#1877F2] flex items-center justify-center font-bold text-sm border border-blue-500/30"
+                class="w-11 h-11 rounded-full bg-blue-50 dark:bg-blue-600/20 text-[#1877F2] flex items-center justify-center font-bold text-sm border border-blue-200 dark:border-blue-500/30 shrink-0"
               >
                 {{ account.name?.charAt(0) || 'F' }}
               </div>
 
-              <div>
-                <h4 class="text-sm font-bold text-white">{{ account.name }}</h4>
-                <div class="flex items-center gap-2 text-xs text-slate-400">
+              <div class="min-w-0">
+                <span class="block text-sm font-bold text-[var(--text-primary)] truncate">{{ account.name }}</span>
+                <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)] mt-0.5">
                   <span v-if="account.category">{{ account.category }}</span>
-                  <span v-if="account.category" class="text-slate-600">•</span>
-                  <span class="font-mono text-[10px] text-slate-500">ID: {{ account.id }}</span>
+                  <span v-if="account.category" class="text-[var(--text-muted)]" aria-hidden="true">•</span>
+                  <span class="font-mono text-[var(--text-muted)]" dir="ltr">ID: {{ account.id }}</span>
                 </div>
               </div>
             </div>
 
             <div
-              class="w-5 h-5 rounded-full border flex items-center justify-center transition"
+              class="w-6 h-6 rounded-full border flex items-center justify-center transition shrink-0"
               :class="String(selectedPageId) === String(account.id)
                 ? 'border-[#1877F2] bg-[#1877F2]'
-                : 'border-slate-700 bg-slate-900'"
+                : 'border-[var(--border-strong)] bg-[var(--bg-surface)]'"
             >
-              <Check v-if="String(selectedPageId) === String(account.id)" class="w-3 h-3 text-white stroke-[3]" />
+              <Check v-if="String(selectedPageId) === String(account.id)" class="w-3.5 h-3.5 text-white stroke-[3]" aria-hidden="true" />
             </div>
-          </div>
+          </button>
         </div>
       </div>
 
-      <div class="mt-5 pt-4 border-t border-slate-800">
-        <div v-if="hasInstagram" class="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
+      <div class="pt-4 border-t border-[var(--border-subtle)]">
+        <div v-if="hasInstagram" class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
               <img
                 v-if="instagramAccount?.profile_picture_url"
                 :src="instagramAccount.profile_picture_url"
                 :alt="instagramAccount.username"
-                class="w-9 h-9 rounded-full object-cover border border-pink-500/40"
+                class="w-10 h-10 rounded-full object-cover border border-pink-400 shrink-0"
               />
               <div
                 v-else
-                class="w-9 h-9 rounded-full bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs"
+                class="w-10 h-10 rounded-full bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-600 text-white flex items-center justify-center font-bold text-xs shrink-0"
               >
                 IG
               </div>
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-bold text-white">حساب إنستجرام للأعمال المرتبط:</span>
-                  <span class="text-xs font-bold text-pink-400 font-mono">@{{ instagramAccount?.username }}</span>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-semibold text-[var(--text-primary)]">حساب إنستجرام للأعمال:</span>
+                  <span class="text-xs font-bold text-pink-600 dark:text-pink-300 font-mono" dir="ltr">@{{ instagramAccount?.username }}</span>
                 </div>
-                <span class="text-[11px] text-slate-400 block font-mono">ID: {{ instagramAccount?.id }}</span>
+                <span class="text-xs text-[var(--text-muted)] block font-mono mt-0.5" dir="ltr">ID: {{ instagramAccount?.id }}</span>
               </div>
             </div>
 
-            <label class="relative inline-flex items-center cursor-pointer">
-              <input v-model="connectInstagram" type="checkbox" class="sr-only peer" />
-              <div class="w-10 h-5 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-pink-600"></div>
+            <label class="relative inline-flex items-center justify-center min-w-[48px] min-h-[44px] cursor-pointer shrink-0">
+              <input v-model="connectInstagram" type="checkbox" class="sr-only peer" aria-label="ربط حساب إنستجرام" />
+              <div class="relative w-11 h-6 bg-slate-300 dark:bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-600"></div>
             </label>
           </div>
 
-          <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
-            <CheckCircle2 class="w-3.5 h-3.5 text-emerald-400" />
+          <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+            <CheckCircle2 class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
             <span>سيتم ربط إنستجرام تلقائياً واستقبال رسائل الـ Direct وتفعيل الرد التلقائي.</span>
           </div>
         </div>
 
-        <div v-else class="p-3.5 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center gap-2.5 text-xs text-slate-400">
-          <AlertCircle class="w-4 h-4 text-amber-400 shrink-0" />
+        <div v-else class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center gap-3 text-sm text-[var(--text-secondary)]">
+          <AlertCircle class="w-5 h-5 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
           <span>هذه الصفحة لا تحتوي على حساب إنستجرام للأعمال مرتبط بها حالياً في ميتا.</span>
         </div>
       </div>
-
-      <div class="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
-        <button
-          type="button"
-          :disabled="isSubmitting"
-          @click="closeModal"
-          class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition cursor-pointer"
-        >
-          إلغاء
-        </button>
-        <button
-          type="button"
-          :disabled="isSubmitting || !selectedPageId"
-          @click="confirmSelection"
-          class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#1877F2] hover:bg-[#166fe5] transition flex items-center gap-2 shadow-lg shadow-blue-500/20 disabled:opacity-50 cursor-pointer"
-        >
-          <Loader2 v-if="isSubmitting" class="w-3.5 h-3.5 animate-spin" />
-          <Sparkles v-else class="w-3.5 h-3.5" />
-          <span>تأكيد وربط القنوات</span>
-        </button>
-      </div>
     </div>
-  </Modal>
+
+    <template #footer>
+      <div class="flex items-center justify-end gap-3">
+        <BaseButton variant="secondary" :disabled="isSubmitting" @click="closeModal">
+          إلغاء
+        </BaseButton>
+        <BaseButton :loading="isSubmitting" :disabled="!selectedPageId" @click="confirmSelection">
+          <Sparkles v-if="!isSubmitting" class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>تأكيد وربط القنوات</span>
+        </BaseButton>
+      </div>
+    </template>
+  </BaseModal>
 </template>

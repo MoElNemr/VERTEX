@@ -2,8 +2,11 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import axios from 'axios';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import api from '@/services/api';
 import { connectEcho, getEcho } from '@/services/echo';
@@ -111,12 +114,12 @@ let activeEchoChannel = null;
 let searchTimer = null;
 
 const platformList = [
-  { id: 'all', name: 'جميع المنصات', icon: Layers, color: 'text-blue-400' },
-  { id: 'whatsapp', name: 'واتساب', icon: MessageSquare, color: 'text-emerald-400' },
-  { id: 'facebook', name: 'فيسبوك', icon: MessageCircle, color: 'text-blue-500' },
-  { id: 'instagram', name: 'إنستجرام', icon: CameraIcon, color: 'text-pink-400' },
-  { id: 'telegram', name: 'تيليجرام', icon: Send, color: 'text-sky-400' },
-  { id: 'tiktok', name: 'تيك توك', icon: Video, color: 'text-cyan-400' },
+  { id: 'all', name: 'جميع المنصات', icon: Layers, color: 'text-indigo-600 dark:text-indigo-400' },
+  { id: 'whatsapp', name: 'واتساب', icon: MessageSquare, color: 'text-emerald-600 dark:text-emerald-400' },
+  { id: 'facebook', name: 'فيسبوك', icon: MessageCircle, color: 'text-blue-600 dark:text-blue-400' },
+  { id: 'instagram', name: 'إنستجرام', icon: CameraIcon, color: 'text-pink-600 dark:text-pink-400' },
+  { id: 'telegram', name: 'تيليجرام', icon: Send, color: 'text-sky-600 dark:text-sky-400' },
+  { id: 'tiktok', name: 'تيك توك', icon: Video, color: 'text-cyan-600 dark:text-cyan-400' },
 ];
 
 const statusOptions = [
@@ -870,6 +873,10 @@ async function handleBusinessSwitched(newBiz) {
   if (bId) subscribeEcho(bId);
 }
 
+onIonViewWillEnter(() => {
+  document.title = 'صندوق الوارد الموحد - Vertex';
+});
+
 onMounted(async () => {
   document.title = 'صندوق الوارد الموحد - Vertex';
   await loadInbox(false);
@@ -907,79 +914,87 @@ onUnmounted(() => {
 <template>
   <ion-page>
     <AppShellLayout :full-height="true" @business-switched="handleBusinessSwitched">
-      <div class="h-full flex flex-1 overflow-hidden bg-slate-950 text-slate-100 relative">
+      <div class="flex-1 min-h-0 h-full flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] relative">
         <!-- CONVERSATIONS LIST COLUMN -->
-        <div
-          class="flex-col border-l border-slate-800 bg-slate-900/60 shrink-0 transition-all duration-200 select-none"
+        <aside
+          class="flex-col border-e border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0 transition-all duration-200 min-h-0"
           :class="[
             isConvListHidden ? 'hidden' : '',
-            activeConv ? 'hidden md:flex md:w-72 xl:w-80' : 'flex w-full md:w-72 xl:w-80',
+            activeConv ? 'hidden md:flex md:w-80 xl:w-[22rem]' : 'flex w-full md:w-80 xl:w-[22rem]',
           ]"
+          aria-label="قائمة المحادثات"
         >
-          <div class="p-3 sm:p-3.5 border-b border-slate-800 shrink-0 space-y-2.5 bg-slate-900/90">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-white tracking-wide">صندوق المحادثات</span>
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/15 text-blue-400 border border-blue-500/20">
+          <!-- List Header & Filters -->
+          <div class="p-3.5 sm:p-4 border-b border-[var(--border-subtle)] shrink-0 space-y-3 bg-[var(--bg-surface)]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <h1 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] truncate">صندوق المحادثات</h1>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 shrink-0" dir="ltr">
                   {{ convPagination.total > conversationsList.length ? `${filteredConversations.length} / ${convPagination.total}` : filteredConversations.length }}
                 </span>
               </div>
 
-              <div v-if="business.id && authStore.canManageChannels" class="flex items-center gap-1">
+              <div v-if="business.id && authStore.canManageChannels" class="flex items-center gap-1 shrink-0">
                 <router-link
                   :to="{ name: 'channels.index', params: { businessId: business.id }, query: { tab: 'ai' } }"
-                  class="p-1.5 rounded-lg text-slate-400 hover:text-violet-300 hover:bg-slate-800 transition cursor-pointer"
+                  class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-purple-600 dark:text-purple-300 hover:bg-[var(--bg-elevated)] transition"
                   title="إعدادات المساعد الذكي"
+                  aria-label="إعدادات المساعد الذكي"
                 >
-                  <Sparkles class="w-3.5 h-3.5 text-violet-400" />
+                  <Sparkles class="w-4 h-4" aria-hidden="true" />
                 </router-link>
                 <router-link
                   :to="{ name: 'channels.index', params: { businessId: business.id } }"
-                  class="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer"
+                  class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition"
                   title="إعدادات القنوات"
+                  aria-label="إعدادات القنوات"
                 >
-                  <Settings class="w-3.5 h-3.5" />
+                  <Settings class="w-4 h-4" aria-hidden="true" />
                 </router-link>
               </div>
             </div>
 
             <!-- Search Input -->
             <div class="relative">
+              <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
                 v-model="searchQuery"
-                type="text"
+                type="search"
                 @input="onSearchInput"
                 placeholder="بحث بالاسم أو رقم الهاتف..."
-                class="w-full pe-8 ps-8 py-2 rounded-xl text-xs bg-slate-950 border border-slate-800 text-slate-200 placeholder-slate-500 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition"
+                aria-label="بحث في المحادثات"
+                class="w-full min-h-[44px] ps-10 pe-12 py-2.5 rounded-xl text-sm bg-[var(--bg-input)] border border-[var(--border-strong)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] focus:border-[var(--accent-primary)] transition"
               />
-              <Search class="w-3.5 h-3.5 text-slate-500 absolute start-2.5 top-2.5 pointer-events-none" />
               <button
                 v-if="searchQuery"
                 type="button"
                 @click="searchQuery = ''; refreshConversationsSilently()"
-                class="cursor-pointer absolute end-2.5 top-2 text-slate-500 hover:text-slate-300 p-0.5"
+                aria-label="مسح البحث"
+                class="cursor-pointer absolute end-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition"
               >
-                <X class="w-3.5 h-3.5" />
+                <X class="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <!-- Platform Tabs -->
-            <div class="flex flex-wrap items-center gap-1 pb-0.5 pt-0.5">
+            <!-- Platform Filter Chips -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="تصفية حسب المنصة">
               <button
                 v-for="p in platformList"
                 :key="p.id"
                 type="button"
                 @click="selectedPlatform = p.id"
-                class="cursor-pointer shrink-0 px-2 py-1 rounded-lg text-[11px] font-semibold transition flex items-center gap-1 whitespace-nowrap"
+                :aria-pressed="selectedPlatform === p.id"
+                class="cursor-pointer shrink-0 min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap border"
                 :class="selectedPlatform === p.id
-                  ? 'bg-blue-600 text-white font-bold shadow-sm'
-                  : 'bg-slate-950/80 text-slate-400 hover:bg-slate-800 hover:text-slate-200 border border-slate-800/80'"
+                  ? 'bg-[var(--accent-primary)] text-white border-transparent shadow-xs'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-subtle)]'"
               >
-                <component :is="p.icon" class="w-3.5 h-3.5" :class="selectedPlatform === p.id ? 'text-white' : p.color" />
+                <component :is="p.icon" class="w-4 h-4 shrink-0" :class="selectedPlatform === p.id ? 'text-white' : p.color" aria-hidden="true" />
                 <span>{{ p.name }}</span>
                 <span
-                  class="text-[10px] font-mono px-1 rounded-full"
-                  :class="selectedPlatform === p.id ? 'bg-white/20 text-white font-bold' : 'opacity-70'"
+                  class="text-xs font-mono px-1.5 py-0.5 rounded-full leading-none"
+                  :class="selectedPlatform === p.id ? 'bg-white/20 text-white font-bold' : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]'"
+                  dir="ltr"
                 >
                   {{ getPlatformCount(p.id) }}
                 </span>
@@ -987,49 +1002,56 @@ onUnmounted(() => {
             </div>
 
             <!-- Status Filter -->
-            <div class="grid grid-cols-3 gap-1 p-0.5 bg-slate-950 rounded-lg border border-slate-800/80">
+            <div class="grid grid-cols-3 gap-1 p-1 bg-[var(--bg-elevated)] rounded-xl border border-[var(--border-subtle)]" role="group" aria-label="تصفية حسب الحالة">
               <button
                 v-for="s in statusOptions"
                 :key="s.id"
                 type="button"
                 @click="selectedStatus = s.id"
-                class="cursor-pointer py-1 text-center text-[11px] font-semibold rounded-md transition"
-                :class="selectedStatus === s.id ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200'"
+                :aria-pressed="selectedStatus === s.id"
+                class="cursor-pointer min-h-[44px] sm:min-h-[40px] px-2 text-center text-sm font-semibold rounded-lg transition"
+                :class="selectedStatus === s.id ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] shadow-xs border border-[var(--border-subtle)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'"
               >
                 {{ s.label }}
               </button>
             </div>
           </div>
 
-          <!-- Conversations List -->
-          <div class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-800/40 p-2 space-y-1">
-            <div v-if="loadingInbox" class="p-8 flex items-center justify-center text-slate-400 text-xs gap-2">
-              <Loader2 class="w-4 h-4 animate-spin text-blue-400" />
-              <span>جاري التحميل...</span>
+          <!-- Conversations Scrollable List -->
+          <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5">
+            <div v-if="loadingInbox" class="py-10 flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm gap-2.5">
+              <Loader2 class="w-6 h-6 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
+              <span>جاري تحميل المحادثات...</span>
             </div>
 
-            <div v-else-if="filteredConversations.length === 0" class="p-8 text-center text-slate-500 text-xs">
-              لا توجد محادثات مطابقة للشروط المحددة.
+            <div v-else-if="filteredConversations.length === 0" class="py-12 px-4 text-center space-y-2">
+              <MessageSquare class="w-9 h-9 mx-auto text-[var(--text-muted)]" aria-hidden="true" />
+              <p class="text-sm font-semibold text-[var(--text-primary)]">لا توجد محادثات مطابقة</p>
+              <p class="text-xs text-[var(--text-secondary)]">جرب تغيير الفلاتر أو البحث بكلمة أخرى.</p>
             </div>
 
             <template v-else>
-              <div
+              <button
                 v-for="conv in filteredConversations"
                 :key="conv.id"
+                type="button"
                 @click="selectConversation(conv)"
-                class="p-3.5 rounded-xl transition cursor-pointer flex items-start gap-3 select-none active:scale-[0.99]"
-                :class="activeConv?.id === conv.id ? 'bg-slate-800/95 border border-blue-500/50 shadow-sm' : 'hover:bg-slate-800/40 border border-transparent'"
+                class="w-full text-start p-3.5 rounded-2xl transition cursor-pointer flex items-start gap-3 border active:scale-[0.99]"
+                :class="activeConv?.id === conv.id
+                  ? 'bg-indigo-50/90 border-indigo-200 dark:bg-indigo-500/15 dark:border-indigo-500/40 shadow-xs'
+                  : 'bg-transparent hover:bg-[var(--bg-elevated)] border-transparent'"
               >
                 <div class="relative shrink-0">
                   <div
-                    class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-sm"
-                    :class="activeConv?.id === conv.id ? 'bg-blue-600/20 text-blue-400 border border-blue-500/40' : 'bg-slate-800 text-slate-300 border border-slate-700'"
+                    class="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base"
+                    :class="activeConv?.id === conv.id ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'"
                   >
                     {{ conv.contact?.name ? conv.contact.name.charAt(0).toUpperCase() : 'ع' }}
                   </div>
                   <div
-                    class="absolute -bottom-0.5 -start-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold shadow-sm"
+                    class="absolute -bottom-1 -start-1 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ring-2 ring-[var(--bg-surface)]"
                     :class="getPlatformBadgeColor(conv.platform)"
+                    :title="getPlatformName(conv.platform)"
                   >
                     {{ (conv.platform || 'w').charAt(0).toUpperCase() }}
                   </div>
@@ -1038,94 +1060,104 @@ onUnmounted(() => {
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center justify-between gap-2 mb-1">
                     <div class="flex items-center gap-1.5 min-w-0">
-                      <h4 class="text-xs font-bold text-white truncate">
+                      <span class="text-sm font-bold text-[var(--text-primary)] truncate">
                         {{ conv.contact?.name || conv.contact?.phone || 'عميل غير مسجل' }}
-                      </h4>
-                      <span v-if="conv.assigned_agent" class="text-[9px] text-purple-300 bg-purple-950/80 border border-purple-800/60 px-1.5 py-0.5 rounded shrink-0">
+                      </span>
+                      <span
+                        v-if="conv.assigned_agent"
+                        class="text-xs text-purple-700 bg-purple-50 border border-purple-200 dark:text-purple-200 dark:bg-purple-500/20 dark:border-purple-500/30 px-2 py-0.5 rounded-md shrink-0 truncate max-w-[90px]"
+                      >
                         {{ conv.assigned_agent.name }}
                       </span>
                     </div>
-                    <span class="text-[10px] text-slate-400 font-mono shrink-0 whitespace-nowrap">
+                    <span class="text-xs text-[var(--text-muted)] font-mono shrink-0 whitespace-nowrap" dir="ltr">
                       {{ formatTime(conv.last_message_at) }}
                     </span>
                   </div>
 
                   <div class="flex items-center justify-between gap-2">
-                    <p class="text-xs text-slate-400 truncate flex-1 min-w-0">
+                    <p class="text-xs text-[var(--text-secondary)] truncate flex-1 min-w-0 leading-relaxed">
                       {{ conv.latest_message?.body || 'لا توجد رسائل سابقة' }}
                     </p>
-                    <div class="flex items-center gap-1 shrink-0">
+                    <div class="flex items-center gap-1.5 shrink-0">
                       <span
                         v-if="hasAiAddon && (!isConvAiEnabled(conv) || isConvAiPaused(conv))"
-                        class="w-2 h-2 rounded-full"
-                        :class="!isConvAiEnabled(conv) ? 'bg-slate-500' : 'bg-amber-400'"
+                        class="w-2.5 h-2.5 rounded-full shrink-0"
+                        :class="!isConvAiEnabled(conv) ? 'bg-slate-400 dark:bg-slate-500' : 'bg-amber-500'"
                         :title="!isConvAiEnabled(conv) ? 'AI معطّل' : 'AI متوقف مؤقتاً (تدخل بشري)'"
                       ></span>
                       <span
                         v-if="conv.unread_count > 0"
-                        class="h-4 min-w-[1rem] px-1.5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm"
+                        class="h-6 min-w-[24px] px-2 rounded-full bg-[var(--accent-primary)] text-white text-xs font-bold flex items-center justify-center shadow-xs"
+                        dir="ltr"
                       >
                         {{ conv.unread_count }}
                       </span>
                     </div>
                   </div>
                 </div>
-              </div>
+              </button>
 
-              <div v-if="convPagination.has_more" class="pt-2 pb-1 text-center">
-                <button
-                  type="button"
-                  :disabled="isLoadingMoreConvs"
+              <div v-if="convPagination.has_more" class="pt-2 pb-1">
+                <BaseButton
+                  variant="secondary"
+                  size="sm"
+                  block
+                  :loading="isLoadingMoreConvs"
                   @click="loadMoreConversations"
-                  class="cursor-pointer w-full py-2 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
-                  <Loader2 v-if="isLoadingMoreConvs" class="w-3.5 h-3.5 animate-spin text-blue-400" />
-                  <span>{{ isLoadingMoreConvs ? 'جاري التحميل...' : 'تحميل المزيد من المحادثات' }}</span>
-                </button>
+                  {{ isLoadingMoreConvs ? 'جاري التحميل...' : 'تحميل المزيد من المحادثات' }}
+                </BaseButton>
               </div>
             </template>
           </div>
-        </div>
+        </aside>
 
         <!-- ACTIVE CHAT COLUMN -->
-        <div
-          class="flex-col min-w-0 bg-slate-950"
+        <section
+          class="flex-col min-w-0 min-h-0 bg-[var(--bg-canvas)]"
           :class="activeConv ? 'flex flex-1 w-full' : 'hidden md:flex md:flex-1 md:items-center md:justify-center'"
+          aria-label="نافذة المحادثة النشطة"
         >
-          <div v-if="!activeConv" class="text-center p-8 text-slate-500 text-xs">
-            <MessageSquare class="w-12 h-12 mx-auto mb-3 text-slate-700 opacity-60" />
-            <p class="font-medium text-slate-400 mb-1">لم يتم اختيار محادثة</p>
-            <p>اختر محادثة من القائمة لعرض الرسائل والتواصل مع العميل</p>
+          <div v-if="!activeConv" class="text-center p-8 max-w-sm space-y-3">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] flex items-center justify-center text-[var(--text-muted)]">
+              <MessageSquare class="w-8 h-8" aria-hidden="true" />
+            </div>
+            <p class="text-base font-semibold text-[var(--text-primary)]">لم يتم اختيار محادثة</p>
+            <p class="text-sm text-[var(--text-secondary)] leading-relaxed">اختر محادثة من القائمة الجانبية لعرض سجل الرسائل والرد على العميل.</p>
           </div>
 
           <template v-else>
-            <!-- Chat Header -->
-            <div class="min-h-16 px-3 sm:px-4 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/80 backdrop-blur shrink-0 relative">
-              <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <!-- Active Chat Header -->
+            <header class="min-h-[68px] px-3 sm:px-5 py-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 bg-[var(--bg-surface-glass)] backdrop-blur-md shrink-0 relative z-20">
+              <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                 <button
                   type="button"
                   @click="backToList"
-                  class="md:hidden p-1.5 -ms-1 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  class="md:hidden min-w-[44px] min-h-[44px] -ms-1 flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer shrink-0"
                   title="الرجوع لقائمة المحادثات"
+                  aria-label="الرجوع لقائمة المحادثات"
                 >
-                  <ChevronRight class="w-5 h-5" />
+                  <ChevronRight class="w-5 h-5" aria-hidden="true" />
                 </button>
 
                 <button
                   v-if="isConvListHidden"
                   type="button"
                   @click="isConvListHidden = false"
-                  class="hidden md:flex p-2 -ms-1.5 rounded-xl text-blue-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  class="hidden md:inline-flex min-w-[44px] min-h-[44px] -ms-1 items-center justify-center rounded-xl text-[var(--accent-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer shrink-0"
+                  title="إظهار قائمة المحادثات"
+                  aria-label="إظهار قائمة المحادثات"
                 >
-                  <ChevronRight class="w-5 h-5" />
+                  <ChevronRight class="w-5 h-5" aria-hidden="true" />
                 </button>
 
                 <div class="relative shrink-0">
-                  <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-slate-200 text-xs sm:text-sm">
+                  <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-center font-bold text-[var(--text-primary)] text-sm">
                     {{ activeConv.contact?.name ? activeConv.contact.name.charAt(0).toUpperCase() : 'ع' }}
                   </div>
                   <div
-                    class="absolute -bottom-0.5 -start-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] font-bold ring-2 ring-slate-900"
+                    class="absolute -bottom-1 -start-1 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ring-2 ring-[var(--bg-surface)]"
                     :class="getPlatformBadgeColor(activeConv.platform)"
                   >
                     {{ (activeConv.platform || 'w').charAt(0).toUpperCase() }}
@@ -1133,16 +1165,18 @@ onUnmounted(() => {
                 </div>
 
                 <div class="min-w-0 flex-1">
-                  <h3 class="text-xs sm:text-sm font-bold text-white truncate">
+                  <h2 class="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate">
                     {{ activeConv.contact?.name || activeConv.contact?.phone || 'محادثة نشطة' }}
-                  </h3>
-                  <div class="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
-                    <span>عبر {{ getPlatformName(activeConv.platform) }}</span>
-                    <span>•</span>
-                    <span class="font-mono text-slate-500 truncate max-w-[80px] sm:max-w-[140px]">{{ activeConv.contact?.platform_sender_id }}</span>
+                  </h2>
+                  <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                    <span class="shrink-0">عبر {{ getPlatformName(activeConv.platform) }}</span>
+                    <span v-if="activeConv.contact?.platform_sender_id" class="hidden sm:inline" aria-hidden="true">•</span>
+                    <span class="hidden sm:inline font-mono text-[var(--text-muted)] truncate max-w-[140px]" dir="ltr">{{ activeConv.contact?.platform_sender_id }}</span>
                     <span
-                      class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0"
-                      :class="activeConv.status === 'open' ? 'bg-emerald-950/80 text-emerald-400 border border-emerald-800/80' : 'bg-slate-800 text-slate-400'"
+                      class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 border"
+                      :class="activeConv.status === 'open'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'"
                     >
                       {{ activeConv.status === 'open' ? 'مفتوحة' : 'مغلقة' }}
                     </span>
@@ -1151,30 +1185,31 @@ onUnmounted(() => {
               </div>
 
               <!-- Desktop Actions -->
-              <div class="hidden md:flex items-center gap-1.5 flex-wrap justify-end min-w-0 max-w-full">
+              <div class="hidden md:flex items-center gap-2 flex-wrap justify-end shrink-0">
                 <button
                   type="button"
                   :disabled="isTogglingAi || isReadOnly"
                   @click="toggleConversationAi"
-                  class="cursor-pointer px-2 py-1.5 rounded-xl text-[11px] font-semibold border transition flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                  class="cursor-pointer min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
                   :class="!isConvAiEnabled(activeConv)
-                    ? 'bg-slate-800/90 hover:bg-slate-800 text-slate-400 border-slate-700'
+                    ? 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                     : isConvAiPaused(activeConv)
-                      ? 'bg-amber-950/70 hover:bg-amber-900/70 text-amber-300 border-amber-700/70'
-                      : 'bg-emerald-950/70 hover:bg-emerald-900/70 text-emerald-300 border-emerald-700/70'"
+                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 dark:text-amber-200 dark:border-amber-500/30'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:text-emerald-300 dark:border-emerald-500/30'"
                 >
-                  <Bot class="w-3.5 h-3.5 shrink-0" />
+                  <Bot class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
                     {{ !isConvAiEnabled(activeConv) ? 'AI معطّل' : isConvAiPaused(activeConv) ? 'AI متوقف (بشري)' : 'AI مفعّل' }}
                   </span>
                 </button>
 
-                <div v-if="authStore.canViewAllConversations && teamMembers.length > 0" class="flex items-center gap-1">
+                <div v-if="authStore.canViewAllConversations && teamMembers.length > 0" class="flex items-center">
                   <select
                     :value="activeConv.assigned_to || ''"
                     :disabled="isAssigning || isReadOnly"
                     @change="assignAgent($event.target.value)"
-                    class="bg-slate-950/90 border border-slate-700 text-slate-200 text-[11px] rounded-xl px-2 py-1.5 focus:border-blue-500 focus:outline-none cursor-pointer max-w-[125px] truncate disabled:opacity-50"
+                    aria-label="إسناد المحادثة لوكيل"
+                    class="min-h-[40px] bg-[var(--bg-input)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm rounded-xl px-3 py-1.5 focus:border-[var(--accent-primary)] focus:outline-none cursor-pointer max-w-[165px] truncate disabled:opacity-50"
                   >
                     <option value="">غير مسندة</option>
                     <option v-for="tm in teamMembers" :key="tm.id" :value="tm.id">
@@ -1187,9 +1222,9 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isSummarizingAi"
                   @click="summarizeConversation"
-                  class="cursor-pointer px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-violet-950/80 hover:bg-violet-900 text-violet-300 border border-violet-800 transition flex items-center gap-1 disabled:opacity-50 whitespace-nowrap"
+                  class="cursor-pointer min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:hover:bg-purple-500/25 dark:text-purple-200 dark:border-purple-500/30 transition flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
                 >
-                  <Sparkles class="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                  <Sparkles class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{{ isSummarizingAi ? 'جاري التلخيص...' : 'تلخيص' }}</span>
                 </button>
 
@@ -1197,9 +1232,9 @@ onUnmounted(() => {
                   v-if="otherBusinesses.length > 0 && !isReadOnly"
                   type="button"
                   @click="openTransferModal"
-                  class="cursor-pointer px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-800 transition flex items-center gap-1 whitespace-nowrap"
+                  class="cursor-pointer min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-200 dark:border-indigo-500/30 transition flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <ArrowLeftRight class="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <ArrowLeftRight class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>تحويل</span>
                 </button>
 
@@ -1208,9 +1243,9 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isReadOnly"
                   @click="updateStatus('closed')"
-                  class="cursor-pointer px-2 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition flex items-center gap-1 disabled:opacity-50"
+                  class="cursor-pointer min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-strong)] transition flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
                 >
-                  <Check class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <Check class="w-4 h-4 text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
                   <span>إغلاق</span>
                 </button>
                 <button
@@ -1218,36 +1253,39 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isReadOnly"
                   @click="updateStatus('open')"
-                  class="cursor-pointer px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-emerald-950/80 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 transition flex items-center gap-1 disabled:opacity-50"
+                  class="cursor-pointer min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:text-emerald-300 dark:border-emerald-500/30 transition flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
                 >
-                  <RotateCcw class="w-3.5 h-3.5 shrink-0" />
+                  <RotateCcw class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>إعادة فتح</span>
                 </button>
 
                 <button
                   type="button"
                   @click="isConvListHidden = !isConvListHidden"
-                  class="hidden md:flex p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  class="hidden md:inline-flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer shrink-0"
+                  :title="isConvListHidden ? 'عرض القائمة' : 'توسيع مساحة الدردشة'"
+                  :aria-label="isConvListHidden ? 'عرض قائمة المحادثات' : 'إخفاء قائمة المحادثات'"
                 >
-                  <Maximize2 v-if="!isConvListHidden" class="w-4 h-4" />
-                  <Minimize2 v-else class="w-4 h-4" />
+                  <Maximize2 v-if="!isConvListHidden" class="w-4 h-4" aria-hidden="true" />
+                  <Minimize2 v-else class="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <!-- Mobile Compact Actions -->
+              <!-- Mobile Compact Actions (strict 44px+ touch targets) -->
               <div class="flex md:hidden items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   :disabled="isTogglingAi || isReadOnly"
                   @click="toggleConversationAi"
-                  class="p-1.5 rounded-lg border transition cursor-pointer disabled:opacity-50"
+                  :aria-label="!isConvAiEnabled(activeConv) ? 'تفعيل الذكاء الاصطناعي' : 'إيقاف الذكاء الاصطناعي'"
+                  class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border transition cursor-pointer disabled:opacity-50"
                   :class="!isConvAiEnabled(activeConv)
-                    ? 'bg-slate-800 text-slate-400 border-slate-700'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                     : isConvAiPaused(activeConv)
-                      ? 'bg-amber-950/80 text-amber-300 border-amber-700'
-                      : 'bg-emerald-950/80 text-emerald-300 border-emerald-700'"
+                      ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-500/35'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/35'"
                 >
-                  <Bot class="w-4 h-4" />
+                  <Bot class="w-5 h-5" aria-hidden="true" />
                 </button>
 
                 <button
@@ -1255,61 +1293,63 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isReadOnly"
                   @click="updateStatus('closed')"
-                  class="cursor-pointer px-2 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 flex items-center gap-1 disabled:opacity-50"
+                  class="cursor-pointer min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-strong)] flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <Check class="w-3.5 h-3.5 text-emerald-400" />
-                  <span class="text-[11px]">إغلاق</span>
+                  <Check class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>إغلاق</span>
                 </button>
                 <button
                   v-else
                   type="button"
                   :disabled="isReadOnly"
                   @click="updateStatus('open')"
-                  class="cursor-pointer px-2 py-1.5 rounded-lg text-xs font-semibold bg-emerald-950 text-emerald-300 border border-emerald-800 flex items-center gap-1 disabled:opacity-50"
+                  class="cursor-pointer min-h-[44px] px-3 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:hover:bg-emerald-500/25 dark:text-emerald-300 dark:border-emerald-500/35 flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <RotateCcw class="w-3.5 h-3.5" />
-                  <span class="text-[11px]">فتح</span>
+                  <RotateCcw class="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>فتح</span>
                 </button>
 
                 <div class="relative">
                   <button
                     type="button"
                     @click="isMobileActionsMenuOpen = !isMobileActionsMenuOpen"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                    aria-label="خيارات المحادثة"
+                    :aria-expanded="isMobileActionsMenuOpen"
+                    class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer"
                   >
-                    <MoreVertical class="w-5 h-5" />
+                    <MoreVertical class="w-5 h-5" aria-hidden="true" />
                   </button>
 
-                  <div v-if="isMobileActionsMenuOpen" class="fixed inset-0 z-30" @click="isMobileActionsMenuOpen = false"></div>
+                  <div v-if="isMobileActionsMenuOpen" class="fixed inset-0 z-30 bg-[var(--scrim-overlay)]" @click="isMobileActionsMenuOpen = false"></div>
 
                   <div
                     v-if="isMobileActionsMenuOpen"
-                    class="absolute end-0 top-full mt-2 w-60 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-2 z-40 space-y-2 text-xs"
+                    class="absolute end-0 top-full mt-2 w-72 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] p-2.5 z-40 space-y-2 text-sm"
                   >
                     <button
                       type="button"
                       :disabled="isTogglingAi || isReadOnly"
                       @click="toggleConversationAi(); isMobileActionsMenuOpen = false"
-                      class="w-full flex items-center justify-between gap-2 p-2 rounded-xl text-start transition font-bold border disabled:opacity-50"
+                      class="w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-start transition font-semibold border disabled:opacity-50 cursor-pointer"
                       :class="!isConvAiEnabled(activeConv)
-                        ? 'bg-slate-950 text-slate-300 border-slate-800'
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]'
                         : isConvAiPaused(activeConv)
-                          ? 'bg-amber-950/60 text-amber-300 border-amber-800/60'
-                          : 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'"
+                          ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-500/30'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'"
                     >
-                      <span class="flex items-center gap-2">
-                        <Bot class="w-4 h-4 shrink-0" />
+                      <span class="flex items-center gap-2.5">
+                        <Bot class="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{{ !isConvAiEnabled(activeConv) ? 'تفعيل الرد الآلي' : isConvAiPaused(activeConv) ? 'استئناف AI فوراً' : 'إيقاف الرد الآلي' }}</span>
                       </span>
                     </button>
 
-                    <div v-if="authStore.canViewAllConversations && teamMembers.length > 0" class="space-y-1">
-                      <label class="text-[10px] font-bold text-slate-400 block px-1">إسناد لوكيل:</label>
+                    <div v-if="authStore.canViewAllConversations && teamMembers.length > 0" class="space-y-1.5 pt-1">
+                      <label class="text-xs font-semibold text-[var(--text-secondary)] block px-1">إسناد لوكيل:</label>
                       <select
                         :value="activeConv.assigned_to || ''"
                         :disabled="isAssigning || isReadOnly"
                         @change="assignAgent($event.target.value); isMobileActionsMenuOpen = false"
-                        class="w-full bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-xl px-2.5 py-1.5"
+                        class="w-full min-h-[44px] bg-[var(--bg-input)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm rounded-xl px-3 py-2"
                       >
                         <option value="">غير مسندة</option>
                         <option v-for="tm in teamMembers" :key="tm.id" :value="tm.id">
@@ -1322,9 +1362,9 @@ onUnmounted(() => {
                       type="button"
                       :disabled="isSummarizingAi"
                       @click="summarizeConversation(); isMobileActionsMenuOpen = false"
-                      class="w-full flex items-center gap-2 p-2 rounded-xl text-start text-violet-300 hover:bg-violet-950/50 transition font-bold"
+                      class="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start text-purple-700 dark:text-purple-200 hover:bg-purple-50 dark:hover:bg-purple-500/15 transition font-semibold cursor-pointer"
                     >
-                      <Sparkles class="w-4 h-4 text-violet-400 shrink-0" />
+                      <Sparkles class="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>{{ isSummarizingAi ? 'جاري التلخيص...' : 'تلخيص بالذكاء الاصطناعي' }}</span>
                     </button>
 
@@ -1332,25 +1372,25 @@ onUnmounted(() => {
                       v-if="otherBusinesses.length > 0 && !isReadOnly"
                       type="button"
                       @click="openTransferModal(); isMobileActionsMenuOpen = false"
-                      class="w-full flex items-center gap-2 p-2 rounded-xl text-start text-indigo-300 hover:bg-indigo-950/50 transition font-bold"
+                      class="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-start text-indigo-700 dark:text-indigo-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/15 transition font-semibold cursor-pointer"
                     >
-                      <ArrowLeftRight class="w-4 h-4 text-indigo-400 shrink-0" />
+                      <ArrowLeftRight class="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>تحويل لمتجر آخر</span>
                     </button>
                   </div>
                 </div>
               </div>
-            </div>
+            </header>
 
             <!-- Messages List -->
             <div ref="messagesContainer" class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
-              <div v-if="isLoadingMessages" class="h-full flex items-center justify-center text-slate-500 text-xs gap-2">
-                <Loader2 class="w-4 h-4 animate-spin text-blue-400" />
+              <div v-if="isLoadingMessages" class="h-full flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm gap-2.5">
+                <Loader2 class="w-6 h-6 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
                 <span>جاري تحميل الرسائل...</span>
               </div>
 
-              <div v-else-if="messages.length === 0" class="h-full flex items-center justify-center text-slate-500 text-xs">
-                لا توجد رسائل سابقة. أرسل رسالتك للعميل بالأسفل.
+              <div v-else-if="messages.length === 0" class="h-full flex items-center justify-center text-[var(--text-secondary)] text-sm text-center px-4">
+                لا توجد رسائل سابقة. اكتب رسالتك للعميل بالأسفل لبدء التواصل.
               </div>
 
               <div v-if="hasOlderMessages && !isLoadingMessages" class="text-center pb-2">
@@ -1358,9 +1398,9 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isLoadingOlderMessages"
                   @click="loadOlderMessages"
-                  class="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition disabled:opacity-50"
+                  class="cursor-pointer inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-xs transition disabled:opacity-50"
                 >
-                  <Loader2 v-if="isLoadingOlderMessages" class="w-3 h-3 animate-spin text-blue-400" />
+                  <Loader2 v-if="isLoadingOlderMessages" class="w-3.5 h-3.5 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
                   <span>{{ isLoadingOlderMessages ? 'جاري التحميل...' : 'تحميل رسائل أقدم' }}</span>
                 </button>
               </div>
@@ -1371,7 +1411,7 @@ onUnmounted(() => {
                 class="flex flex-col"
                 :class="['agent', 'bot'].includes(msg.sender_type) ? 'items-end' : 'items-start'"
               >
-                <span class="text-[10px] text-slate-500 mb-1 px-1">
+                <span class="text-xs text-[var(--text-muted)] mb-1.5 px-1 font-medium">
                   {{
                     msg.sender_type === 'bot'
                       ? 'المساعد الآلي (Bot)'
@@ -1382,16 +1422,19 @@ onUnmounted(() => {
                 </span>
 
                 <div
-                  class="max-w-[85%] sm:max-w-lg rounded-2xl px-4 py-2.5 sm:py-3 text-xs leading-relaxed shadow-sm"
+                  class="max-w-[85%] sm:max-w-lg rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-xs"
                   :class="['agent', 'bot'].includes(msg.sender_type)
                     ? msg.sender_type === 'bot'
-                      ? 'bg-indigo-600 text-white rounded-tl-sm'
-                      : 'bg-blue-600 text-white rounded-tl-sm'
-                    : 'bg-slate-800/95 text-slate-100 border border-slate-700/80 rounded-tr-sm'"
+                      ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white rounded-se-sm shadow-indigo-500/15'
+                      : 'bg-[var(--accent-primary)] text-white rounded-se-sm shadow-indigo-500/15'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-ss-sm'"
                 >
                   <div
                     v-if="isAttachmentExpired(msg)"
-                    class="mb-2 px-3 py-2 rounded-xl border border-dashed border-white/20 bg-black/20 text-[11px] text-slate-300/80 italic"
+                    class="mb-2 px-3 py-2 rounded-xl border border-dashed text-xs"
+                    :class="['agent', 'bot'].includes(msg.sender_type)
+                      ? 'border-white/30 bg-white/10 text-white/95'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'"
                   >
                     تم حذف الوسائط تلقائياً بعد مرور 3 أيام
                   </div>
@@ -1399,40 +1442,56 @@ onUnmounted(() => {
                   <div v-else-if="getMediaUrl(msg, 'image')" class="mb-2">
                     <div
                       v-if="brokenImageIds[msg.id]"
-                      class="px-3 py-2 rounded-xl bg-black/25 border border-white/15 text-[11px] text-slate-300 flex items-center gap-1.5"
+                      class="px-3 py-2.5 rounded-xl border text-xs flex items-center gap-2"
+                      :class="['agent', 'bot'].includes(msg.sender_type)
+                        ? 'bg-white/15 border-white/25 text-white'
+                        : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'"
                     >
-                      <ImageIcon class="w-4 h-4 opacity-70" />
+                      <ImageIcon class="w-4 h-4 opacity-80 shrink-0" aria-hidden="true" />
                       <span>تعذر تحميل الصورة</span>
                     </div>
                     <img
                       v-else
                       :src="getMediaUrl(msg, 'image')"
                       alt="صورة مرسلة"
-                      class="max-w-[220px] sm:max-w-[280px] max-h-[260px] rounded-xl object-cover cursor-pointer hover:opacity-90 transition shadow-md border border-white/10"
+                      class="max-w-[230px] sm:max-w-[290px] max-h-[280px] rounded-xl object-cover cursor-pointer hover:opacity-95 transition shadow-sm border border-[var(--border-subtle)]"
                       loading="lazy"
                       @error="brokenImageIds[msg.id] = true"
                       @click="openImageModal(getMediaUrl(msg, 'image'))"
                     />
                   </div>
 
-                  <div v-else-if="getMediaUrl(msg, 'audio')" class="mb-2 w-[220px] sm:w-[260px]">
-                    <div class="flex items-center gap-2.5 p-2 rounded-xl bg-black/30 border border-white/10">
+                  <div v-else-if="getMediaUrl(msg, 'audio')" class="mb-2 w-[235px] sm:w-[270px] max-w-full">
+                    <div
+                      class="flex items-center gap-3 p-2.5 rounded-xl border"
+                      :class="['agent', 'bot'].includes(msg.sender_type)
+                        ? 'bg-black/20 border-white/20 text-white'
+                        : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)]'"
+                    >
                       <button
                         type="button"
                         @click="togglePlayAudio(msg.id, getMediaUrl(msg, 'audio'))"
-                        class="cursor-pointer w-8 h-8 rounded-full bg-blue-500 hover:bg-blue-400 text-white flex items-center justify-center shrink-0 shadow transition"
+                        :aria-label="currentPlayingAudioId === msg.id ? 'إيقاف المقطع الصوتي' : 'تشغيل المقطع الصوتي'"
+                        class="cursor-pointer min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center shrink-0 shadow-xs transition"
+                        :class="['agent', 'bot'].includes(msg.sender_type)
+                          ? 'bg-white hover:bg-indigo-50 text-indigo-700'
+                          : 'bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white'"
                       >
-                        <Pause v-if="currentPlayingAudioId === msg.id" class="w-4 h-4" />
-                        <Play v-else class="w-4 h-4 ms-0.5" />
+                        <Pause v-if="currentPlayingAudioId === msg.id" class="w-4 h-4" aria-hidden="true" />
+                        <Play v-else class="w-4 h-4 ms-0.5" aria-hidden="true" />
                       </button>
                       <div class="flex-1 min-w-0">
-                        <div class="flex items-center justify-between text-[10px] opacity-80 mb-1 font-mono">
+                        <div class="flex items-center justify-between text-xs opacity-90 mb-1.5 font-mono">
                           <span>تسجيل صوتي</span>
-                          <span>{{ currentPlayingAudioId === msg.id ? currentAudioTime : '0:00' }}</span>
+                          <span dir="ltr">{{ currentPlayingAudioId === msg.id ? currentAudioTime : '0:00' }}</span>
                         </div>
-                        <div class="w-full bg-white/20 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          class="w-full h-2 rounded-full overflow-hidden"
+                          :class="['agent', 'bot'].includes(msg.sender_type) ? 'bg-white/25' : 'bg-[var(--border-strong)]'"
+                        >
                           <div
-                            class="bg-blue-400 h-full rounded-full transition-all duration-150"
+                            class="h-full rounded-full transition-all duration-150"
+                            :class="['agent', 'bot'].includes(msg.sender_type) ? 'bg-white' : 'bg-[var(--accent-primary)]'"
                             :style="{ width: (currentPlayingAudioId === msg.id ? audioProgress : 0) + '%' }"
                           ></div>
                         </div>
@@ -1444,7 +1503,7 @@ onUnmounted(() => {
                     <video
                       controls
                       :src="getMediaUrl(msg, 'video')"
-                      class="max-w-[220px] sm:max-w-[280px] rounded-xl shadow-md border border-white/10"
+                      class="max-w-[230px] sm:max-w-[290px] rounded-xl shadow-sm border border-[var(--border-subtle)]"
                     ></video>
                   </div>
 
@@ -1452,89 +1511,104 @@ onUnmounted(() => {
                     <button
                       type="button"
                       @click="openExternalUrl(getMediaUrl(msg, 'document'))"
-                      class="w-full flex items-center gap-2.5 p-2.5 rounded-xl bg-black/25 hover:bg-black/35 border border-white/15 transition text-start cursor-pointer"
+                      class="w-full min-h-[44px] flex items-center gap-3 p-3 rounded-xl border transition text-start cursor-pointer"
+                      :class="['agent', 'bot'].includes(msg.sender_type)
+                        ? 'bg-white/15 hover:bg-white/25 border-white/20 text-white'
+                        : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-primary)]'"
                     >
-                      <FileText class="w-5 h-5 shrink-0 text-blue-300" />
+                      <FileText
+                        class="w-5 h-5 shrink-0"
+                        :class="['agent', 'bot'].includes(msg.sender_type) ? 'text-white' : 'text-[var(--accent-primary)]'"
+                        aria-hidden="true"
+                      />
                       <div class="min-w-0 flex-1">
-                        <p class="text-xs font-semibold truncate">{{ getPrimaryAttachment(msg)?.file_name || 'مستند مرفق' }}</p>
-                        <p v-if="getPrimaryAttachment(msg)?.file_size" class="text-[10px] opacity-75 font-mono">
+                        <p class="text-sm font-semibold truncate">{{ getPrimaryAttachment(msg)?.file_name || 'مستند مرفق' }}</p>
+                        <p v-if="getPrimaryAttachment(msg)?.file_size" class="text-xs opacity-80 font-mono" dir="ltr">
                           {{ formatFileSize(getPrimaryAttachment(msg).file_size) }}
                         </p>
                       </div>
-                      <Download class="w-4 h-4 shrink-0 opacity-80" />
+                      <Download class="w-4 h-4 shrink-0 opacity-85" aria-hidden="true" />
                     </button>
                   </div>
 
-                  <div v-if="msg.metadata?.transcript" class="mb-1.5 p-2 rounded-lg bg-black/20 border border-white/10 text-[11px] leading-relaxed">
-                    <span class="font-bold opacity-80">النص المفرغ: </span>
+                  <div
+                    v-if="msg.metadata?.transcript"
+                    class="mb-2 p-2.5 rounded-xl border text-xs leading-relaxed"
+                    :class="['agent', 'bot'].includes(msg.sender_type)
+                      ? 'bg-black/15 border-white/15 text-white/95'
+                      : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)]'"
+                  >
+                    <span class="font-bold opacity-90">النص المفرغ: </span>
                     <span>{{ msg.metadata.transcript }}</span>
                   </div>
 
-                  <p v-if="msg.body && !isMediaOnlyPlaceholder(msg)" class="whitespace-pre-wrap">{{ msg.body }}</p>
+                  <p v-if="msg.body && !isMediaOnlyPlaceholder(msg)" class="whitespace-pre-wrap break-words">{{ msg.body }}</p>
                 </div>
 
-                <div class="flex items-center gap-1.5 text-[10px] text-slate-500 mt-1 px-1">
-                  <span>{{ formatTime(msg.created_at) }}</span>
+                <div class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mt-1.5 px-1">
+                  <span dir="ltr" class="font-mono">{{ formatTime(msg.created_at) }}</span>
                   <template v-if="['agent', 'bot'].includes(msg.sender_type)">
-                    <Clock v-if="msg.status === 'pending'" class="w-3 h-3 text-slate-400 animate-pulse" title="جاري الإرسال..." />
+                    <Clock v-if="msg.status === 'pending'" class="w-3.5 h-3.5 text-[var(--text-muted)] animate-pulse" title="جاري الإرسال..." />
                     <span
                       v-else-if="msg.status === 'failed'"
-                      class="inline-flex items-center gap-1 text-red-400 font-semibold"
+                      class="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold"
                       :title="msg.metadata?.error || 'فشل الإرسال'"
                     >
-                      <AlertCircle class="w-3 h-3" />
+                      <AlertCircle class="w-3.5 h-3.5" aria-hidden="true" />
                       <span>فشل الإرسال</span>
                     </span>
-                    <Check v-else-if="msg.status === 'sent'" class="w-3 h-3 text-slate-400" title="تم الإرسال" />
-                    <CheckCheck v-else class="w-3 h-3 text-blue-400" title="تم التسليم" />
+                    <Check v-else-if="msg.status === 'sent'" class="w-3.5 h-3.5 text-[var(--text-muted)]" title="تم الإرسال" />
+                    <CheckCheck v-else class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" title="تم التسليم" />
                   </template>
                 </div>
               </div>
             </div>
 
             <!-- Message Composer -->
-            <div class="shrink-0 p-3 sm:p-4 border-t border-slate-800 bg-slate-900/95 backdrop-blur space-y-2.5">
+            <div class="shrink-0 p-3 sm:p-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
               <div
                 v-if="isReadOnly"
-                class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-950/60 border border-amber-700/60 text-amber-200 text-xs"
+                class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-100 text-xs sm:text-sm"
               >
                 <span>وضع القراءة فقط — اشتراكك غير نشط حالياً ولا يمكن إرسال ردود جديدة.</span>
                 <router-link
                   v-if="authStore.isOwner"
                   :to="{ name: 'subscription.index' }"
-                  class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition shrink-0"
+                  class="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-semibold text-sm transition shrink-0"
                 >
                   تجديد الباقة
                 </router-link>
               </div>
 
-              <div v-if="selectedFile" class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-blue-500/40 text-xs">
-                <div class="flex items-center gap-2.5 min-w-0">
+              <div v-if="selectedFile" class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--accent-primary)]/40 text-xs">
+                <div class="flex items-center gap-3 min-w-0">
                   <img
                     v-if="selectedFilePreviewUrl"
                     :src="selectedFilePreviewUrl"
-                    alt="معاينة"
-                    class="w-9 h-9 rounded-lg object-cover border border-slate-700 shrink-0"
+                    alt="معاينة المرفق"
+                    class="w-11 h-11 rounded-xl object-cover border border-[var(--border-subtle)] shrink-0"
                   />
-                  <FileText v-else class="w-5 h-5 text-blue-400 shrink-0" />
+                  <FileText v-else class="w-5 h-5 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
                   <div class="min-w-0">
-                    <p class="text-slate-200 font-semibold truncate">{{ selectedFile.name }}</p>
-                    <p class="text-[10px] text-slate-400 font-mono">{{ formatFileSize(selectedFile.size) }}</p>
+                    <p class="text-sm text-[var(--text-primary)] font-semibold truncate">{{ selectedFile.name }}</p>
+                    <p class="text-xs text-[var(--text-secondary)] font-mono" dir="ltr">{{ formatFileSize(selectedFile.size) }}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   @click="clearSelectedFile"
-                  class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  aria-label="إزالة الملف المرفق"
+                  class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition cursor-pointer shrink-0"
                 >
-                  <X class="w-4 h-4" />
+                  <X class="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
-                <div v-if="quickReplies.length > 0" class="flex items-center gap-1.5 overflow-x-auto">
-                  <span class="text-[11px] font-bold text-slate-400 shrink-0 flex items-center gap-1">
-                    <Zap class="w-3 h-3 text-amber-400" />
+              <!-- Quick Replies & AI Suggest Strip -->
+              <div class="flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+                <div v-if="quickReplies.length > 0" class="flex items-center gap-2 overflow-x-auto">
+                  <span class="text-xs font-semibold text-[var(--text-secondary)] shrink-0 flex items-center gap-1">
+                    <Zap class="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
                     <span class="hidden sm:inline">ردود سريعة:</span>
                   </span>
                   <button
@@ -1543,7 +1617,7 @@ onUnmounted(() => {
                     type="button"
                     :disabled="isReadOnly"
                     @click="insertQuickReply(qr.body)"
-                    class="cursor-pointer text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 whitespace-nowrap transition disabled:opacity-50"
+                    class="cursor-pointer min-h-[44px] sm:min-h-[38px] text-xs font-medium px-3.5 py-2 rounded-full bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-subtle)] whitespace-nowrap transition disabled:opacity-50"
                   >
                     {{ qr.title }}
                   </button>
@@ -1554,9 +1628,9 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isSuggestingAi || isReadOnly"
                   @click="suggestAiReply"
-                  class="cursor-pointer shrink-0 text-[11px] px-3 py-1 rounded-full bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 flex items-center gap-1.5 transition disabled:opacity-50 font-semibold"
+                  class="cursor-pointer shrink-0 min-h-[44px] sm:min-h-[38px] text-xs px-3.5 py-2 rounded-full bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:hover:bg-purple-500/25 dark:text-purple-200 dark:border-purple-500/35 flex items-center gap-1.5 transition disabled:opacity-50 font-semibold"
                 >
-                  <Sparkles class="w-3.5 h-3.5 text-violet-400" />
+                  <Sparkles class="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{{ isSuggestingAi ? 'جاري التفكير...' : 'اقتراح رد ذكي' }}</span>
                 </button>
               </div>
@@ -1582,150 +1656,117 @@ onUnmounted(() => {
                   type="button"
                   :disabled="isSending || isReadOnly"
                   @click="triggerFilePicker"
-                  class="cursor-pointer h-10 sm:h-12 w-10 sm:w-12 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 flex items-center justify-center transition disabled:opacity-50 shrink-0"
+                  class="cursor-pointer min-w-[44px] min-h-[44px] w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-strong)] flex items-center justify-center transition disabled:opacity-50 shrink-0"
                   title="إرفاق ملف (حتى 15MB)"
+                  aria-label="إرفاق ملف"
                 >
-                  <Paperclip class="w-4 h-4" />
+                  <Paperclip class="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                 </button>
 
                 <button
                   type="button"
                   :disabled="isSending || isReadOnly"
                   @click="triggerCameraCapture"
-                  class="cursor-pointer h-10 sm:h-12 w-10 sm:w-12 rounded-xl bg-slate-950 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 flex items-center justify-center transition disabled:opacity-50 shrink-0"
+                  class="cursor-pointer min-w-[44px] min-h-[44px] w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-strong)] flex items-center justify-center transition disabled:opacity-50 shrink-0"
                   title="التقاط أو اختيار صورة"
+                  aria-label="التقاط أو اختيار صورة"
                 >
-                  <CameraIcon class="w-4 h-4" />
+                  <CameraIcon class="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                 </button>
 
                 <textarea
                   v-model="messageText"
                   :disabled="isReadOnly"
                   @keydown.enter.exact.prevent="sendMessage"
-                  rows="2"
+                  rows="1"
                   placeholder="اكتب ردك هنا... (Enter للإرسال)"
-                  class="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 leading-relaxed min-h-[44px] text-xs text-white placeholder-slate-500 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 resize-none transition disabled:opacity-50"
+                  class="flex-1 rounded-xl bg-[var(--bg-input)] border border-[var(--border-strong)] px-3.5 py-2.5 leading-relaxed min-h-[44px] max-h-32 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] focus:border-[var(--accent-primary)] resize-none transition disabled:opacity-50"
                 ></textarea>
 
                 <button
                   type="submit"
                   :disabled="(!messageText.trim() && !selectedFile) || isSending || isReadOnly"
-                  class="cursor-pointer h-10 sm:h-12 px-4 sm:px-6 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 sm:gap-2 transition disabled:opacity-50 shadow-sm shrink-0"
+                  aria-label="إرسال الرسالة"
+                  class="cursor-pointer min-w-[44px] min-h-[44px] h-11 sm:h-12 px-4 sm:px-6 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white font-semibold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 shadow-sm shadow-indigo-500/25 shrink-0"
                 >
-                  <Loader2 v-if="isSending" class="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 v-if="isSending" class="w-4 h-4 animate-spin" aria-hidden="true" />
                   <template v-else>
                     <span class="hidden sm:inline">إرسال</span>
-                    <Send class="w-3.5 h-3.5" />
+                    <Send class="w-4 h-4" aria-hidden="true" />
                   </template>
                 </button>
               </form>
             </div>
           </template>
-        </div>
+        </section>
       </div>
 
       <!-- Transfer Conversation Modal -->
-      <div
-        v-if="isTransferModalOpen"
-        class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        @click.self="isTransferModalOpen = false"
+      <BaseModal
+        :show="isTransferModalOpen"
+        title="تحويل المحادثة إلى متجر آخر"
+        max-width="md"
+        @close="isTransferModalOpen = false"
       >
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div class="flex items-center gap-2">
-              <ArrowLeftRight class="w-5 h-5 text-indigo-400" />
-              <h3 class="text-sm font-bold text-white">تحويل المحادثة إلى متجر آخر</h3>
-            </div>
-            <button type="button" @click="isTransferModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-          <p class="text-xs text-slate-400 leading-relaxed">
+        <div class="space-y-4">
+          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
             اختر المتجر الذي ترغب في تحويل هذه المحادثة إليه. ستنتقل المحادثة بجميع رسائلها فوراً:
           </p>
-          <select
-            v-model="selectedTargetBusinessId"
-            class="w-full bg-slate-950 border border-slate-700 text-slate-100 text-xs rounded-xl p-3 focus:border-indigo-500 cursor-pointer"
-          >
+          <BaseSelect v-model="selectedTargetBusinessId" aria-label="اختر المتجر المستهدف">
             <option v-for="ob in otherBusinesses" :key="ob.id" :value="ob.id">{{ ob.name }}</option>
-          </select>
-          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-            <button
-              type="button"
-              @click="isTransferModalOpen = false"
-              class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-            >
-              إلغاء
-            </button>
-            <button
-              type="button"
-              :disabled="isTransferring"
-              @click="submitTransfer"
-              class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center gap-2 disabled:opacity-50 cursor-pointer"
-            >
-              <Loader2 v-if="isTransferring" class="w-3.5 h-3.5 animate-spin" />
-              <span>{{ isTransferring ? 'جاري التحويل...' : 'تأكيد التحويل' }}</span>
-            </button>
-          </div>
+          </BaseSelect>
         </div>
-      </div>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="ghost" @click="isTransferModalOpen = false">إلغاء</BaseButton>
+            <BaseButton :loading="isTransferring" @click="submitTransfer">
+              {{ isTransferring ? 'جاري التحويل...' : 'تأكيد التحويل' }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
 
       <!-- AI Summary Modal -->
-      <div
-        v-if="isSummaryModalOpen"
-        class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-        @click.self="isSummaryModalOpen = false"
+      <BaseModal
+        :show="isSummaryModalOpen"
+        title="ملخص المحادثة بالذكاء الاصطناعي"
+        max-width="lg"
+        @close="isSummaryModalOpen = false"
       >
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl space-y-4">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div class="flex items-center gap-2">
-              <Sparkles class="w-5 h-5 text-violet-400" />
-              <h3 class="text-sm font-bold text-white">ملخص المحادثة بالذكاء الاصطناعي</h3>
-            </div>
-            <button type="button" @click="isSummaryModalOpen = false" class="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-4 h-4" />
-            </button>
-          </div>
-          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">
-            {{ summaryText || 'لا يوجد ملخص متاح.' }}
-          </div>
-          <div class="flex items-center justify-end pt-2 border-t border-slate-800">
-            <button
-              type="button"
-              @click="isSummaryModalOpen = false"
-              class="px-4 py-2 rounded-xl text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition cursor-pointer"
-            >
-              إغلاق
-            </button>
-          </div>
+        <div class="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl p-4 text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">
+          {{ summaryText || 'لا يوجد ملخص متاح.' }}
         </div>
-      </div>
+
+        <template #footer>
+          <div class="flex items-center justify-end">
+            <BaseButton @click="isSummaryModalOpen = false">إغلاق</BaseButton>
+          </div>
+        </template>
+      </BaseModal>
 
       <!-- Image Lightbox Modal -->
       <div
         v-if="activeImageModalUrl"
-        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-md"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 pt-safe pb-safe bg-[var(--scrim-overlay)] backdrop-blur-md"
         @click.self="closeImageModal"
       >
-        <div class="relative max-w-4xl max-h-[92vh] overflow-hidden rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl p-2.5 flex flex-col">
+        <div class="relative max-w-4xl w-full max-h-[90dvh] overflow-hidden rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] p-3 flex flex-col gap-3">
           <button
             type="button"
             @click="closeImageModal"
-            class="absolute top-4 end-4 p-2 rounded-full bg-black/70 hover:bg-black text-white transition z-10 cursor-pointer"
+            aria-label="إغلاق عرض الصورة"
+            class="absolute top-4 end-4 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-black/75 hover:bg-black text-white border border-white/15 transition z-10 cursor-pointer"
           >
-            <X class="w-5 h-5" />
+            <X class="w-5 h-5" aria-hidden="true" />
           </button>
-          <div class="flex-1 overflow-auto flex items-center justify-center">
-            <img :src="activeImageModalUrl" alt="عرض الصورة بالحجم الكامل" class="max-w-full max-h-[80vh] object-contain rounded-xl select-none" />
+          <div class="flex-1 min-h-0 overflow-auto flex items-center justify-center">
+            <img :src="activeImageModalUrl" alt="عرض الصورة بالحجم الكامل" class="max-w-full max-h-[75dvh] object-contain rounded-xl select-none" />
           </div>
-          <div class="pt-2 text-center">
-            <button
-              type="button"
-              @click="openExternalUrl(activeImageModalUrl)"
-              class="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 font-semibold cursor-pointer"
-            >
-              <span>فتح الصورة الأصلية</span>
-            </button>
+          <div class="flex justify-center">
+            <BaseButton variant="secondary" size="sm" @click="openExternalUrl(activeImageModalUrl)">
+              فتح الصورة الأصلية
+            </BaseButton>
           </div>
         </div>
       </div>

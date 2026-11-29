@@ -2,233 +2,225 @@
   <ion-page>
     <AppShellLayout>
       <!-- Top Hero Section -->
-      <div class="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+      <div class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div class="space-y-1.5">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-950/70 text-blue-300 border border-blue-800/60">
-                <Sparkles class="w-3.5 h-3.5 text-blue-400" />
+              <BaseBadge tone="primary">
+                <Sparkles class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>فريق العمل والصلاحيات</span>
-              </div>
-              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-3">
+              </BaseBadge>
+              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight flex flex-wrap items-center gap-3">
                 <span>فريق العمل والوكلاء</span>
-                <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono border border-slate-700">
-                  {{ stats.total }} أعضاء
-                </span>
+                <BaseBadge tone="neutral">{{ stats.total }} أعضاء</BaseBadge>
               </h1>
-              <p class="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
+              <p class="text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 أضف أعضاء الفريق ووكلاء الدعم وحدد أدوارهم والمتاجر المخصصة لهم مع عزل تام للبيانات.
               </p>
             </div>
 
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                @click="openCreateModal"
+            <div class="w-full md:w-auto">
+              <BaseButton
+                class="w-full md:w-auto"
                 :disabled="authStore.isReadOnly"
-                class="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-blue-600/25 transition w-full sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed"
+                @click="openCreateModal"
               >
-                <UserPlus class="w-4 h-4" />
+                <UserPlus class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>إضافة عضو جديد</span>
-              </button>
+              </BaseButton>
             </div>
           </div>
 
-          <!-- KPI Stats Grid -->
+          <!-- KPI Stats Grid (Semantic interactive buttons) -->
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-6">
-            <div
+            <button
+              type="button"
               @click="setRoleFilter('')"
-              class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 flex items-center justify-between cursor-pointer transition hover:border-slate-700"
-              :class="roleFilter === '' ? 'ring-1 ring-blue-500/50 border-blue-500/50' : ''"
+              class="min-h-[84px] text-start bg-[var(--bg-surface)] border rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer transition shadow-[var(--shadow-card)]"
+              :class="roleFilter === '' ? 'ring-2 ring-[var(--accent-soft)] border-[var(--accent-primary)]' : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
             >
-              <div class="space-y-0.5">
-                <span class="block text-[11px] font-semibold text-slate-400">إجمالي الفريق</span>
-                <span class="text-xl sm:text-2xl font-black text-white">{{ stats.total }}</span>
+              <div class="space-y-1 min-w-0">
+                <span class="block text-xs font-semibold text-[var(--text-secondary)]">إجمالي الفريق</span>
+                <span class="block text-2xl font-black text-[var(--text-primary)] font-mono">{{ stats.total }}</span>
               </div>
-              <div class="p-2 sm:p-2.5 rounded-xl bg-blue-950/60 text-blue-400 border border-blue-800/40 shrink-0">
-                <Users class="w-4 h-4 sm:w-5 sm:h-5" />
+              <div class="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-[var(--accent-primary)] border border-indigo-200 dark:border-indigo-500/30 shrink-0">
+                <Users class="w-5 h-5" aria-hidden="true" />
               </div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               @click="setRoleFilter('admin')"
-              class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 flex items-center justify-between cursor-pointer transition hover:border-slate-700"
-              :class="roleFilter === 'admin' ? 'ring-1 ring-purple-500/50 border-purple-500/50' : ''"
+              class="min-h-[84px] text-start bg-[var(--bg-surface)] border rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer transition shadow-[var(--shadow-card)]"
+              :class="roleFilter === 'admin' ? 'ring-2 ring-purple-500/30 border-purple-500' : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
             >
-              <div class="space-y-0.5">
-                <span class="block text-[11px] font-semibold text-purple-300">المسؤولين</span>
-                <span class="text-xl sm:text-2xl font-black text-white">{{ stats.admins }}</span>
+              <div class="space-y-1 min-w-0">
+                <span class="block text-xs font-semibold text-purple-700 dark:text-purple-300">المسؤولين</span>
+                <span class="block text-2xl font-black text-[var(--text-primary)] font-mono">{{ stats.admins }}</span>
               </div>
-              <div class="p-2 sm:p-2.5 rounded-xl bg-purple-950/60 text-purple-400 border border-purple-800/40 shrink-0">
-                <ShieldCheck class="w-4 h-4 sm:w-5 sm:h-5" />
+              <div class="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30 shrink-0">
+                <ShieldCheck class="w-5 h-5" aria-hidden="true" />
               </div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               @click="setRoleFilter('supervisor')"
-              class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 flex items-center justify-between cursor-pointer transition hover:border-slate-700"
-              :class="roleFilter === 'supervisor' ? 'ring-1 ring-amber-500/50 border-amber-500/50' : ''"
+              class="min-h-[84px] text-start bg-[var(--bg-surface)] border rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer transition shadow-[var(--shadow-card)]"
+              :class="roleFilter === 'supervisor' ? 'ring-2 ring-amber-500/30 border-amber-500' : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
             >
-              <div class="space-y-0.5">
-                <span class="block text-[11px] font-semibold text-amber-300">المشرفين</span>
-                <span class="text-xl sm:text-2xl font-black text-white">{{ stats.supervisors }}</span>
+              <div class="space-y-1 min-w-0">
+                <span class="block text-xs font-semibold text-amber-800 dark:text-amber-300">المشرفين</span>
+                <span class="block text-2xl font-black text-[var(--text-primary)] font-mono">{{ stats.supervisors }}</span>
               </div>
-              <div class="p-2 sm:p-2.5 rounded-xl bg-amber-950/60 text-amber-400 border border-amber-800/40 shrink-0">
-                <Shield class="w-4 h-4 sm:w-5 sm:h-5" />
+              <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0">
+                <Shield class="w-5 h-5" aria-hidden="true" />
               </div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               @click="setRoleFilter('agent')"
-              class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 flex items-center justify-between cursor-pointer transition hover:border-slate-700"
-              :class="roleFilter === 'agent' ? 'ring-1 ring-emerald-500/50 border-emerald-500/50' : ''"
+              class="min-h-[84px] text-start bg-[var(--bg-surface)] border rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer transition shadow-[var(--shadow-card)]"
+              :class="roleFilter === 'agent' ? 'ring-2 ring-emerald-500/30 border-emerald-500' : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
             >
-              <div class="space-y-0.5">
-                <span class="block text-[11px] font-semibold text-emerald-300">وكلاء الدعم</span>
-                <span class="text-xl sm:text-2xl font-black text-white">{{ stats.agents }}</span>
+              <div class="space-y-1 min-w-0">
+                <span class="block text-xs font-semibold text-emerald-700 dark:text-emerald-300">وكلاء الدعم</span>
+                <span class="block text-2xl font-black text-[var(--text-primary)] font-mono">{{ stats.agents }}</span>
               </div>
-              <div class="p-2 sm:p-2.5 rounded-xl bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 shrink-0">
-                <Headphones class="w-4 h-4 sm:w-5 sm:h-5" />
+              <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30 shrink-0">
+                <Headphones class="w-5 h-5" aria-hidden="true" />
               </div>
-            </div>
+            </button>
           </div>
         </div>
       </div>
 
       <!-- Main Content Area -->
-      <div class="py-5 sm:py-7 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 sm:space-y-6 w-full">
+      <div class="py-6 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 w-full">
         <!-- Read-only notice -->
         <div
           v-if="authStore.isReadOnly"
-          class="bg-amber-950/30 border border-amber-800/50 rounded-2xl p-3.5 text-xs text-amber-200 flex items-center gap-2"
+          class="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-4 text-sm text-amber-900 dark:text-amber-200 flex items-center gap-2.5"
         >
-          <Shield class="w-4 h-4 text-amber-400 shrink-0" />
+          <Shield class="w-5 h-5 text-amber-600 dark:text-amber-300 shrink-0" aria-hidden="true" />
           <span>الحساب في وضع القراءة فقط — لا يمكن تعديل أعضاء الفريق حالياً.</span>
         </div>
 
-        <!-- Search & Filters Bar -->
-        <div class="bg-slate-900/90 p-3 sm:p-4 rounded-2xl border border-slate-800 space-y-3">
+        <!-- Search & Filters Bar (Logical CSS Only) -->
+        <BaseCard class="space-y-3">
           <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div class="relative flex-1">
-              <Search class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
               <input
-                type="text"
+                type="search"
                 v-model="searchQuery"
                 @input="onSearchInput"
                 placeholder="ابحث بالاسم أو البريد الإلكتروني..."
-                class="w-full pr-10 pl-9 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                aria-label="بحث في أعضاء الفريق"
+                class="w-full min-h-[44px] ps-10 pe-12 py-2.5 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-soft)] transition"
               />
               <button
                 v-if="searchQuery"
                 type="button"
                 @click="clearSearch"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                aria-label="مسح البحث"
+                class="absolute end-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
               >
-                <X class="w-3.5 h-3.5" />
+                <X class="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div class="flex items-center gap-2">
-              <select
-                v-model="businessFilter"
-                @change="fetchTeam"
-                class="w-full sm:w-auto bg-slate-950 border border-slate-800 text-slate-200 text-xs sm:text-sm rounded-xl px-3 py-2.5 focus:border-blue-500 focus:outline-none cursor-pointer"
-              >
+            <div class="sm:w-56">
+              <BaseSelect v-model="businessFilter" @change="fetchTeam" aria-label="تصفية حسب المتجر">
                 <option value="">جميع المتاجر</option>
                 <option v-for="b in businesses" :key="b.id" :value="b.id">
                   {{ b.name }}
                 </option>
-              </select>
+              </BaseSelect>
             </div>
           </div>
 
-          <div class="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 text-xs">
+          <div class="flex items-center gap-2 overflow-x-auto pb-0.5 pt-0.5 text-sm">
             <button
               type="button"
               @click="setRoleFilter('')"
-              class="px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
+              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
               :class="roleFilter === ''
-                ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'"
+                ? 'bg-[var(--accent-primary)] text-white border-transparent shadow-xs'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
             >
               الكل ({{ stats.total }})
             </button>
             <button
               type="button"
               @click="setRoleFilter('admin')"
-              class="px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
+              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
               :class="roleFilter === 'admin'
-                ? 'bg-purple-600 text-white border-purple-500 shadow-sm'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-purple-300'"
+                ? 'bg-purple-600 text-white border-transparent shadow-xs'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
             >
               مسؤول ({{ stats.admins }})
             </button>
             <button
               type="button"
               @click="setRoleFilter('supervisor')"
-              class="px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
+              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
               :class="roleFilter === 'supervisor'
-                ? 'bg-amber-600 text-white border-amber-500 shadow-sm'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-amber-300'"
+                ? 'bg-amber-600 text-white border-transparent shadow-xs'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
             >
               مشرف ({{ stats.supervisors }})
             </button>
             <button
               type="button"
               @click="setRoleFilter('agent')"
-              class="px-3 py-1.5 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
+              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
               :class="roleFilter === 'agent'
-                ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-emerald-300'"
+                ? 'bg-emerald-600 text-white border-transparent shadow-xs'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
             >
               وكيل دعم ({{ stats.agents }})
             </button>
           </div>
-        </div>
+        </BaseCard>
 
         <!-- Loading State -->
-        <div v-if="loading && members.length === 0" class="flex justify-center py-12">
-          <Loader2 class="w-8 h-8 text-blue-500 animate-spin" />
-        </div>
+        <SkeletonLoader v-if="loading && members.length === 0" :rows="3" />
 
         <!-- Empty State -->
-        <div
+        <EmptyState
           v-else-if="members.length === 0"
-          class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-8 sm:p-12 text-center"
+          title="لا يوجد أعضاء مطابقين"
+          description="لم نجد أعضاء فريق يطابقون خيارات البحث أو التصفية الحالية."
         >
-          <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-blue-950/50 border border-blue-800/50 flex items-center justify-center text-blue-400">
-            <Users class="w-7 h-7" />
-          </div>
-          <h3 class="text-base sm:text-lg font-bold text-white mb-1">لا يوجد أعضاء مطابقين</h3>
-          <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-6">
-            لم نجد أعضاء فريق يطابقون خيارات البحث أو التصفية الحالية.
-          </p>
-          <button
-            type="button"
-            @click="openCreateModal"
-            :disabled="authStore.isReadOnly"
-            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition cursor-pointer disabled:opacity-50"
-          >
-            <UserPlus class="w-4 h-4" />
-            <span>إضافة عضو جديد</span>
-          </button>
-        </div>
+          <template #icon>
+            <Users class="w-6 h-6" aria-hidden="true" />
+          </template>
+          <template #action>
+            <BaseButton :disabled="authStore.isReadOnly" @click="openCreateModal">
+              <UserPlus class="w-4 h-4" aria-hidden="true" />
+              <span>إضافة عضو جديد</span>
+            </BaseButton>
+          </template>
+        </EmptyState>
 
         <!-- Responsive Members Grid Cards -->
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          <div
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          <BaseCard
             v-for="member in members"
             :key="member.id"
-            class="bg-slate-900/90 border rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition hover:border-slate-700 shadow-md relative"
-            :class="member.is_active ? 'border-slate-800' : 'border-rose-950/70 bg-slate-900/60 opacity-80'"
+            interactive
+            class="flex flex-col justify-between"
+            :class="member.is_active ? '' : 'border-rose-300 dark:border-rose-500/35 opacity-85'"
           >
             <div class="space-y-4">
               <div class="flex items-center justify-between gap-2">
                 <span
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border shadow-sm"
+                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold border"
                   :class="getRoleBadge(member.role).class"
                 >
-                  <component :is="getRoleBadge(member.role).icon" class="w-3.5 h-3.5" />
+                  <component :is="getRoleBadge(member.role).icon" class="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{{ getRoleBadge(member.role).label }}</span>
                 </span>
 
@@ -236,34 +228,34 @@
                   type="button"
                   @click="toggleMemberStatus(member)"
                   :disabled="authStore.isReadOnly || busyMemberId === member.id"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer disabled:opacity-50"
+                  class="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer disabled:opacity-50"
                   :class="member.is_active
-                    ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60 hover:bg-rose-950/40 hover:text-rose-300'
-                    : 'bg-rose-950/60 text-rose-300 border-rose-800/60 hover:bg-emerald-950/40 hover:text-emerald-300'"
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 dark:hover:bg-rose-500/15 dark:hover:text-rose-200 dark:hover:border-rose-500/30'
+                    : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 dark:hover:bg-emerald-500/15 dark:hover:text-emerald-200 dark:hover:border-emerald-500/30'"
                   :title="member.is_active ? 'انقر لتعطيل الحساب' : 'انقر لتفعيل الحساب'"
                 >
-                  <span class="w-2 h-2 rounded-full" :class="member.is_active ? 'bg-emerald-400' : 'bg-rose-400'"></span>
+                  <span class="w-2 h-2 rounded-full" :class="member.is_active ? 'bg-emerald-500' : 'bg-rose-500'"></span>
                   <span>{{ member.is_active ? 'نشط' : 'معطل' }}</span>
                 </button>
               </div>
 
-              <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-700 border border-slate-700 flex items-center justify-center text-white font-black text-sm shrink-0 uppercase shadow-md shadow-slate-950">
+              <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-primary)] font-black text-base shrink-0 uppercase">
                   {{ member.name?.charAt(0) || '؟' }}
                 </div>
                 <div class="min-w-0 flex-1">
-                  <h3 class="text-sm font-bold text-white truncate">{{ member.name }}</h3>
-                  <p class="text-xs text-slate-400 truncate text-right font-mono" dir="ltr">{{ member.email }}</p>
+                  <h2 class="text-base font-bold text-[var(--text-primary)] truncate">{{ member.name }}</h2>
+                  <p class="text-xs text-[var(--text-secondary)] truncate text-end font-mono mt-0.5" dir="ltr">{{ member.email }}</p>
                 </div>
               </div>
 
-              <div class="pt-3 border-t border-slate-800/80">
-                <div class="flex items-center justify-between text-[11px] font-semibold text-slate-400 mb-2">
+              <div class="pt-3.5 border-t border-[var(--border-subtle)]">
+                <div class="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)] mb-2.5">
                   <span class="flex items-center gap-1.5">
-                    <Store class="w-3.5 h-3.5 text-blue-400" />
+                    <Store class="w-4 h-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
                     <span>المتاجر المخصصة:</span>
                   </span>
-                  <span class="font-mono text-slate-300">
+                  <span class="font-mono text-[var(--text-primary)]">
                     {{ member.businesses ? member.businesses.length : 0 }} متجر
                   </span>
                 </div>
@@ -272,20 +264,20 @@
                   <span
                     v-for="b in member.businesses"
                     :key="b.id"
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/90 text-[11px] font-medium text-slate-200 border border-slate-700/60"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-elevated)] text-xs font-medium text-[var(--text-primary)] border border-[var(--border-subtle)]"
                   >
-                    <Building2 class="w-3 h-3 text-slate-400 shrink-0" />
-                    <span class="truncate max-w-[110px]">{{ b.name }}</span>
+                    <Building2 class="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
+                    <span class="truncate max-w-[120px]">{{ b.name }}</span>
                     <span
                       v-if="b.pivot?.role"
-                      class="text-[9px] px-1 py-0.5 rounded bg-slate-900/90 text-slate-400 font-bold shrink-0"
+                      class="text-xs px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] font-semibold shrink-0"
                     >
                       {{ roleShortLabel(b.pivot.role) }}
                     </span>
                   </span>
                   <span
                     v-if="!member.businesses || member.businesses.length === 0"
-                    class="text-[11px] text-rose-400 italic py-0.5"
+                    class="text-xs text-rose-600 dark:text-rose-300 py-0.5"
                   >
                     غير مخصص لأي متجر
                   </span>
@@ -293,224 +285,222 @@
               </div>
             </div>
 
-            <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                @click="openEditModal(member)"
+            <div class="mt-5 pt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2.5">
+              <BaseButton
+                variant="secondary"
+                class="flex-1"
                 :disabled="authStore.isReadOnly"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold border border-slate-700 transition cursor-pointer disabled:opacity-50"
+                @click="openEditModal(member)"
               >
-                <Edit2 class="w-3.5 h-3.5 text-blue-400" />
+                <Edit2 class="w-4 h-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
                 <span>تعديل الصلاحيات</span>
-              </button>
+              </BaseButton>
 
-              <button
-                type="button"
-                @click="deleteMember(member)"
+              <BaseButton
+                variant="danger"
                 :disabled="authStore.isReadOnly || busyMemberId === member.id"
-                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                @click="deleteMember(member)"
                 title="حذف العضو"
               >
-                <Trash2 class="w-3.5 h-3.5" />
+                <Trash2 class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>حذف</span>
-              </button>
+              </BaseButton>
             </div>
-          </div>
+          </BaseCard>
         </div>
       </div>
 
-      <!-- Add / Edit Member Modal -->
-      <Modal :show="showModal" @close="closeModal" max-width="lg">
-        <div class="p-5 sm:p-6 bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 max-h-[90vh] overflow-y-auto">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-4 mb-5">
-            <div class="flex items-center gap-2.5">
-              <div class="p-2 rounded-xl bg-blue-950/70 text-blue-400 border border-blue-800/50">
-                <UserPlus v-if="modalMode === 'create'" class="w-5 h-5" />
-                <Edit2 v-else class="w-5 h-5" />
-              </div>
-              <div>
-                <h2 class="text-base sm:text-lg font-extrabold text-white">
-                  {{ modalMode === 'create' ? 'إضافة عضو جديد للفريق' : 'تعديل صلاحيات العضو' }}
-                </h2>
-                <p class="text-[11px] text-slate-400">
-                  {{ modalMode === 'create' ? 'قم بإنشاء حساب موظف جديد وتحديد صلاحياته ومتاجره' : 'قم بتحديث بيانات الصلاحيات أو تفعيل / تعطيل الوصول للمتاجر' }}
-                </p>
-              </div>
+      <!-- Add / Edit Member Modal (Bottom Sheet on mobile) -->
+      <BaseModal :show="showModal" max-width="lg" @close="closeModal">
+        <template #header>
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-[var(--accent-primary)] border border-indigo-200 dark:border-indigo-500/30 shrink-0">
+              <UserPlus v-if="modalMode === 'create'" class="w-5 h-5" aria-hidden="true" />
+              <Edit2 v-else class="w-5 h-5" aria-hidden="true" />
             </div>
-            <button type="button" @click="closeModal" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
-              <X class="w-4 h-4" />
-            </button>
+            <div class="min-w-0">
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] truncate">
+                {{ modalMode === 'create' ? 'إضافة عضو جديد للفريق' : 'تعديل صلاحيات العضو' }}
+              </h2>
+              <p class="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+                {{ modalMode === 'create' ? 'قم بإنشاء حساب موظف جديد وتحديد صلاحياته ومتاجره' : 'قم بتحديث بيانات الصلاحيات أو تفعيل / تعطيل الوصول للمتاجر' }}
+              </p>
+            </div>
           </div>
+        </template>
 
-          <form @submit.prevent="submitForm" class="space-y-4">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <InputLabel for="member-name" value="الاسم الكامل" class="text-slate-300 mb-1" />
-                <TextInput
-                  id="member-name"
-                  v-model="form.name"
-                  type="text"
-                  class="w-full text-xs sm:text-sm bg-slate-950 border-slate-800 text-white"
-                  placeholder="مثال: أحمد محمد"
-                  required
-                />
-                <InputError :message="formErrors.name" class="mt-1" />
-              </div>
-
-              <div>
-                <InputLabel for="member-email" value="البريد الإلكتروني للدخول" class="text-slate-300 mb-1" />
-                <TextInput
-                  id="member-email"
-                  v-model="form.email"
-                  type="email"
-                  class="w-full text-xs sm:text-sm bg-slate-950 border-slate-800 text-white text-left"
-                  dir="ltr"
-                  placeholder="agent@store.com"
-                  required
-                />
-                <InputError :message="formErrors.email" class="mt-1" />
-              </div>
+        <form id="team-member-form" @submit.prevent="submitForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <InputLabel for="member-name" value="الاسم الكامل" class="mb-1.5" />
+              <TextInput
+                id="member-name"
+                v-model="form.name"
+                type="text"
+                placeholder="مثال: أحمد محمد"
+                :invalid="Boolean(formErrors.name)"
+                required
+              />
+              <InputError :message="formErrors.name" class="mt-1.5" />
             </div>
 
             <div>
-              <InputLabel
-                for="member-password"
-                :value="modalMode === 'create' ? 'كلمة المرور' : 'كلمة المرور (اتركه فارغاً للإبقاء على الحالية)'"
-                class="text-slate-300 mb-1"
-              />
+              <InputLabel for="member-email" value="البريد الإلكتروني للدخول" class="mb-1.5" />
               <TextInput
-                id="member-password"
-                v-model="form.password"
-                type="password"
-                class="w-full text-xs sm:text-sm bg-slate-950 border-slate-800 text-white text-left"
+                id="member-email"
+                v-model="form.email"
+                type="email"
+                class="text-start"
                 dir="ltr"
-                :required="modalMode === 'create'"
-                placeholder="••••••••"
+                placeholder="agent@store.com"
+                :invalid="Boolean(formErrors.email)"
+                required
               />
-              <InputError :message="formErrors.password" class="mt-1" />
+              <InputError :message="formErrors.email" class="mt-1.5" />
+            </div>
+          </div>
+
+          <div>
+            <InputLabel
+              for="member-password"
+              :value="modalMode === 'create' ? 'كلمة المرور' : 'كلمة المرور (اتركه فارغاً للإبقاء على الحالية)'"
+              class="mb-1.5"
+            />
+            <TextInput
+              id="member-password"
+              v-model="form.password"
+              type="password"
+              class="text-start"
+              dir="ltr"
+              :required="modalMode === 'create'"
+              :invalid="Boolean(formErrors.password)"
+              placeholder="••••••••"
+            />
+            <InputError :message="formErrors.password" class="mt-1.5" />
+          </div>
+
+          <!-- Business Assignments with Per-Store Role -->
+          <div class="pt-1">
+            <div class="flex items-center justify-between mb-2">
+              <InputLabel value="المتاجر والصلاحيات المخصصة لكل متجر" />
+              <span class="text-xs font-mono text-[var(--text-secondary)]">
+                تم اختيار: <strong class="text-[var(--accent-primary)]">{{ form.business_ids.length }}</strong> من {{ businesses.length }}
+              </span>
             </div>
 
-            <!-- Business Assignments with Per-Store Role -->
-            <div class="pt-1">
-              <div class="flex items-center justify-between mb-2">
-                <InputLabel value="المتاجر والصلاحيات المخصصة لكل متجر" class="text-slate-300" />
-                <span class="text-[11px] font-mono text-slate-400">
-                  تم اختيار: <strong class="text-blue-400">{{ form.business_ids.length }}</strong> من {{ businesses.length }}
-                </span>
-              </div>
+            <div class="bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3 max-h-60 overflow-y-auto space-y-2">
+              <div
+                v-for="b in businesses"
+                :key="b.id"
+                class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl border transition"
+                :class="form.business_ids.includes(b.id) ? 'bg-indigo-50/70 dark:bg-indigo-500/10 border-[var(--accent-primary)]/40' : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
+              >
+                <label class="flex items-center gap-3 cursor-pointer min-w-0 flex-1 min-h-[44px]">
+                  <input
+                    type="checkbox"
+                    :value="b.id"
+                    v-model="form.business_ids"
+                    @change="onStoreToggle(b.id)"
+                    class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-indigo-600 focus:ring-[var(--accent-soft)] w-5 h-5 shrink-0 cursor-pointer"
+                  />
+                  <span class="text-sm font-semibold text-[var(--text-primary)] truncate flex-1">{{ b.name }}</span>
+                </label>
 
-              <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 max-h-60 overflow-y-auto space-y-2">
-                <div
-                  v-for="b in businesses"
-                  :key="b.id"
-                  class="flex items-center justify-between gap-2 p-2.5 rounded-lg border transition"
-                  :class="form.business_ids.includes(b.id) ? 'bg-blue-950/20 border-blue-800/50' : 'border-slate-800/60 hover:bg-slate-900'"
+                <select
+                  v-if="form.business_ids.includes(b.id)"
+                  v-model="storeRoles[b.id]"
+                  @click.stop
+                  aria-label="دور العضو في المتجر"
+                  class="min-h-[44px] text-sm bg-[var(--bg-input)] border border-[var(--border-strong)] text-[var(--text-primary)] rounded-xl px-3 py-2 focus:border-[var(--accent-primary)] focus:outline-none shrink-0 cursor-pointer"
                 >
-                  <label class="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
-                    <input
-                      type="checkbox"
-                      :value="b.id"
-                      v-model="form.business_ids"
-                      @change="onStoreToggle(b.id)"
-                      class="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-blue-500 w-4 h-4 shrink-0"
-                    />
-                    <span class="text-xs font-semibold text-slate-200 truncate flex-1">{{ b.name }}</span>
-                  </label>
-
-                  <select
-                    v-if="form.business_ids.includes(b.id)"
-                    v-model="storeRoles[b.id]"
-                    @click.stop
-                    class="text-[11px] bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2 py-1 focus:border-blue-500 focus:outline-none shrink-0"
-                  >
-                    <option value="agent">وكيل دعم</option>
-                    <option value="supervisor">مشرف</option>
-                    <option value="admin">مسؤول</option>
-                  </select>
-                </div>
-
-                <p v-if="businesses.length === 0" class="text-xs text-slate-500 text-center py-2">
-                  لا توجد متاجر مسجلة لإضافتها.
-                </p>
+                  <option value="agent">وكيل دعم</option>
+                  <option value="supervisor">مشرف</option>
+                  <option value="admin">مسؤول</option>
+                </select>
               </div>
 
-              <!-- Quick Reference Role Legend -->
-              <div class="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div class="p-2 rounded-lg bg-purple-950/20 border border-purple-800/40 text-[10px]">
-                  <span class="font-bold text-purple-300 flex items-center gap-1">
-                    <ShieldCheck class="w-3 h-3" /> مسؤول:
-                  </span>
-                  <span class="text-slate-400">كل الصلاحيات (الإعدادات والفريق)</span>
-                </div>
-                <div class="p-2 rounded-lg bg-amber-950/20 border border-amber-800/40 text-[10px]">
-                  <span class="font-bold text-amber-300 flex items-center gap-1">
-                    <Shield class="w-3 h-3" /> مشرف:
-                  </span>
-                  <span class="text-slate-400">متابعة المحادثات والتوزيع</span>
-                </div>
-                <div class="p-2 rounded-lg bg-emerald-950/20 border border-emerald-800/40 text-[10px]">
-                  <span class="font-bold text-emerald-300 flex items-center gap-1">
-                    <Headphones class="w-3 h-3" /> وكيل دعم:
-                  </span>
-                  <span class="text-slate-400">المحادثات المسندة إليه فقط</span>
-                </div>
+              <p v-if="businesses.length === 0" class="text-sm text-[var(--text-secondary)] text-center py-3">
+                لا توجد متاجر مسجلة لإضافتها.
+              </p>
+            </div>
+
+            <!-- Quick Reference Role Legend -->
+            <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="p-2.5 rounded-xl bg-purple-50 dark:bg-purple-500/10 border border-purple-200 dark:border-purple-500/25 text-xs space-y-0.5">
+                <span class="font-bold text-purple-800 dark:text-purple-200 flex items-center gap-1.5">
+                  <ShieldCheck class="w-3.5 h-3.5" aria-hidden="true" /> مسؤول:
+                </span>
+                <span class="text-purple-700 dark:text-purple-300/90 block">كل الصلاحيات والإعدادات</span>
               </div>
-
-              <InputError :message="formErrors.assignments" class="mt-1" />
+              <div class="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 text-xs space-y-0.5">
+                <span class="font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
+                  <Shield class="w-3.5 h-3.5" aria-hidden="true" /> مشرف:
+                </span>
+                <span class="text-amber-700 dark:text-amber-300/90 block">متابعة المحادثات والتوزيع</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 text-xs space-y-0.5">
+                <span class="font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-1.5">
+                  <Headphones class="w-3.5 h-3.5" aria-hidden="true" /> وكيل دعم:
+                </span>
+                <span class="text-emerald-700 dark:text-emerald-300/90 block">المحادثات المسندة إليه فقط</span>
+              </div>
             </div>
 
-            <!-- Active Toggle (Edit Mode) -->
-            <div v-if="modalMode === 'edit'" class="pt-1">
-              <label class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer">
-                <div class="space-y-0.5">
-                  <span class="text-xs font-bold text-white flex items-center gap-2">
-                    <CheckCircle class="w-4 h-4 text-emerald-400" />
-                    تفعيل حساب العضو
-                  </span>
-                  <p class="text-[11px] text-slate-400">يستطيع الدخول للمنصة واستلام الرسائل عند التفعيل</p>
-                </div>
-                <input
-                  type="checkbox"
-                  v-model="form.is_active"
-                  class="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-blue-500 w-4 h-4"
-                />
-              </label>
-            </div>
+            <InputError :message="formErrors.assignments" class="mt-1.5" />
+          </div>
 
-            <!-- Modal Footer Buttons -->
-            <div class="pt-4 border-t border-slate-800 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                @click="closeModal"
-                class="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="processing || form.business_ids.length === 0"
-                class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
-              >
-                <Loader2 v-if="processing" class="w-4 h-4 animate-spin" />
-                <CheckCircle v-else class="w-4 h-4" />
-                <span>{{ processing ? 'جاري الحفظ...' : (modalMode === 'create' ? 'إضافة العضو' : 'حفظ التغييرات') }}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      </Modal>
+          <!-- Active Toggle (Edit Mode) -->
+          <div v-if="modalMode === 'edit'" class="pt-1">
+            <label class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] cursor-pointer min-h-[56px]">
+              <div class="space-y-0.5">
+                <span class="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <CheckCircle class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                  تفعيل حساب العضو
+                </span>
+                <p class="text-xs text-[var(--text-secondary)]">يستطيع الدخول للمنصة واستلام الرسائل عند التفعيل</p>
+              </div>
+              <input
+                type="checkbox"
+                v-model="form.is_active"
+                class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-indigo-600 focus:ring-[var(--accent-soft)] w-5 h-5 shrink-0 cursor-pointer"
+              />
+            </label>
+          </div>
+        </form>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="ghost" @click="closeModal">إلغاء</BaseButton>
+            <BaseButton
+              type="submit"
+              form="team-member-form"
+              :loading="processing"
+              :disabled="form.business_ids.length === 0"
+            >
+              <CheckCircle v-if="!processing" class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{{ processing ? 'جاري الحفظ...' : (modalMode === 'create' ? 'إضافة العضو' : 'حفظ التغييرات') }}</span>
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
     </AppShellLayout>
   </ion-page>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted } from 'vue';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
-import Modal from '@/components/Modal.vue';
 import InputError from '@/components/InputError.vue';
 import InputLabel from '@/components/InputLabel.vue';
 import TextInput from '@/components/TextInput.vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseCard from '@/components/ui/BaseCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import api from '@/services/api';
 import { useAuthStore } from '@/stores/auth';
 import { showToast, showConfirm } from '@/services/notifications';
@@ -607,19 +597,19 @@ const getRoleBadge = (role) => {
     case 'admin':
       return {
         label: 'مسؤول',
-        class: 'bg-purple-950/80 text-purple-300 border-purple-800/80',
+        class: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30',
         icon: ShieldCheck,
       };
     case 'supervisor':
       return {
         label: 'مشرف',
-        class: 'bg-amber-950/80 text-amber-300 border-amber-800/80',
+        class: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
         icon: Shield,
       };
     default:
       return {
         label: 'وكيل دعم',
-        class: 'bg-emerald-950/80 text-emerald-300 border-emerald-800/80',
+        class: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
         icon: Headphones,
       };
   }
@@ -766,7 +756,12 @@ const deleteMember = async (member) => {
   }
 };
 
+onIonViewWillEnter(() => {
+  document.title = 'فريق العمل والوكلاء - Vertex';
+});
+
 onMounted(() => {
+  document.title = 'فريق العمل والوكلاء - Vertex';
   fetchTeam();
 });
 

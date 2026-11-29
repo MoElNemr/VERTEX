@@ -6,6 +6,7 @@ import router from './router';
 import { registerApiHandlers } from './services/api';
 import { initNativePlatform } from './services/platform';
 import { useAuthStore } from './stores/auth';
+import { useThemeStore } from './stores/theme';
 import './assets/main.css';
 
 const app = createApp(App);
@@ -18,6 +19,7 @@ app.use(IonicVue, {
 app.use(router);
 
 const authStore = useAuthStore(pinia);
+const themeStore = useThemeStore(pinia);
 
 registerApiHandlers({
   onUnauthorized: async () => {
@@ -36,7 +38,11 @@ registerApiHandlers({
   },
 });
 
-router.isReady().then(async () => {
-  await initNativePlatform(router);
+async function bootstrap() {
+  await themeStore.init();
+  await router.isReady();
+  await initNativePlatform(router, themeStore.isDark);
   app.mount('#app');
-});
+}
+
+bootstrap();

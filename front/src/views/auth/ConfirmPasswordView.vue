@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { IonContent, IonPage } from '@ionic/vue';
+import { IonContent, IonPage, onIonViewWillEnter } from '@ionic/vue';
 import InputError from '@/components/InputError.vue';
 import InputLabel from '@/components/InputLabel.vue';
 import PrimaryButton from '@/components/PrimaryButton.vue';
@@ -9,6 +9,7 @@ import TextInput from '@/components/TextInput.vue';
 import GuestLayout from '@/layouts/GuestLayout.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
+import { ShieldAlert } from 'lucide-vue-next';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,9 +18,12 @@ const password = ref('');
 const processing = ref(false);
 const errors = ref({});
 
-onMounted(() => {
+function setPageTitle() {
   document.title = 'تأكيد كلمة المرور - Vertex';
-});
+}
+
+onIonViewWillEnter(setPageTitle);
+onMounted(setPageTitle);
 
 async function submit() {
   processing.value = true;
@@ -50,30 +54,34 @@ async function submit() {
   <ion-page>
     <ion-content :fullscreen="true">
       <GuestLayout>
-        <div class="mb-4 text-xs text-slate-300 leading-relaxed">
-          هذه منطقة محمية في النظام. يرجى تأكيد كلمة المرور للمتابعة.
+        <div class="mb-5 text-center space-y-2">
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+            <ShieldAlert class="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 class="text-xl font-bold text-[var(--text-primary)] tracking-tight">تأكيد كلمة المرور</h1>
+          <p class="text-sm text-[var(--text-secondary)] leading-relaxed">
+            هذه منطقة محمية في النظام. يرجى تأكيد كلمة المرور للمتابعة.
+          </p>
         </div>
 
         <form @submit.prevent="submit" class="space-y-4">
           <div>
-            <InputLabel for="password" value="كلمة المرور" class="!text-slate-300 !text-xs" />
+            <InputLabel for="password" value="كلمة المرور" class="mb-1.5" />
             <TextInput
               id="password"
               v-model="password"
               type="password"
-              class="mt-1.5 block w-full py-2.5 px-3.5 text-xs"
+              :invalid="Boolean(errors.password)"
               required
               autocomplete="current-password"
               autofocus
             />
-            <InputError class="mt-2" :message="errors.password" />
+            <InputError :message="errors.password" />
           </div>
 
-          <div class="flex justify-end">
-            <PrimaryButton :disabled="processing">
-              تأكيد
-            </PrimaryButton>
-          </div>
+          <PrimaryButton :loading="processing" :disabled="processing" class="w-full">
+            تأكيد
+          </PrimaryButton>
         </form>
       </GuestLayout>
     </ion-content>

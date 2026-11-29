@@ -1,11 +1,20 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import QRCode from 'qrcode';
 import ChannelGuideModal from '@/components/ChannelGuideModal.vue';
 import InputError from '@/components/InputError.vue';
+import InputLabel from '@/components/InputLabel.vue';
 import MetaAssetSelectorModal from '@/components/MetaAssetSelectorModal.vue';
+import TextInput from '@/components/TextInput.vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseCard from '@/components/ui/BaseCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import api from '@/services/api';
 import { showConfirm, showToast } from '@/services/notifications';
@@ -626,6 +635,12 @@ async function deleteRule(rule) {
   }
 }
 
+onIonViewWillEnter(() => {
+  document.title = business.value?.name
+    ? `إعدادات القنوات - ${business.value.name}`
+    : 'إعدادات القنوات والأتمتة - Vertex';
+});
+
 onMounted(() => {
   document.title = 'إعدادات القنوات والأتمتة - Vertex';
   loadChannels();
@@ -636,22 +651,20 @@ onMounted(() => {
   <ion-page>
     <AppShellLayout @business-switched="handleBusinessSwitch">
       <!-- Top Header & Navigation Tabs -->
-      <div class="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md">
+      <div class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-glass)] backdrop-blur-md">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-          <nav class="flex items-center gap-2 text-xs font-semibold text-slate-400 mb-3">
-            <router-link :to="{ name: 'businesses.index' }" class="hover:text-blue-400 transition">المتاجر</router-link>
-            <span class="text-slate-600">/</span>
-            <span class="text-slate-300">{{ business.name }}</span>
-            <span class="text-slate-600">/</span>
-            <span class="text-blue-400">إعدادات القنوات</span>
+          <nav class="flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--text-secondary)] mb-3" aria-label="مسار التنقل">
+            <router-link :to="{ name: 'businesses.index' }" class="hover:text-[var(--accent-primary)] transition">المتاجر</router-link>
+            <span class="text-[var(--text-muted)]" aria-hidden="true">/</span>
+            <span class="text-[var(--text-primary)]">{{ business.name }}</span>
+            <span class="text-[var(--text-muted)]" aria-hidden="true">/</span>
+            <span class="text-[var(--accent-primary)]">إعدادات القنوات</span>
           </nav>
 
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-950/60 text-blue-300 border border-blue-800/60 mb-2">
-                <span>متجر: {{ business.name }}</span>
-              </div>
-              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="space-y-1.5">
+              <BaseBadge tone="primary">متجر: {{ business.name }}</BaseBadge>
+              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 {{
                   activeTab === 'channels'
                     ? 'ربط القنوات والمنصات'
@@ -660,7 +673,7 @@ onMounted(() => {
                       : 'قواعد الرد الآلي المخصصة'
                 }}
               </h1>
-              <p class="mt-1 text-sm text-slate-400">
+              <p class="text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
                 {{
                   activeTab === 'channels'
                     ? `قم بربط وتفعيل حسابات واتساب، تيليجرام، فيسبوك، إنستجرام، وتيك توك لمتجر ${business.name}.`
@@ -671,54 +684,54 @@ onMounted(() => {
               </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                @click="openGuideModal('facebook')"
-                class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 transition whitespace-nowrap"
-              >
-                <HelpCircle class="w-4 h-4 shrink-0" />
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+              <BaseButton size="md" @click="openGuideModal('facebook')">
+                <HelpCircle class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>دليل وخطوات ربط القنوات</span>
-              </button>
+              </BaseButton>
 
               <router-link
                 v-if="authStore.isOwner"
                 :to="{ name: 'businesses.index' }"
-                class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition whitespace-nowrap"
+                class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition whitespace-nowrap"
               >
                 <span>العودة للمتاجر</span>
-                <ArrowRight class="w-4 h-4 shrink-0" />
+                <ArrowRight class="w-4 h-4 shrink-0" aria-hidden="true" />
               </router-link>
             </div>
           </div>
 
-          <!-- Section Tabs -->
-          <div class="mt-6 flex flex-wrap items-center gap-2 sm:gap-3 pt-2">
+          <!-- Section Tabs (Scrollable 44px+ strip on mobile) -->
+          <div class="mt-6 flex items-center gap-2 sm:gap-3 pt-1 overflow-x-auto" role="tablist" aria-label="تبويبات إعدادات القنوات">
             <button
               type="button"
               @click="activeTab = 'channels'"
-              class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap"
+              :aria-pressed="activeTab === 'channels'"
+              class="cursor-pointer min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition whitespace-nowrap shrink-0 rounded-t-xl"
               :class="activeTab === 'channels'
-                ? 'border-blue-500 text-blue-400 bg-blue-500/10 rounded-t-xl shadow-sm'
-                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 rounded-t-xl'"
+                ? 'border-indigo-600 dark:border-indigo-400 text-indigo-700 dark:text-indigo-300 bg-indigo-50/90 dark:bg-indigo-500/15'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
             >
-              <Layers class="w-4 h-4" />
+              <Layers class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>قنوات التواصل</span>
             </button>
 
             <button
               type="button"
               @click="activeTab = 'ai'"
-              class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap"
+              :aria-pressed="activeTab === 'ai'"
+              class="cursor-pointer min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition whitespace-nowrap shrink-0 rounded-t-xl"
               :class="activeTab === 'ai'
-                ? 'border-violet-500 text-violet-400 bg-violet-500/10 rounded-t-xl shadow-sm'
-                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 rounded-t-xl'"
+                ? 'border-violet-600 dark:border-violet-400 text-violet-700 dark:text-violet-300 bg-violet-50/90 dark:bg-violet-500/15'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
             >
-              <Sparkles class="w-4 h-4 text-violet-400" />
-              <span>المساعد الذكي والبرومبت (Groq AI)</span>
+              <Sparkles class="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" aria-hidden="true" />
+              <span>المساعد الذكي (Groq AI)</span>
               <span
-                class="px-2 py-0.5 text-[10px] rounded-full font-bold"
-                :class="aiForm.ai_enabled ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'"
+                class="px-2 py-0.5 text-xs rounded-full font-semibold border"
+                :class="aiForm.ai_enabled
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'"
               >
                 {{ aiForm.ai_enabled ? 'مفعل' : 'معطل' }}
               </span>
@@ -727,14 +740,15 @@ onMounted(() => {
             <button
               type="button"
               @click="activeTab = 'auto_reply'"
-              class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap"
+              :aria-pressed="activeTab === 'auto_reply'"
+              class="cursor-pointer min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition whitespace-nowrap shrink-0 rounded-t-xl"
               :class="activeTab === 'auto_reply'
-                ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10 rounded-t-xl shadow-sm'
-                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 rounded-t-xl'"
+                ? 'border-emerald-600 dark:border-emerald-400 text-emerald-700 dark:text-emerald-300 bg-emerald-50/90 dark:bg-emerald-500/15'
+                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
             >
-              <Zap class="w-4 h-4 text-emerald-400" />
-              <span>الردود الآلية الثابتة (Auto-Reply)</span>
-              <span class="px-2 py-0.5 text-[10px] rounded-full font-bold bg-slate-800 text-slate-400 border border-slate-700">
+              <Zap class="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" aria-hidden="true" />
+              <span>الردود الآلية (Auto-Reply)</span>
+              <span class="px-2 py-0.5 text-xs rounded-full font-semibold bg-[var(--bg-elevated)] text-[var(--text-secondary)] border border-[var(--border-subtle)]" dir="ltr">
                 {{ autoReplyRules.length }}
               </span>
             </button>
@@ -742,1059 +756,961 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-if="loading" class="py-16 flex items-center justify-center text-xs text-slate-400 gap-2">
-        <Loader2 class="w-4 h-4 animate-spin text-blue-400" />
-        <span>جاري تحميل إعدادات القنوات والذكاء الاصطناعي...</span>
+      <div v-if="loading" class="py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+        <SkeletonLoader :rows="4" />
       </div>
 
-      <div v-else class="py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+      <div v-else class="py-6 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
         <!-- ================= TAB 1: CHANNELS ================= -->
         <template v-if="activeTab === 'channels'">
-          <div class="mb-6 p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-blue-950/70 via-slate-900 to-indigo-950/70 border border-blue-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
-            <div class="flex items-center gap-3.5">
-              <div class="w-11 h-11 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30 flex items-center justify-center shrink-0">
-                <HelpCircle class="w-6 h-6 text-blue-400" />
+          <BaseCard class="mb-6 bg-gradient-to-br from-indigo-50/90 via-[var(--bg-surface)] to-sky-50/70 dark:from-indigo-950/45 dark:via-[var(--bg-surface)] dark:to-sky-950/35 border-indigo-200 dark:border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5">
+              <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 flex items-center justify-center shrink-0">
+                <HelpCircle class="w-6 h-6" aria-hidden="true" />
               </div>
               <div>
-                <h4 class="text-sm font-bold text-white flex items-center gap-2">
-                  <span>دليل وخطوات ربط القنوات والمنصات (شرح خطوة بخطوة)</span>
-                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold border border-blue-500/30">دليل مصور</span>
-                </h4>
-                <p class="text-xs text-slate-300 mt-0.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">دليل وخطوات ربط القنوات والمنصات</h2>
+                  <BaseBadge tone="primary">دليل تفصيلي</BaseBadge>
+                </div>
+                <p class="text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">
                   تعرف على خطوات ربط واتساب، تيليجرام، فيسبوك، إنستجرام، وتيك توك عبر OAuth 2.0 وتفعيل الرد التلقائي.
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              @click="openGuideModal('facebook')"
-              class="shrink-0 cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/30 transition"
-            >
-              <HelpCircle class="w-4 h-4" />
-              <span>فتح دليل الربط التفصيلي</span>
-            </button>
-          </div>
+            <BaseButton class="w-full sm:w-auto shrink-0" @click="openGuideModal('facebook')">
+              <HelpCircle class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>فتح دليل الربط</span>
+            </BaseButton>
+          </BaseCard>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <!-- 1. WhatsApp Card -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <BaseCard class="flex flex-col justify-between">
               <div>
-                <div class="flex items-start justify-between gap-4">
-                  <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-xl bg-slate-800 text-slate-200 flex items-center justify-center font-bold border border-slate-700">
-                      <MessageCircle class="w-6 h-6" />
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25 flex items-center justify-center shrink-0">
+                      <MessageCircle class="w-6 h-6" aria-hidden="true" />
                     </div>
-                    <div>
-                      <h3 class="font-bold text-base text-white">واتساب (WhatsApp)</h3>
-                      <p class="text-xs text-slate-400">ربط مباشر بـ QR أو كود الاقتران عبر Baileys</p>
+                    <div class="min-w-0">
+                      <h3 class="font-semibold text-base sm:text-lg text-[var(--text-primary)]">واتساب (WhatsApp)</h3>
+                      <p class="text-xs text-[var(--text-secondary)] mt-0.5">ربط مباشر بـ QR أو كود الاقتران عبر Baileys</p>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       @click="openGuideModal('whatsapp')"
-                      class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition"
+                      class="cursor-pointer min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition"
                     >
-                      <HelpCircle class="w-3.5 h-3.5 text-emerald-400" />
+                      <HelpCircle class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                       <span>طريقة الربط</span>
                     </button>
-                    <span
-                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
-                      :class="whatsapp?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                    >
-                      <span class="w-1.5 h-1.5 rounded-full" :class="whatsapp?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
-                      <span>{{ whatsapp?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}</span>
-                    </span>
+                    <BaseBadge :tone="whatsapp?.status === 'connected' ? 'success' : 'neutral'" dot :pulse="whatsapp?.status === 'connected'">
+                      {{ whatsapp?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}
+                    </BaseBadge>
                   </div>
                 </div>
 
-                <div v-if="whatsapp?.status !== 'connected'" class="mt-4 flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                <div v-if="whatsapp?.status !== 'connected'" class="mt-5 flex items-center bg-[var(--bg-elevated)] p-1 rounded-xl border border-[var(--border-subtle)] text-sm">
                   <button
                     type="button"
                     @click="connectMode = 'qr'"
-                    class="flex-1 py-2 px-3 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                    :class="connectMode === 'qr' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                    :aria-pressed="connectMode === 'qr'"
+                    class="flex-1 min-h-[44px] py-2 px-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 cursor-pointer"
+                    :class="connectMode === 'qr' ? 'bg-[var(--accent-primary)] text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                   >
-                    <QrCode class="w-3.5 h-3.5" />
+                    <QrCode class="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>مسح رمز QR</span>
                   </button>
                   <button
                     type="button"
                     @click="connectMode = 'phone'"
-                    class="flex-1 py-2 px-3 rounded-lg font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
-                    :class="connectMode === 'phone' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                    :aria-pressed="connectMode === 'phone'"
+                    class="flex-1 min-h-[44px] py-2 px-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 cursor-pointer"
+                    :class="connectMode === 'phone' ? 'bg-[var(--accent-primary)] text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                   >
-                    <Smartphone class="w-3.5 h-3.5" />
-                    <span>كود الربط برقم الهاتف</span>
+                    <Smartphone class="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>كود برقم الهاتف</span>
                   </button>
                 </div>
 
-                <div class="mt-4 p-6 rounded-xl bg-slate-950 border border-slate-800/80 text-center">
-                  <div v-if="whatsapp?.status === 'connected'" class="space-y-3">
-                    <div class="inline-flex p-3 rounded-full bg-slate-900 text-emerald-400 border border-emerald-800/50">
-                      <CheckCircle2 class="w-8 h-8" />
+                <div class="mt-4 p-5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center">
+                  <div v-if="whatsapp?.status === 'connected'" class="space-y-3 py-2">
+                    <div class="inline-flex p-3.5 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
+                      <CheckCircle2 class="w-8 h-8" aria-hidden="true" />
                     </div>
-                    <h4 class="font-bold text-white text-base">واتساب متصل ويعمل لايف</h4>
-                    <p class="text-xs text-slate-400 font-mono">{{ whatsapp.phone_number || 'الرقم متصل' }}</p>
+                    <h4 class="font-semibold text-[var(--text-primary)] text-base">واتساب متصل ويعمل لايف</h4>
+                    <p class="text-sm text-[var(--text-secondary)] font-mono" dir="ltr">{{ whatsapp.phone_number || 'الرقم متصل' }}</p>
                   </div>
 
                   <div v-else-if="connectMode === 'qr'">
                     <div v-if="qrCodeData && renderedLocalQr" class="space-y-3 py-1">
-                      <div class="bg-white p-3 rounded-2xl inline-block shadow-lg border border-slate-700">
+                      <div class="bg-white p-3 rounded-2xl inline-block shadow-md border border-[var(--border-subtle)]">
                         <img :src="renderedLocalQr" alt="WhatsApp QR Code" class="w-48 h-48 object-contain rounded-xl" />
                       </div>
-                      <div class="flex items-center justify-center gap-2 text-[11px] text-emerald-400">
-                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                      <div class="flex items-center justify-center gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping"></span>
                         <span>نراقب حالة المسح تلقائياً...</span>
                       </div>
-                      <p class="text-xs text-slate-300 max-w-sm mx-auto leading-relaxed">
-                        افتح تطبيق واتساب بهاتفك &gt; <strong>الأجهزة المرتبطة</strong> &gt; <strong>ربط جهاز</strong>، ثم امسح الرمز.
+                      <p class="text-sm text-[var(--text-secondary)] max-w-sm mx-auto leading-relaxed">
+                        افتح تطبيق واتساب بهاتفك &gt; <strong class="text-[var(--text-primary)]">الأجهزة المرتبطة</strong> &gt; <strong class="text-[var(--text-primary)]">ربط جهاز</strong>، ثم امسح الرمز.
                       </p>
                     </div>
 
                     <div v-else class="space-y-4 py-2">
-                      <div class="inline-flex p-4 rounded-2xl bg-slate-900 border border-slate-800 text-slate-300">
-                        <QrCode class="w-12 h-12 text-slate-300" />
+                      <div class="inline-flex p-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                        <QrCode class="w-12 h-12" aria-hidden="true" />
                       </div>
-                      <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
+                      <p class="text-sm text-[var(--text-secondary)] max-w-sm mx-auto leading-relaxed">
                         اضغط لتوليد رمز QR ومسحه من تطبيق واتساب بهاتفك في ثوانٍ.
                       </p>
-                      <p v-if="qrErrorMessage" class="text-xs text-rose-400 mt-2">{{ qrErrorMessage }}</p>
+                      <p v-if="qrErrorMessage" role="alert" class="text-xs font-medium text-rose-600 dark:text-rose-300 mt-2">{{ qrErrorMessage }}</p>
                     </div>
                   </div>
 
                   <div v-else class="space-y-4 py-1 text-start">
                     <div v-if="pairingCode" class="space-y-4 text-center">
-                      <p class="text-xs text-slate-400">أدخل هذا الكود داخل تطبيق واتساب على هاتفك:</p>
-                      <div class="inline-flex items-center gap-3 bg-slate-900 border border-blue-500/50 p-4 rounded-2xl">
-                        <span class="font-mono text-2xl font-black text-blue-400 tracking-widest">{{ pairingCode }}</span>
+                      <p class="text-sm text-[var(--text-secondary)]">أدخل هذا الكود داخل تطبيق واتساب على هاتفك:</p>
+                      <div class="inline-flex items-center gap-3 bg-[var(--bg-surface)] border border-indigo-300 dark:border-indigo-500/40 p-4 rounded-2xl">
+                        <span class="font-mono text-2xl font-black text-[var(--accent-primary)]" dir="ltr">{{ pairingCode }}</span>
                         <button
                           type="button"
                           @click="copyPairingCode"
-                          class="cursor-pointer p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                          class="cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-input)] text-[var(--text-primary)] border border-[var(--border-subtle)] transition"
                           title="نسخ الكود"
+                          aria-label="نسخ كود الاقتران"
                         >
-                          <Check v-if="codeCopied" class="w-5 h-5 text-emerald-400" />
-                          <Copy v-else class="w-5 h-5" />
+                          <Check v-if="codeCopied" class="w-5 h-5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                          <Copy v-else class="w-5 h-5" aria-hidden="true" />
                         </button>
                       </div>
-                      <div class="text-xs text-slate-300 max-w-sm mx-auto space-y-1">
-                        <p>1. افتح واتساب &gt; <strong>الأجهزة المرتبطة</strong> &gt; <strong>ربط جهاز</strong></p>
-                        <p>2. اضغط على <strong>الربط برقم الهاتف بدلاً من ذلك</strong></p>
+                      <div class="text-sm text-[var(--text-secondary)] max-w-sm mx-auto space-y-1.5 leading-relaxed">
+                        <p>1. افتح واتساب &gt; <strong class="text-[var(--text-primary)]">الأجهزة المرتبطة</strong> &gt; <strong class="text-[var(--text-primary)]">ربط جهاز</strong></p>
+                        <p>2. اضغط على <strong class="text-[var(--text-primary)]">الربط برقم الهاتف بدلاً من ذلك</strong></p>
                         <p>3. اكتب الكود المعروض أعلاه وسيتصل حسابك فوراً!</p>
                       </div>
                     </div>
 
                     <div v-else class="space-y-3">
-                      <label class="block text-xs font-medium text-slate-300">
+                      <label for="wa-phone" class="block text-sm font-medium text-[var(--text-primary)]">
                         رقم الهاتف (مع مفتاح الدولة بدون أصفار إضافية):
                       </label>
                       <input
+                        id="wa-phone"
                         v-model="phoneNumber"
-                        type="text"
+                        type="tel"
                         dir="ltr"
                         placeholder="201012345678"
-                        class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 font-mono focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                        class="w-full min-h-[44px] bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl px-4 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] font-mono focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-indigo-500/25"
                       />
-                      <p class="text-[11px] text-slate-400">
-                        مثال لمصر: <span class="font-mono text-slate-300">2010xxxxxxxx</span> | السعودية: <span class="font-mono text-slate-300">9665xxxxxxxx</span>
+                      <p class="text-xs text-[var(--text-secondary)]">
+                        مثال لمصر: <span class="font-mono text-[var(--text-primary)]" dir="ltr">2010xxxxxxxx</span> | السعودية: <span class="font-mono text-[var(--text-primary)]" dir="ltr">9665xxxxxxxx</span>
                       </p>
-                      <p v-if="pairingError" class="text-xs text-rose-400">{{ pairingError }}</p>
+                      <p v-if="pairingError" role="alert" class="text-xs font-medium text-rose-600 dark:text-rose-300">{{ pairingError }}</p>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div class="mt-6 pt-5 border-t border-slate-800 flex items-center justify-between">
-                <button
+              <div class="mt-6 pt-5 border-t border-[var(--border-subtle)]">
+                <BaseButton
                   v-if="whatsapp?.status !== 'connected' && connectMode === 'qr'"
-                  type="button"
-                  :disabled="isGeneratingQr"
+                  block
+                  :loading="isGeneratingQr"
                   @click="generateWhatsAppQr"
-                  class="cursor-pointer w-full py-3 px-4 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition flex items-center justify-center gap-2 shadow-sm"
                 >
-                  <Loader2 v-if="isGeneratingQr" class="w-4 h-4 animate-spin" />
-                  <RefreshCw v-else-if="qrCodeData" class="w-4 h-4" />
-                  <QrCode v-else class="w-4 h-4" />
+                  <RefreshCw v-if="!isGeneratingQr && qrCodeData" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <QrCode v-else-if="!isGeneratingQr" class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{{ isGeneratingQr ? 'جاري الاتصال وتوليد الرمز...' : qrCodeData ? 'تحديث رمز الـ QR يدوياً' : 'توليد كود الـ QR للربط' }}</span>
-                </button>
+                </BaseButton>
 
-                <button
+                <BaseButton
                   v-else-if="whatsapp?.status !== 'connected' && connectMode === 'phone'"
-                  type="button"
-                  :disabled="isRequestingPairingCode"
+                  block
+                  :loading="isRequestingPairingCode"
                   @click="requestPairingCode"
-                  class="cursor-pointer w-full py-3 px-4 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition flex items-center justify-center gap-2 shadow-sm"
                 >
-                  <Loader2 v-if="isRequestingPairingCode" class="w-4 h-4 animate-spin" />
-                  <Smartphone v-else class="w-4 h-4" />
+                  <Smartphone v-if="!isRequestingPairingCode" class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{{ isRequestingPairingCode ? 'جاري طلب الكود من واتساب...' : pairingCode ? 'طلب كود جديد' : 'الحصول على كود الربط' }}</span>
-                </button>
+                </BaseButton>
 
-                <button
+                <BaseButton
                   v-else
-                  type="button"
+                  variant="danger"
+                  block
                   @click="disconnectChannel('whatsapp', 'قناة واتساب')"
-                  class="cursor-pointer py-2 px-3 text-xs font-bold text-rose-400 hover:bg-rose-950/40 rounded-xl transition"
                 >
                   فصل الاتصال
-                </button>
+                </BaseButton>
               </div>
-            </div>
+            </BaseCard>
 
             <!-- 2. Telegram Card -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <BaseCard class="flex flex-col justify-between">
               <div>
-                <div class="flex items-start justify-between gap-4">
-                  <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-xl bg-slate-800 text-slate-200 flex items-center justify-center font-bold border border-slate-700">
-                      <Send class="w-6 h-6" />
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 border border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/25 flex items-center justify-center shrink-0">
+                      <Send class="w-6 h-6" aria-hidden="true" />
                     </div>
-                    <div>
-                      <h3 class="font-bold text-base text-white">تيليجرام (Telegram)</h3>
-                      <p class="text-xs text-slate-400">ربط فوري وتلقائي عبر Webhook</p>
+                    <div class="min-w-0">
+                      <h3 class="font-semibold text-base sm:text-lg text-[var(--text-primary)]">تيليجرام (Telegram)</h3>
+                      <p class="text-xs text-[var(--text-secondary)] mt-0.5">ربط فوري وتلقائي عبر Webhook</p>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       @click="openGuideModal('telegram')"
-                      class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition"
+                      class="cursor-pointer min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition"
                     >
-                      <HelpCircle class="w-3.5 h-3.5 text-sky-400" />
+                      <HelpCircle class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
                       <span>طريقة الربط</span>
                     </button>
-                    <span
-                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
-                      :class="telegram?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                    >
-                      <span class="w-1.5 h-1.5 rounded-full" :class="telegram?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
-                      <span>{{ telegram?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}</span>
-                    </span>
+                    <BaseBadge :tone="telegram?.status === 'connected' ? 'success' : 'neutral'" dot :pulse="telegram?.status === 'connected'">
+                      {{ telegram?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}
+                    </BaseBadge>
                   </div>
                 </div>
 
                 <div class="mt-6">
-                  <div v-if="telegram?.status === 'connected'" class="p-5 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                  <div v-if="telegram?.status === 'connected'" class="p-5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <span class="text-xs text-slate-500 block">البوت المتصل:</span>
-                      <span class="font-bold text-sm text-blue-400">@{{ telegram.bot_username }}</span>
+                      <span class="text-xs text-[var(--text-secondary)] block">البوت المتصل:</span>
+                      <span class="font-bold text-base text-sky-600 dark:text-sky-300 font-mono" dir="ltr">@{{ telegram.bot_username }}</span>
                     </div>
-                    <button
-                      type="button"
-                      @click="disconnectChannel('telegram', 'بوت تيليجرام')"
-                      class="cursor-pointer text-xs font-bold text-rose-400 hover:underline"
-                    >
+                    <BaseButton variant="danger" size="sm" @click="disconnectChannel('telegram', 'بوت تيليجرام')">
                       فصل البوت
-                    </button>
+                    </BaseButton>
                   </div>
 
                   <form v-else @submit.prevent="connectTelegram" class="space-y-4">
                     <div>
-                      <label for="bot_token" class="block text-xs font-bold text-slate-300">
-                        رمز البوت (Telegram Bot Token)
-                      </label>
-                      <input
+                      <InputLabel for="bot_token" value="رمز البوت (Telegram Bot Token)" />
+                      <TextInput
                         id="bot_token"
                         v-model="telegramBotToken"
                         type="text"
                         dir="ltr"
                         autocomplete="off"
-                        class="mt-1.5 block w-full rounded-xl text-xs font-mono px-3.5 py-3 bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                        class="mt-1.5 font-mono"
+                        :invalid="Boolean(telegramErrors.bot_token)"
                         placeholder="7123456789:AAH7Xxxxx..."
                         required
                       />
                       <InputError class="mt-1.5" :message="telegramErrors.bot_token" />
-                      <p class="text-[11px] text-slate-500 mt-1.5">احصل على التوكن من خلال محادثة @BotFather داخل تيليجرام.</p>
+                      <p class="text-xs text-[var(--text-secondary)] mt-1.5">احصل على التوكن من خلال محادثة <span dir="ltr" class="font-mono text-[var(--text-primary)]">@BotFather</span> داخل تيليجرام.</p>
                     </div>
-                    <button
-                      type="submit"
-                      :disabled="telegramProcessing"
-                      class="cursor-pointer w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-xl text-xs font-bold transition shadow-sm disabled:opacity-50"
-                    >
-                      <Loader2 v-if="telegramProcessing" class="w-4 h-4 animate-spin" />
-                      <span>اختبار التوكن وتفعيل البوت</span>
-                    </button>
+                    <BaseButton type="submit" block :loading="telegramProcessing">
+                      اختبار التوكن وتفعيل البوت
+                    </BaseButton>
                   </form>
                 </div>
               </div>
-            </div>
+            </BaseCard>
 
             <!-- 3. Facebook Card (1-Click OAuth ONLY) -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <BaseCard class="flex flex-col justify-between">
               <div>
-                <div class="flex items-start justify-between gap-4">
-                  <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-xl bg-[#1877F2]/10 text-[#1877F2] flex items-center justify-center font-bold border border-[#1877F2]/20">
-                      <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl bg-[#1877F2]/10 text-[#1877F2] border border-[#1877F2]/25 dark:bg-[#1877F2]/15 dark:text-blue-400 dark:border-[#1877F2]/30 flex items-center justify-center shrink-0">
+                      <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                       </svg>
                     </div>
-                    <div>
-                      <h3 class="font-bold text-base text-white">صفحة فيسبوك (Facebook)</h3>
-                      <p class="text-xs text-slate-400">استقبال الرسائل والـ Comment-to-DM</p>
+                    <div class="min-w-0">
+                      <h3 class="font-semibold text-base sm:text-lg text-[var(--text-primary)]">صفحة فيسبوك (Facebook)</h3>
+                      <p class="text-xs text-[var(--text-secondary)] mt-0.5">استقبال الرسائل والـ Comment-to-DM</p>
                     </div>
                   </div>
-                  <span
-                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
-                    :class="facebook?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                  >
-                    <span class="w-1.5 h-1.5 rounded-full" :class="facebook?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
-                    <span>{{ facebook?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}</span>
-                  </span>
+                  <BaseBadge :tone="facebook?.status === 'connected' ? 'success' : 'neutral'" dot :pulse="facebook?.status === 'connected'">
+                    {{ facebook?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}
+                  </BaseBadge>
                 </div>
 
                 <div class="mt-6">
-                  <div v-if="facebook?.status === 'connected'" class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-4">
-                    <div class="flex items-center justify-between">
-                      <div class="flex items-center gap-3">
+                  <div v-if="facebook?.status === 'connected'" class="p-5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-4">
+                    <div class="flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-3 min-w-0">
                         <img
                           v-if="facebook.avatar_url"
                           :src="facebook.avatar_url"
                           :alt="facebook.page_name"
-                          class="w-11 h-11 rounded-full object-cover border border-blue-500/40 bg-slate-800"
+                          class="w-12 h-12 rounded-full object-cover border border-indigo-300 dark:border-indigo-500/40 bg-[var(--bg-surface)] shrink-0"
                         />
                         <div
                           v-else
-                          class="w-11 h-11 rounded-full bg-blue-600/20 text-[#1877F2] flex items-center justify-center font-bold text-base border border-blue-500/30"
+                          class="w-12 h-12 rounded-full bg-[#1877F2]/10 text-[#1877F2] dark:text-blue-400 flex items-center justify-center font-bold text-base border border-[#1877F2]/25 shrink-0"
                         >
                           {{ facebook.page_name?.charAt(0) || 'F' }}
                         </div>
-                        <div>
-                          <span class="text-[11px] text-slate-500 block">الصفحة المربوطة:</span>
-                          <span class="font-bold text-sm text-blue-400">{{ facebook.page_name }}</span>
-                          <span class="text-[10px] text-slate-500 block font-mono">ID: {{ facebook.page_id }}</span>
+                        <div class="min-w-0">
+                          <span class="text-xs text-[var(--text-secondary)] block">الصفحة المربوطة:</span>
+                          <span class="font-bold text-sm text-[var(--accent-primary)] block truncate">{{ facebook.page_name }}</span>
+                          <span class="text-xs text-[var(--text-muted)] block font-mono" dir="ltr">ID: {{ facebook.page_id }}</span>
                         </div>
                       </div>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-950/80 text-blue-300 border border-blue-800 shrink-0">
-                        <ShieldCheck class="w-3 h-3 text-blue-400" />
+                      <BaseBadge tone="primary" class="shrink-0">
+                        <ShieldCheck class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>نشط</span>
-                      </span>
+                      </BaseBadge>
                     </div>
 
-                    <div class="flex items-center justify-between pt-3 border-t border-slate-800/80 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--border-subtle)] text-sm">
                       <button
                         type="button"
                         :disabled="connectingMeta"
                         @click="connectMetaOAuth"
-                        class="cursor-pointer font-bold text-blue-400 hover:text-blue-300 hover:underline flex items-center gap-1.5"
+                        class="cursor-pointer min-h-[44px] px-3 rounded-xl font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:text-indigo-200 dark:hover:bg-indigo-500/10 flex items-center gap-1.5 transition"
                       >
-                        <RefreshCw class="w-3.5 h-3.5" />
+                        <RefreshCw class="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>إعادة الربط / تغيير الصفحة</span>
                       </button>
                       <button
                         type="button"
                         @click="disconnectChannel('facebook', 'صفحة فيسبوك')"
-                        class="cursor-pointer font-bold text-rose-400 hover:underline"
+                        class="cursor-pointer min-h-[44px] px-3 rounded-xl font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:text-rose-200 dark:hover:bg-rose-500/10 transition"
                       >
                         فصل القناة
                       </button>
                     </div>
                   </div>
 
-                  <div v-else class="p-6 rounded-xl bg-slate-950 border border-slate-800 text-center space-y-4">
-                    <div class="w-12 h-12 mx-auto rounded-full bg-[#1877F2]/10 text-[#1877F2] flex items-center justify-center">
-                      <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24">
+                  <div v-else class="p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-4">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-[#1877F2]/10 text-[#1877F2] dark:text-blue-400 flex items-center justify-center">
+                      <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                       </svg>
                     </div>
                     <div>
-                      <h4 class="text-sm font-bold text-white">ربط فيسبوك عبر Meta OAuth 2.0</h4>
-                      <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
+                      <h4 class="text-sm font-semibold text-[var(--text-primary)]">ربط فيسبوك عبر Meta OAuth 2.0</h4>
+                      <p class="text-sm text-[var(--text-secondary)] mt-1 max-w-sm mx-auto leading-relaxed">
                         اربط صفحة فيسبوك الرسمية وحساب إنستجرام للأعمال المرتبط بها بأمان بضغطة زر واحدة.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      :disabled="connectingMeta"
-                      @click="connectMetaOAuth"
-                      class="cursor-pointer w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-[#1877F2] hover:bg-[#166fe5] transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 disabled:opacity-50"
-                    >
-                      <Loader2 v-if="connectingMeta" class="w-4 h-4 animate-spin" />
-                      <span>ربط فيسبوك وإنستجرام عبر Meta</span>
-                    </button>
+                    <BaseButton block :loading="connectingMeta" @click="connectMetaOAuth">
+                      ربط فيسبوك وإنستجرام عبر Meta
+                    </BaseButton>
                   </div>
 
                   <!-- Facebook Comment-to-DM -->
-                  <div v-if="facebook?.status === 'connected'" class="mt-4 p-4 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-4">
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                      <div class="flex items-center gap-2">
-                        <MessageCircle class="w-4 h-4 text-blue-400" />
-                        <h4 class="text-xs font-bold text-slate-200">الرد التلقائي على التعليقات (Comment-to-DM)</h4>
+                  <div v-if="facebook?.status === 'connected'" class="mt-4 p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-4">
+                    <div class="flex items-center justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <MessageCircle class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+                        <h4 class="text-sm font-semibold text-[var(--text-primary)]">الرد التلقائي على التعليقات (Comment-to-DM)</h4>
                       </div>
-                      <label class="relative inline-flex items-center cursor-pointer">
-                        <input v-model="fbCommentForm.comment_reply_enabled" type="checkbox" class="sr-only peer" />
-                        <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                      <label class="relative inline-flex items-center justify-center min-w-[48px] min-h-[44px] cursor-pointer shrink-0">
+                        <input v-model="fbCommentForm.comment_reply_enabled" type="checkbox" class="sr-only peer" aria-label="تفعيل الرد التلقائي على تعليقات فيسبوك" />
+                        <div class="relative w-11 h-6 bg-slate-300 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:shadow-sm after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
                       </label>
                     </div>
 
-                    <form @submit.prevent="saveCommentSettings('facebook')" class="space-y-3">
-                      <div class="grid grid-cols-2 gap-2 p-1 bg-slate-950/80 rounded-xl border border-slate-800 text-xs">
+                    <form @submit.prevent="saveCommentSettings('facebook')" class="space-y-3.5">
+                      <div class="grid grid-cols-2 gap-2 p-1 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] text-sm">
                         <label
-                          class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg cursor-pointer transition font-semibold text-[11px]"
-                          :class="fbCommentForm.comment_reply_mode === 'fixed' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'"
+                          class="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg cursor-pointer transition font-semibold"
+                          :class="fbCommentForm.comment_reply_mode === 'fixed' ? 'bg-[var(--accent-primary)] text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                         >
                           <input v-model="fbCommentForm.comment_reply_mode" type="radio" value="fixed" class="sr-only" />
                           <span>نص ثابت</span>
                         </label>
                         <label
-                          class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg cursor-pointer transition font-semibold text-[11px]"
-                          :class="fbCommentForm.comment_reply_mode === 'ai' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'"
+                          class="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg cursor-pointer transition font-semibold"
+                          :class="fbCommentForm.comment_reply_mode === 'ai' ? 'bg-purple-600 text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                         >
                           <input v-model="fbCommentForm.comment_reply_mode" type="radio" value="ai" class="sr-only" />
-                          <Sparkles class="w-3.5 h-3.5" />
-                          <span>ذكاء اصطناعي (AI)</span>
+                          <Sparkles class="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>ذكاء اصطناعي</span>
                         </label>
                       </div>
 
                       <div v-if="fbCommentForm.comment_reply_mode === 'fixed'">
-                        <label class="text-[11px] font-bold text-slate-300">الرد العام على التعليق</label>
+                        <InputLabel for="fb-reply-text" value="الرد العام على التعليق" />
                         <textarea
+                          id="fb-reply-text"
                           v-model="fbCommentForm.comment_reply_text"
                           rows="2"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100"
+                          class="mt-1.5 block w-full rounded-xl text-sm px-3.5 py-2.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-indigo-500/25"
                         ></textarea>
                         <InputError class="mt-1" :message="fbCommentErrors.comment_reply_text" />
                       </div>
 
                       <div>
-                        <label class="text-[11px] font-bold text-slate-300">الرسالة الخاصة في الخاص (DM)</label>
+                        <InputLabel for="fb-dm-text" value="الرسالة الخاصة في الخاص (DM)" />
                         <textarea
+                          id="fb-dm-text"
                           v-model="fbCommentForm.dm_message_text"
                           rows="2"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100"
+                          class="mt-1.5 block w-full rounded-xl text-sm px-3.5 py-2.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-indigo-500/25"
                         ></textarea>
                         <InputError class="mt-1" :message="fbCommentErrors.dm_message_text" />
                       </div>
 
                       <div>
-                        <label class="text-[11px] font-bold text-slate-300">فلتر الكلمات المفتاحية (اختياري)</label>
-                        <input
+                        <InputLabel for="fb-keywords" value="فلتر الكلمات المفتاحية (اختياري)" />
+                        <TextInput
+                          id="fb-keywords"
                           v-model="fbCommentForm.comment_keywords"
                           type="text"
                           placeholder="سعر, بكام, تفاصيل"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100"
+                          class="mt-1.5"
                         />
                         <InputError class="mt-1" :message="fbCommentErrors.comment_keywords" />
                       </div>
 
-                      <button
-                        type="submit"
-                        :disabled="savingFbComment"
-                        class="cursor-pointer w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center justify-center gap-1.5"
-                      >
-                        <Loader2 v-if="savingFbComment" class="w-3.5 h-3.5 animate-spin" />
-                        <Save v-else class="w-3.5 h-3.5" />
+                      <BaseButton type="submit" block :loading="savingFbComment">
+                        <Save v-if="!savingFbComment" class="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>حفظ إعدادات تعليقات فيسبوك</span>
-                      </button>
+                      </BaseButton>
                     </form>
                   </div>
                 </div>
               </div>
-            </div>
+            </BaseCard>
 
             <!-- 4. Instagram Card (1-Click OAuth ONLY) -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between">
+            <BaseCard class="flex flex-col justify-between">
               <div>
-                <div class="flex items-start justify-between gap-4">
-                  <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-xl bg-pink-500/10 text-pink-400 flex items-center justify-center font-bold border border-pink-500/20">
-                      <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl bg-pink-50 text-pink-600 border border-pink-200 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/25 flex items-center justify-center shrink-0">
+                      <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
                       </svg>
                     </div>
-                    <div>
-                      <h3 class="font-bold text-base text-white">إنستجرام دايركت (Instagram)</h3>
-                      <p class="text-xs text-slate-400">رسائل Direct + التعليقات عبر Meta OAuth</p>
+                    <div class="min-w-0">
+                      <h3 class="font-semibold text-base sm:text-lg text-[var(--text-primary)]">إنستجرام دايركت (Instagram)</h3>
+                      <p class="text-xs text-[var(--text-secondary)] mt-0.5">رسائل Direct + التعليقات عبر Meta OAuth</p>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       @click="openGuideModal('instagram')"
-                      class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition"
+                      class="cursor-pointer min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition"
                     >
-                      <HelpCircle class="w-3.5 h-3.5 text-pink-400" />
+                      <HelpCircle class="w-4 h-4 text-pink-600 dark:text-pink-400 shrink-0" aria-hidden="true" />
                       <span>طريقة الربط</span>
                     </button>
-                    <span
-                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
-                      :class="instagram?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                    >
-                      <span class="w-1.5 h-1.5 rounded-full" :class="instagram?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
-                      <span>{{ instagram?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}</span>
-                    </span>
+                    <BaseBadge :tone="instagram?.status === 'connected' ? 'success' : 'neutral'" dot :pulse="instagram?.status === 'connected'">
+                      {{ instagram?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}
+                    </BaseBadge>
                   </div>
                 </div>
 
                 <div class="mt-6">
-                  <div v-if="instagram?.status === 'connected'" class="p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-4">
-                    <div class="flex items-center justify-between">
-                      <div class="flex items-center gap-3">
-                        <img
-                          v-if="instagram.avatar_url"
-                          :src="instagram.avatar_url"
-                          :alt="instagram.username"
-                          class="w-11 h-11 rounded-full object-cover border border-pink-500/40 bg-slate-800"
-                        />
-                        <div
-                          v-else
-                          class="w-11 h-11 rounded-full bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-600 text-white flex items-center justify-center font-bold text-sm"
-                        >
-                          IG
-                        </div>
-                        <div>
-                          <span class="text-[11px] text-slate-500 block">حساب إنستجرام المربوط:</span>
-                          <span class="font-bold text-sm text-pink-400 font-mono">@{{ instagram.username || instagram.instagram_account_id }}</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        @click="disconnectChannel('instagram', 'حساب إنستجرام')"
-                        class="cursor-pointer font-bold text-xs text-rose-400 hover:underline"
+                  <div v-if="instagram?.status === 'connected'" class="p-5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <img
+                        v-if="instagram.avatar_url"
+                        :src="instagram.avatar_url"
+                        :alt="instagram.username"
+                        class="w-12 h-12 rounded-full object-cover border border-pink-300 dark:border-pink-500/40 bg-[var(--bg-surface)] shrink-0"
+                      />
+                      <div
+                        v-else
+                        class="w-12 h-12 rounded-full bg-gradient-to-tr from-yellow-500 via-pink-500 to-purple-600 text-white flex items-center justify-center font-bold text-sm shrink-0"
                       >
-                        فصل القناة
-                      </button>
+                        IG
+                      </div>
+                      <div class="min-w-0">
+                        <span class="text-xs text-[var(--text-secondary)] block">حساب إنستجرام المربوط:</span>
+                        <span class="font-bold text-sm text-pink-600 dark:text-pink-300 font-mono block truncate" dir="ltr">@{{ instagram.username || instagram.instagram_account_id }}</span>
+                      </div>
                     </div>
+                    <BaseButton variant="danger" size="sm" @click="disconnectChannel('instagram', 'حساب إنستجرام')">
+                      فصل القناة
+                    </BaseButton>
                   </div>
 
-                  <div v-else class="p-6 rounded-xl bg-slate-950 border border-slate-800 text-center space-y-4">
-                    <div class="w-12 h-12 mx-auto rounded-full bg-pink-500/10 text-pink-400 flex items-center justify-center">
-                      <Sparkles class="w-6 h-6" />
+                  <div v-else class="p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-4">
+                    <div class="w-12 h-12 mx-auto rounded-full bg-pink-50 text-pink-600 dark:bg-pink-500/15 dark:text-pink-300 flex items-center justify-center">
+                      <Sparkles class="w-6 h-6" aria-hidden="true" />
                     </div>
                     <div>
-                      <h4 class="text-sm font-bold text-white">ربط إنستجرام للأعمال عبر Meta OAuth 2.0</h4>
-                      <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
+                      <h4 class="text-sm font-semibold text-[var(--text-primary)]">ربط إنستجرام للأعمال عبر Meta OAuth 2.0</h4>
+                      <p class="text-sm text-[var(--text-secondary)] mt-1 max-w-sm mx-auto leading-relaxed">
                         اربط حساب إنستجرام للأعمال المرتبط بصفحتك على فيسبوك تلقائياً بضغطة زر واحدة.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      :disabled="connectingMeta"
-                      @click="connectMetaOAuth"
-                      class="cursor-pointer w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-[#1877F2] hover:bg-[#166fe5] transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20 disabled:opacity-50"
-                    >
-                      <Loader2 v-if="connectingMeta" class="w-4 h-4 animate-spin" />
-                      <span>ربط فيسبوك وإنستجرام عبر Meta</span>
-                    </button>
+                    <BaseButton block :loading="connectingMeta" @click="connectMetaOAuth">
+                      ربط فيسبوك وإنستجرام عبر Meta
+                    </BaseButton>
                   </div>
 
                   <!-- Instagram Comment-to-DM -->
-                  <div v-if="instagram?.status === 'connected'" class="mt-4 p-4 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-4">
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                      <div class="flex items-center gap-2">
-                        <MessageCircle class="w-4 h-4 text-pink-400" />
-                        <h4 class="text-xs font-bold text-slate-200">الرد التلقائي على تعليقات إنستجرام (Comment-to-DM)</h4>
+                  <div v-if="instagram?.status === 'connected'" class="mt-4 p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-4">
+                    <div class="flex items-center justify-between gap-3 pb-3 border-b border-[var(--border-subtle)]">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <MessageCircle class="w-4 h-4 text-pink-600 dark:text-pink-400 shrink-0" aria-hidden="true" />
+                        <h4 class="text-sm font-semibold text-[var(--text-primary)]">الرد التلقائي على تعليقات إنستجرام</h4>
                       </div>
-                      <label class="relative inline-flex items-center cursor-pointer">
-                        <input v-model="igCommentForm.comment_reply_enabled" type="checkbox" class="sr-only peer" />
-                        <div class="w-9 h-5 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-pink-600"></div>
+                      <label class="relative inline-flex items-center justify-center min-w-[48px] min-h-[44px] cursor-pointer shrink-0">
+                        <input v-model="igCommentForm.comment_reply_enabled" type="checkbox" class="sr-only peer" aria-label="تفعيل الرد على تعليقات إنستجرام" />
+                        <div class="relative w-11 h-6 bg-slate-300 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:shadow-sm after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-600"></div>
                       </label>
                     </div>
 
-                    <form @submit.prevent="saveCommentSettings('instagram')" class="space-y-3">
-                      <div class="grid grid-cols-2 gap-2 p-1 bg-slate-950/80 rounded-xl border border-slate-800 text-xs">
+                    <form @submit.prevent="saveCommentSettings('instagram')" class="space-y-3.5">
+                      <div class="grid grid-cols-2 gap-2 p-1 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] text-sm">
                         <label
-                          class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg cursor-pointer transition font-semibold text-[11px]"
-                          :class="igCommentForm.comment_reply_mode === 'fixed' ? 'bg-pink-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'"
+                          class="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg cursor-pointer transition font-semibold"
+                          :class="igCommentForm.comment_reply_mode === 'fixed' ? 'bg-pink-600 text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                         >
                           <input v-model="igCommentForm.comment_reply_mode" type="radio" value="fixed" class="sr-only" />
                           <span>نص ثابت</span>
                         </label>
                         <label
-                          class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg cursor-pointer transition font-semibold text-[11px]"
-                          :class="igCommentForm.comment_reply_mode === 'ai' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'"
+                          class="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg cursor-pointer transition font-semibold"
+                          :class="igCommentForm.comment_reply_mode === 'ai' ? 'bg-purple-600 text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
                         >
                           <input v-model="igCommentForm.comment_reply_mode" type="radio" value="ai" class="sr-only" />
-                          <Sparkles class="w-3.5 h-3.5" />
-                          <span>ذكاء اصطناعي (AI)</span>
+                          <Sparkles class="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>ذكاء اصطناعي</span>
                         </label>
                       </div>
 
                       <div v-if="igCommentForm.comment_reply_mode === 'fixed'">
-                        <label class="text-[11px] font-bold text-slate-300">الرد العام على التعليق</label>
+                        <InputLabel for="ig-reply-text" value="الرد العام على التعليق" />
                         <textarea
+                          id="ig-reply-text"
                           v-model="igCommentForm.comment_reply_text"
                           rows="2"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100"
+                          class="mt-1.5 block w-full rounded-xl text-sm px-3.5 py-2.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20"
                         ></textarea>
                         <InputError class="mt-1" :message="igCommentErrors.comment_reply_text" />
                       </div>
 
                       <div>
-                        <label class="text-[11px] font-bold text-slate-300">الرسالة الخاصة في الدايركت (DM)</label>
+                        <InputLabel for="ig-dm-text" value="الرسالة الخاصة في الدايركت (DM)" />
                         <textarea
+                          id="ig-dm-text"
                           v-model="igCommentForm.dm_message_text"
                           rows="2"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100"
+                          class="mt-1.5 block w-full rounded-xl text-sm px-3.5 py-2.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-500/20"
                         ></textarea>
                         <InputError class="mt-1" :message="igCommentErrors.dm_message_text" />
                       </div>
 
                       <div>
-                        <label class="text-[11px] font-bold text-slate-300">فلتر الكلمات المفتاحية (اختياري)</label>
-                        <input
+                        <InputLabel for="ig-keywords" value="فلتر الكلمات المفتاحية (اختياري)" />
+                        <TextInput
+                          id="ig-keywords"
                           v-model="igCommentForm.comment_keywords"
                           type="text"
                           placeholder="سعر, بكام, تفاصيل"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100"
+                          class="mt-1.5"
                         />
                         <InputError class="mt-1" :message="igCommentErrors.comment_keywords" />
                       </div>
 
-                      <button
-                        type="submit"
-                        :disabled="savingIgComment"
-                        class="cursor-pointer w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-pink-600 hover:bg-pink-500 text-white transition flex items-center justify-center gap-1.5"
-                      >
-                        <Loader2 v-if="savingIgComment" class="w-3.5 h-3.5 animate-spin" />
-                        <Save v-else class="w-3.5 h-3.5" />
+                      <BaseButton type="submit" block :loading="savingIgComment">
+                        <Save v-if="!savingIgComment" class="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>حفظ إعدادات تعليقات إنستجرام</span>
-                      </button>
+                      </BaseButton>
                     </form>
                   </div>
                 </div>
               </div>
-            </div>
+            </BaseCard>
 
             <!-- 5. TikTok Business Card -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col justify-between lg:col-span-2">
-              <div>
-                <div class="flex items-start justify-between gap-4">
-                  <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-xl bg-cyan-950/40 text-cyan-400 flex items-center justify-center font-bold border border-cyan-800/40 shrink-0">
-                      <Video class="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h3 class="font-bold text-base text-white">تيك توك للأعمال (TikTok Business)</h3>
-                      <p class="text-xs text-slate-400">ربط مباشر للرسائل الخاصة والرد التلقائي على التعليقات عبر TikTok OAuth v2</p>
-                    </div>
+            <BaseCard class="lg:col-span-2">
+              <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <div class="w-12 h-12 rounded-2xl bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/25 flex items-center justify-center shrink-0">
+                    <Video class="w-6 h-6" aria-hidden="true" />
                   </div>
-                  <div class="flex items-center gap-2">
-                    <button
-                      type="button"
-                      @click="openGuideModal('tiktok')"
-                      class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition"
-                    >
-                      <HelpCircle class="w-3.5 h-3.5 text-cyan-400" />
-                      <span>طريقة الربط</span>
-                    </button>
-                    <span
-                      class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shrink-0 whitespace-nowrap"
-                      :class="tiktok?.status === 'connected' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-slate-800 text-slate-400 border border-slate-700'"
-                    >
-                      <span class="w-2 h-2 rounded-full" :class="tiktok?.status === 'connected' ? 'bg-emerald-500' : 'bg-slate-500'"></span>
-                      {{ tiktok?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}
-                    </span>
+                  <div class="min-w-0">
+                    <h3 class="font-semibold text-base sm:text-lg text-[var(--text-primary)]">تيك توك للأعمال (TikTok Business)</h3>
+                    <p class="text-sm text-[var(--text-secondary)] mt-0.5 leading-relaxed">ربط مباشر للرسائل الخاصة والرد التلقائي على التعليقات عبر TikTok OAuth v2</p>
                   </div>
                 </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    @click="openGuideModal('tiktok')"
+                    class="cursor-pointer min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition"
+                  >
+                    <HelpCircle class="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" aria-hidden="true" />
+                    <span>طريقة الربط</span>
+                  </button>
+                  <BaseBadge :tone="tiktok?.status === 'connected' ? 'success' : 'neutral'" dot :pulse="tiktok?.status === 'connected'">
+                    {{ tiktok?.status === 'connected' ? 'متصل بنجاح' : 'غير متصل' }}
+                  </BaseBadge>
+                </div>
+              </div>
 
-                <div v-if="tiktok?.status === 'connected'" class="mt-6 space-y-6">
-                  <div class="p-4 rounded-xl bg-slate-950/60 border border-slate-800 flex items-center justify-between flex-wrap gap-4">
-                    <div class="flex items-center gap-3">
-                      <img v-if="tiktok.avatar_url" :src="tiktok.avatar_url" class="w-10 h-10 rounded-full border border-slate-700 object-cover" />
-                      <div v-else class="w-10 h-10 rounded-full bg-cyan-600/30 text-cyan-400 flex items-center justify-center font-bold">TT</div>
-                      <div>
-                        <div class="font-bold text-sm text-white">{{ tiktok.display_name || tiktok.username || 'حساب تيك توك' }}</div>
-                        <div class="text-xs font-mono text-cyan-400">@{{ tiktok.username || tiktok.open_id }}</div>
-                      </div>
+              <div v-if="tiktok?.status === 'connected'" class="mt-6 space-y-6">
+                <div class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-4">
+                  <div class="flex items-center gap-3">
+                    <img v-if="tiktok.avatar_url" :src="tiktok.avatar_url" alt="" class="w-11 h-11 rounded-full border border-[var(--border-subtle)] object-cover shrink-0" />
+                    <div v-else class="w-11 h-11 rounded-full bg-cyan-50 text-cyan-700 dark:bg-cyan-500/25 dark:text-cyan-300 flex items-center justify-center font-bold shrink-0">TT</div>
+                    <div>
+                      <div class="font-semibold text-sm text-[var(--text-primary)]">{{ tiktok.display_name || tiktok.username || 'حساب تيك توك' }}</div>
+                      <div class="text-xs font-mono text-cyan-700 dark:text-cyan-300" dir="ltr">@{{ tiktok.username || tiktok.open_id }}</div>
                     </div>
-
-                    <button
-                      type="button"
-                      @click="disconnectChannel('tiktok', 'حساب تيك توك للأعمال')"
-                      class="cursor-pointer px-4 py-2 rounded-xl text-xs font-bold text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 transition"
-                    >
-                      فصل حساب تيك توك
-                    </button>
                   </div>
 
-                  <div class="pt-4 border-t border-slate-800/80">
-                    <h4 class="text-xs font-bold text-white mb-3">إعدادات الرد التلقائي على تعليقات تيك توك:</h4>
-                    <form @submit.prevent="saveCommentSettings('tiktok')" class="space-y-3">
-                      <div class="flex items-center gap-2">
-                        <input
-                          id="tiktok_comment_reply_enabled"
-                          v-model="tiktokCommentForm.comment_reply_enabled"
-                          type="checkbox"
-                          class="rounded bg-slate-950 border-slate-700 text-cyan-600 focus:ring-cyan-500"
-                        />
-                        <label for="tiktok_comment_reply_enabled" class="text-xs font-semibold text-slate-300 cursor-pointer">
-                          تفعيل الرد التلقائي العام والخاص على تعليقات فيديوهات تيك توك
-                        </label>
-                      </div>
+                  <BaseButton variant="danger" size="sm" @click="disconnectChannel('tiktok', 'حساب تيك توك للأعمال')">
+                    فصل حساب تيك توك
+                  </BaseButton>
+                </div>
 
-                      <div class="grid grid-cols-2 gap-2 p-1 bg-slate-950/80 rounded-xl border border-slate-800 text-xs">
-                        <label
-                          class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg cursor-pointer transition font-semibold text-[11px]"
-                          :class="tiktokCommentForm.comment_reply_mode === 'fixed' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'"
-                        >
-                          <input v-model="tiktokCommentForm.comment_reply_mode" type="radio" value="fixed" class="sr-only" />
-                          <span>نص ثابت</span>
-                        </label>
-                        <label
-                          class="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg cursor-pointer transition font-semibold text-[11px]"
-                          :class="tiktokCommentForm.comment_reply_mode === 'ai' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'"
-                        >
-                          <input v-model="tiktokCommentForm.comment_reply_mode" type="radio" value="ai" class="sr-only" />
-                          <Sparkles class="w-3.5 h-3.5" />
-                          <span>ذكاء اصطناعي (AI)</span>
-                        </label>
-                      </div>
+                <div class="pt-4 border-t border-[var(--border-subtle)]">
+                  <h4 class="text-sm font-semibold text-[var(--text-primary)] mb-3">إعدادات الرد التلقائي على تعليقات تيك توك:</h4>
+                  <form @submit.prevent="saveCommentSettings('tiktok')" class="space-y-4">
+                    <label class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                      <input
+                        id="tiktok_comment_reply_enabled"
+                        v-model="tiktokCommentForm.comment_reply_enabled"
+                        type="checkbox"
+                        class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-cyan-600 focus:ring-cyan-500 w-5 h-5 shrink-0 cursor-pointer"
+                      />
+                      <span class="text-sm font-semibold text-[var(--text-primary)]">
+                        تفعيل الرد التلقائي العام والخاص على تعليقات فيديوهات تيك توك
+                      </span>
+                    </label>
 
-                      <div v-if="tiktokCommentForm.comment_reply_mode === 'fixed'">
-                        <label class="text-[11px] font-bold text-slate-300">الرد العام على التعليق</label>
-                        <textarea
-                          v-model="tiktokCommentForm.comment_reply_text"
-                          rows="2"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-950 border border-slate-800 text-slate-100"
-                        ></textarea>
-                        <InputError class="mt-1" :message="tiktokCommentErrors.comment_reply_text" />
-                      </div>
+                    <div class="grid grid-cols-2 gap-2 p-1 bg-[var(--bg-elevated)] rounded-xl border border-[var(--border-subtle)] text-sm max-w-md">
+                      <label
+                        class="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg cursor-pointer transition font-semibold"
+                        :class="tiktokCommentForm.comment_reply_mode === 'fixed' ? 'bg-cyan-600 text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+                      >
+                        <input v-model="tiktokCommentForm.comment_reply_mode" type="radio" value="fixed" class="sr-only" />
+                        <span>نص ثابت</span>
+                      </label>
+                      <label
+                        class="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg cursor-pointer transition font-semibold"
+                        :class="tiktokCommentForm.comment_reply_mode === 'ai' ? 'bg-purple-600 text-white shadow-sm' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+                      >
+                        <input v-model="tiktokCommentForm.comment_reply_mode" type="radio" value="ai" class="sr-only" />
+                        <Sparkles class="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>ذكاء اصطناعي</span>
+                      </label>
+                    </div>
 
+                    <div v-if="tiktokCommentForm.comment_reply_mode === 'fixed'">
+                      <InputLabel for="tt-reply-text" value="الرد العام على التعليق" />
+                      <textarea
+                        id="tt-reply-text"
+                        v-model="tiktokCommentForm.comment_reply_text"
+                        rows="2"
+                        class="mt-1.5 block w-full rounded-xl text-sm px-3.5 py-2.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
+                      ></textarea>
+                      <InputError class="mt-1" :message="tiktokCommentErrors.comment_reply_text" />
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <label class="text-[11px] font-bold text-slate-300">الرسالة الخاصة (DM)</label>
+                        <InputLabel for="tt-dm-text" value="الرسالة الخاصة (DM)" />
                         <textarea
+                          id="tt-dm-text"
                           v-model="tiktokCommentForm.dm_message_text"
                           rows="2"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-950 border border-slate-800 text-slate-100"
+                          class="mt-1.5 block w-full rounded-xl text-sm px-3.5 py-2.5 bg-[var(--bg-input)] border border-[var(--border-subtle)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20"
                         ></textarea>
                         <InputError class="mt-1" :message="tiktokCommentErrors.dm_message_text" />
                       </div>
 
                       <div>
-                        <label class="text-[11px] font-bold text-slate-300">فلتر الكلمات المفتاحية (اختياري)</label>
-                        <input
+                        <InputLabel for="tt-keywords" value="فلتر الكلمات المفتاحية (اختياري)" />
+                        <TextInput
+                          id="tt-keywords"
                           v-model="tiktokCommentForm.comment_keywords"
                           type="text"
                           placeholder="سعر, تفاصيل"
-                          class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-950 border border-slate-800 text-slate-100"
+                          class="mt-1.5"
                         />
                         <InputError class="mt-1" :message="tiktokCommentErrors.comment_keywords" />
                       </div>
+                    </div>
 
-                      <button
-                        type="submit"
-                        :disabled="savingTikTokComment"
-                        class="cursor-pointer w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-cyan-600 hover:bg-cyan-500 text-white transition flex items-center justify-center gap-1.5"
-                      >
-                        <Loader2 v-if="savingTikTokComment" class="w-3.5 h-3.5 animate-spin" />
-                        <Save v-else class="w-3.5 h-3.5" />
-                        <span>حفظ إعدادات تعليقات تيك توك</span>
-                      </button>
-                    </form>
-                  </div>
-                </div>
-
-                <div v-else class="mt-6 p-6 rounded-xl bg-slate-950 border border-slate-800 text-center space-y-4">
-                  <div class="w-12 h-12 mx-auto rounded-full bg-cyan-500/10 text-cyan-400 flex items-center justify-center">
-                    <Video class="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h4 class="text-sm font-bold text-white">ربط حساب تيك توك للأعمال بضغطة زر</h4>
-                    <p class="text-xs text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
-                      استقبل الرسائل الخاصة ورد تلقائياً على تعليقات فيديوهاتك عبر TikTok OAuth v2 مع PKCE.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    :disabled="connectingTikTok"
-                    @click="connectTikTokOAuth"
-                    class="cursor-pointer inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-xs font-bold text-slate-950 bg-cyan-400 hover:bg-cyan-300 transition shadow-lg shadow-cyan-500/20 disabled:opacity-50"
-                  >
-                    <Loader2 v-if="connectingTikTok" class="w-4 h-4 animate-spin" />
-                    <span>تسجيل الدخول والربط عبر TikTok OAuth</span>
-                  </button>
+                    <BaseButton type="submit" :loading="savingTikTokComment">
+                      <Save v-if="!savingTikTokComment" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>حفظ إعدادات تعليقات تيك توك</span>
+                    </BaseButton>
+                  </form>
                 </div>
               </div>
-            </div>
+
+              <div v-else class="mt-6 p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-center space-y-4">
+                <div class="w-12 h-12 mx-auto rounded-full bg-cyan-50 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300 flex items-center justify-center">
+                  <Video class="w-6 h-6" aria-hidden="true" />
+                </div>
+                <div>
+                  <h4 class="text-base font-semibold text-[var(--text-primary)]">ربط حساب تيك توك للأعمال بضغطة زر</h4>
+                  <p class="text-sm text-[var(--text-secondary)] mt-1 max-w-md mx-auto leading-relaxed">
+                    استقبل الرسائل الخاصة ورد تلقائياً على تعليقات فيديوهاتك عبر TikTok OAuth v2 مع PKCE.
+                  </p>
+                </div>
+                <BaseButton :loading="connectingTikTok" @click="connectTikTokOAuth">
+                  تسجيل الدخول والربط عبر TikTok OAuth
+                </BaseButton>
+              </div>
+            </BaseCard>
           </div>
         </template>
 
         <!-- ================= TAB 2: CENTRALIZED GROQ AI ================= -->
         <div v-else-if="activeTab === 'ai'" class="space-y-6">
-          <div class="bg-gradient-to-l from-violet-950/60 via-slate-900 to-slate-900 border border-violet-700/40 rounded-2xl p-6 shadow-xl">
+          <BaseCard class="bg-gradient-to-br from-violet-50/90 via-[var(--bg-surface)] to-[var(--bg-surface)] dark:from-violet-950/45 dark:via-[var(--bg-surface)] dark:to-[var(--bg-surface)] border-violet-200 dark:border-violet-500/30">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div class="flex items-start gap-3.5">
-                <div class="w-12 h-12 rounded-2xl bg-violet-600/20 border border-violet-500/30 flex items-center justify-center text-violet-400 shrink-0">
-                  <Bot class="w-6 h-6" />
+                <div class="w-12 h-12 rounded-2xl bg-violet-100 text-violet-600 border border-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:border-violet-500/30 flex items-center justify-center shrink-0">
+                  <Bot class="w-6 h-6" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
-                    <span>المساعد الذكي (Groq Cloud AI)</span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                      مفتاح مدمج ومستضاف مركزياً
-                    </span>
-                  </h2>
-                  <p class="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
-                    يرد الذكاء الاصطناعي تلقائياً على عملائك لمتجر <strong class="text-white">{{ business.name }}</strong> دون الحاجة لإدخال أي API Key خاص.
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">المساعد الذكي (Groq Cloud AI)</h2>
+                    <BaseBadge tone="success">مفتاح مستضاف مركزياً</BaseBadge>
+                  </div>
+                  <p class="text-sm text-[var(--text-secondary)] mt-1 max-w-2xl leading-relaxed">
+                    يرد الذكاء الاصطناعي تلقائياً على عملائك لمتجر <strong class="text-[var(--text-primary)]">{{ business.name }}</strong> دون الحاجة لإدخال أي API Key خاص.
                   </p>
                 </div>
               </div>
 
-              <div class="flex items-center gap-3 bg-slate-950/80 px-4 py-3 rounded-2xl border border-slate-800 shrink-0">
-                <span class="text-xs font-bold" :class="aiForm.ai_enabled ? 'text-emerald-400' : 'text-slate-400'">
+              <div class="flex items-center justify-between md:justify-end gap-3 bg-[var(--bg-elevated)] px-4 py-2.5 rounded-2xl border border-[var(--border-subtle)] shrink-0">
+                <span class="text-sm font-semibold" :class="aiForm.ai_enabled ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--text-secondary)]'">
                   {{ aiForm.ai_enabled ? 'الذكاء الاصطناعي مفعّل' : 'الذكاء الاصطناعي معطّل' }}
                 </span>
-                <label class="relative inline-flex items-center cursor-pointer select-none">
-                  <input v-model="aiForm.ai_enabled" type="checkbox" class="sr-only peer" />
-                  <div class="w-12 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-violet-600"></div>
+                <label class="relative inline-flex items-center justify-center min-w-[52px] min-h-[44px] cursor-pointer select-none">
+                  <input v-model="aiForm.ai_enabled" type="checkbox" class="sr-only peer" aria-label="تفعيل المساعد الذكي" />
+                  <div class="relative w-12 h-6 bg-slate-300 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[3px] after:bg-white after:shadow-sm after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-violet-600"></div>
                 </label>
               </div>
             </div>
-          </div>
+          </BaseCard>
 
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
-            <div class="flex items-center justify-between gap-2 mb-3">
-              <div class="flex items-center gap-2">
-                <Tag class="w-4 h-4 text-violet-400" />
-                <h3 class="text-xs sm:text-sm font-bold text-white">نماذج برومبت جاهزة بنقرة واحدة (Quick Presets)</h3>
-              </div>
+          <BaseCard class="space-y-4">
+            <div class="flex items-center gap-2">
+              <Tag class="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" aria-hidden="true" />
+              <h3 class="text-sm font-semibold text-[var(--text-primary)]">نماذج برومبت جاهزة بنقرة واحدة (Quick Presets)</h3>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <button
                 type="button"
                 @click="applyPreset('shoes')"
-                class="p-3 rounded-xl bg-slate-950 hover:bg-violet-950/30 border border-slate-800 hover:border-violet-500/50 text-start transition cursor-pointer"
+                class="min-h-[68px] p-3.5 rounded-xl bg-[var(--bg-elevated)] hover:bg-violet-50 dark:hover:bg-violet-500/15 border border-[var(--border-subtle)] hover:border-violet-300 dark:hover:border-violet-500/40 text-start transition cursor-pointer"
               >
-                <div class="font-bold text-xs text-white">متجر أحذية</div>
-                <p class="text-[10px] text-slate-400 mt-1">مقاسات EU، شحن 48h</p>
+                <div class="font-semibold text-sm text-[var(--text-primary)]">متجر أحذية</div>
+                <p class="text-xs text-[var(--text-secondary)] mt-1">مقاسات EU، شحن 48h</p>
               </button>
               <button
                 type="button"
                 @click="applyPreset('clothes')"
-                class="p-3 rounded-xl bg-slate-950 hover:bg-violet-950/30 border border-slate-800 hover:border-violet-500/50 text-start transition cursor-pointer"
+                class="min-h-[68px] p-3.5 rounded-xl bg-[var(--bg-elevated)] hover:bg-violet-50 dark:hover:bg-violet-500/15 border border-[var(--border-subtle)] hover:border-violet-300 dark:hover:border-violet-500/40 text-start transition cursor-pointer"
               >
-                <div class="font-bold text-xs text-white">متجر ملابس</div>
-                <p class="text-[10px] text-slate-400 mt-1">مقاسات S-3XL، استبدال</p>
+                <div class="font-semibold text-sm text-[var(--text-primary)]">متجر ملابس</div>
+                <p class="text-xs text-[var(--text-secondary)] mt-1">مقاسات S-3XL، استبدال</p>
               </button>
               <button
                 type="button"
                 @click="applyPreset('electronics')"
-                class="p-3 rounded-xl bg-slate-950 hover:bg-violet-950/30 border border-slate-800 hover:border-violet-500/50 text-start transition cursor-pointer"
+                class="min-h-[68px] p-3.5 rounded-xl bg-[var(--bg-elevated)] hover:bg-violet-50 dark:hover:bg-violet-500/15 border border-[var(--border-subtle)] hover:border-violet-300 dark:hover:border-violet-500/40 text-start transition cursor-pointer"
               >
-                <div class="font-bold text-xs text-white">إلكترونيات</div>
-                <p class="text-[10px] text-slate-400 mt-1">ضمان عامين، شحن مؤمّن</p>
+                <div class="font-semibold text-sm text-[var(--text-primary)]">إلكترونيات</div>
+                <p class="text-xs text-[var(--text-secondary)] mt-1">ضمان عامين، شحن مؤمّن</p>
               </button>
               <button
                 type="button"
                 @click="applyPreset('general')"
-                class="p-3 rounded-xl bg-slate-950 hover:bg-violet-950/30 border border-slate-800 hover:border-violet-500/50 text-start transition cursor-pointer"
+                class="min-h-[68px] p-3.5 rounded-xl bg-[var(--bg-elevated)] hover:bg-violet-50 dark:hover:bg-violet-500/15 border border-[var(--border-subtle)] hover:border-violet-300 dark:hover:border-violet-500/40 text-start transition cursor-pointer"
               >
-                <div class="font-bold text-xs text-white">متجر عام</div>
-                <p class="text-[10px] text-slate-400 mt-1">ترحيب وإجابات سريعة</p>
+                <div class="font-semibold text-sm text-[var(--text-primary)]">متجر عام</div>
+                <p class="text-xs text-[var(--text-secondary)] mt-1">ترحيب وإجابات سريعة</p>
               </button>
             </div>
-          </div>
+          </BaseCard>
 
           <form @submit.prevent="saveAiSettings" class="space-y-6">
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
-              <div class="border-b border-slate-800 pb-4 flex items-center justify-between">
-                <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                  <Sliders class="w-4 h-4 text-violet-400" />
+            <BaseCard class="space-y-6">
+              <div class="border-b border-[var(--border-subtle)] pb-4 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-base font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Sliders class="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" aria-hidden="true" />
                   <span>نموذج Groq ونبرة الذكاء الاصطناعي لمتجر {{ business.name }}</span>
                 </h3>
-                <span class="text-[11px] font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
-                  GROQ Direct API
-                </span>
+                <BaseBadge tone="warning">GROQ Direct API</BaseBadge>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-bold text-slate-300 mb-2">نموذج GROQ للذكاء الاصطناعي</label>
-                  <select
-                    v-model="aiForm.ai_model"
-                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-violet-500"
-                  >
+                  <InputLabel for="ai-model" value="نموذج GROQ للذكاء الاصطناعي" class="mb-1.5" />
+                  <BaseSelect id="ai-model" v-model="aiForm.ai_model" :invalid="Boolean(aiErrors.ai_model)">
                     <option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (الأقوى والأعلى ذكاءً)</option>
                     <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (فائق السرعة وأقل استهلاكاً)</option>
-                  </select>
+                  </BaseSelect>
                   <InputError class="mt-1" :message="aiErrors.ai_model" />
                 </div>
 
                 <div>
-                  <label class="block text-xs font-bold text-slate-300 mb-2">مهلة قبل الرد الذكي (بالثواني: 0 إلى 60)</label>
-                  <input
+                  <InputLabel for="ai-delay" value="مهلة قبل الرد الذكي (بالثواني: 0 إلى 60)" class="mb-1.5" />
+                  <TextInput
+                    id="ai-delay"
                     v-model.number="aiForm.reply_delay_seconds"
                     type="number"
                     min="0"
                     max="60"
-                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-violet-500"
+                    :invalid="Boolean(aiErrors.reply_delay_seconds)"
                   />
                   <InputError class="mt-1" :message="aiErrors.reply_delay_seconds" />
                 </div>
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-2">شخصية ونبرة المساعد (Persona & Tone)</label>
+                <InputLabel for="ai-personality" value="شخصية ونبرة المساعد (Persona & Tone)" class="mb-1.5" />
                 <textarea
+                  id="ai-personality"
                   v-model="aiForm.ai_personality"
                   rows="3"
-                  class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-violet-500"
+                  class="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500 transition"
                 ></textarea>
                 <InputError class="mt-1" :message="aiErrors.ai_personality" />
               </div>
 
               <div>
-                <div class="flex items-center justify-between mb-2">
-                  <label class="block text-xs font-bold text-slate-300">البرومبت وتعليمات المتجر (Store Prompt & Guidelines)</label>
-                  <span class="text-[11px] font-mono text-slate-500">{{ (aiForm.ai_instructions || '').length }} حرف</span>
+                <div class="flex items-center justify-between mb-1.5">
+                  <InputLabel for="ai-instructions" value="البرومبت وتعليمات المتجر (Store Prompt & Guidelines)" />
+                  <span class="text-xs font-mono text-[var(--text-secondary)]">{{ (aiForm.ai_instructions || '').length }} حرف</span>
                 </div>
                 <textarea
+                  id="ai-instructions"
                   v-model="aiForm.ai_instructions"
                   rows="6"
                   placeholder="الأسعار، مناطق الشحن، سياسة الاسترجاع..."
-                  class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-violet-500"
+                  class="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3.5 text-sm font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-violet-500/25 focus:border-violet-500 transition"
                 ></textarea>
                 <InputError class="mt-1" :message="aiErrors.ai_instructions" />
               </div>
-            </div>
+            </BaseCard>
 
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
+            <BaseCard class="space-y-6">
               <div>
-                <label class="block text-xs font-bold text-slate-300 mb-3">تفعيل الرد الآلي على القنوات التالية:</label>
+                <span class="block text-sm font-semibold text-[var(--text-primary)] mb-3">تفعيل الرد الآلي على القنوات التالية:</span>
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                   <button
                     v-for="p in [
-                      { id: 'whatsapp', label: 'واتساب', active: 'bg-emerald-950/30 border-emerald-600/60 text-emerald-300', iconColor: 'text-emerald-400' },
-                      { id: 'telegram', label: 'تيليجرام', active: 'bg-sky-950/30 border-sky-600/60 text-sky-300', iconColor: 'text-sky-400' },
-                      { id: 'facebook', label: 'فيسبوك', active: 'bg-blue-950/30 border-blue-600/60 text-blue-300', iconColor: 'text-blue-400' },
-                      { id: 'instagram', label: 'إنستجرام', active: 'bg-pink-950/30 border-pink-600/60 text-pink-300', iconColor: 'text-pink-400' },
-                      { id: 'tiktok', label: 'تيك توك', active: 'bg-cyan-950/30 border-cyan-500/60 text-cyan-300', iconColor: 'text-cyan-400' },
+                      { id: 'whatsapp', label: 'واتساب', active: 'bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-500/50 dark:text-emerald-200', iconColor: 'text-emerald-600 dark:text-emerald-400' },
+                      { id: 'telegram', label: 'تيليجرام', active: 'bg-sky-50 border-sky-300 text-sky-800 dark:bg-sky-500/15 dark:border-sky-500/50 dark:text-sky-200', iconColor: 'text-sky-600 dark:text-sky-400' },
+                      { id: 'facebook', label: 'فيسبوك', active: 'bg-indigo-50 border-indigo-300 text-indigo-800 dark:bg-indigo-500/15 dark:border-indigo-500/50 dark:text-indigo-200', iconColor: 'text-indigo-600 dark:text-indigo-400' },
+                      { id: 'instagram', label: 'إنستجرام', active: 'bg-pink-50 border-pink-300 text-pink-800 dark:bg-pink-500/15 dark:border-pink-500/50 dark:text-pink-200', iconColor: 'text-pink-600 dark:text-pink-400' },
+                      { id: 'tiktok', label: 'تيك توك', active: 'bg-cyan-50 border-cyan-300 text-cyan-800 dark:bg-cyan-500/15 dark:border-cyan-500/50 dark:text-cyan-200', iconColor: 'text-cyan-600 dark:text-cyan-400' },
                     ]"
                     :key="p.id"
                     type="button"
                     @click="toggleAiPlatform(p.id)"
-                    class="p-3 rounded-xl border flex items-center justify-between text-xs font-bold transition cursor-pointer"
-                    :class="aiForm.auto_reply_platforms.includes(p.id) ? p.active : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'"
+                    :aria-pressed="aiForm.auto_reply_platforms.includes(p.id)"
+                    class="min-h-[48px] p-3 rounded-xl border flex items-center justify-between text-sm font-semibold transition cursor-pointer"
+                    :class="aiForm.auto_reply_platforms.includes(p.id)
+                      ? p.active
+                      : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'"
                   >
                     <span>{{ p.label }}</span>
-                    <CheckCircle2 v-if="aiForm.auto_reply_platforms.includes(p.id)" class="w-4 h-4" :class="p.iconColor" />
+                    <CheckCircle2 v-if="aiForm.auto_reply_platforms.includes(p.id)" class="w-4 h-4 shrink-0" :class="p.iconColor" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
-              <div class="pt-2 border-t border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div class="pt-4 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                  <span class="text-xs font-bold text-slate-200 block">تقييد الردود بساعات العمل فقط</span>
-                  <span class="text-[11px] text-slate-400">إذا تم التعطيل، سيرد المساعد التلقائي على مدار 24 ساعة يومياً.</span>
+                  <span class="text-sm font-semibold text-[var(--text-primary)] block">تقييد الردود بساعات العمل فقط</span>
+                  <span class="text-xs text-[var(--text-secondary)] mt-0.5 block">إذا تم التعطيل، سيرد المساعد التلقائي على مدار 24 ساعة يومياً.</span>
                 </div>
-                <label class="relative inline-flex items-center cursor-pointer select-none shrink-0">
-                  <input v-model="aiForm.working_hours_only" type="checkbox" class="sr-only peer" />
-                  <div class="w-12 h-6 bg-slate-800 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[3px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                <label class="relative inline-flex items-center justify-center min-w-[52px] min-h-[44px] cursor-pointer select-none shrink-0">
+                  <input v-model="aiForm.working_hours_only" type="checkbox" class="sr-only peer" aria-label="تقييد الردود بساعات العمل" />
+                  <div class="relative w-12 h-6 bg-slate-300 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[3px] after:bg-white after:shadow-sm after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
                 </label>
               </div>
 
               <div v-if="aiForm.working_hours_only" class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1.5">بداية العمل (0-23)</label>
-                  <input
-                    v-model.number="aiForm.work_start_hour"
-                    type="number"
-                    min="0"
-                    max="23"
-                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200"
-                  />
+                  <InputLabel for="work-start" value="بداية العمل (0-23)" class="mb-1.5" />
+                  <TextInput id="work-start" v-model.number="aiForm.work_start_hour" type="number" min="0" max="23" />
                 </div>
                 <div>
-                  <label class="block text-xs font-semibold text-slate-300 mb-1.5">نهاية العمل (0-23)</label>
-                  <input
-                    v-model.number="aiForm.work_end_hour"
-                    type="number"
-                    min="0"
-                    max="23"
-                    class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200"
-                  />
+                  <InputLabel for="work-end" value="نهاية العمل (0-23)" class="mb-1.5" />
+                  <TextInput id="work-end" v-model.number="aiForm.work_end_hour" type="number" min="0" max="23" />
                 </div>
               </div>
-            </div>
+            </BaseCard>
 
-            <div class="flex items-center justify-between gap-4 pt-2">
-              <div class="text-xs text-slate-400">
-                يتم حفظ التعديلات فوراً لمتجر <span class="font-bold text-white">{{ business.name }}</span>.
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-1">
+              <div class="text-sm text-[var(--text-secondary)]">
+                يتم حفظ التعديلات فوراً لمتجر <strong class="text-[var(--text-primary)]">{{ business.name }}</strong>.
               </div>
-              <button
-                type="submit"
-                :disabled="savingAi"
-                class="cursor-pointer inline-flex items-center gap-2 px-6 py-3.5 bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-xl text-xs sm:text-sm transition shadow-lg shadow-violet-600/30 disabled:opacity-50"
-              >
-                <Loader2 v-if="savingAi" class="w-4 h-4 animate-spin" />
-                <Save v-else class="w-4 h-4" />
-                <span>{{ savingAi ? 'جاري الحفظ...' : `حفظ إعدادات المساعد لمتجر ${business.name}` }}</span>
-              </button>
+              <BaseButton type="submit" size="lg" :loading="savingAi">
+                <Save v-if="!savingAi" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{{ savingAi ? 'جاري الحفظ...' : `حفظ إعدادات المساعد لـ ${business.name}` }}</span>
+              </BaseButton>
             </div>
           </form>
         </div>
 
         <!-- ================= TAB 3: STATIC AUTO-REPLY RULES ================= -->
         <div v-else-if="activeTab === 'auto_reply'" class="max-w-5xl mx-auto space-y-6">
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <BaseCard class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <h2 class="text-base font-bold text-white flex flex-wrap items-center gap-2">
-                <Zap class="w-5 h-5 text-amber-400 shrink-0" />
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
+                <Zap class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
                 <span>قواعد الرد الآلي الذكية والكلمات الدلالية</span>
-                <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
-                  {{ autoReplyRules.length }} قواعد
-                </span>
+                <BaseBadge tone="warning">{{ autoReplyRules.length }} قواعد</BaseBadge>
               </h2>
-              <p class="text-xs text-slate-400 mt-1 max-w-2xl leading-relaxed">
+              <p class="text-sm text-[var(--text-secondary)] mt-1 max-w-2xl leading-relaxed">
                 تُنفذ هذه القواعد ذات الأولوية أولاً قبل استهلاك رصيد الذكاء الاصطناعي.
               </p>
             </div>
 
-            <button
-              type="button"
-              @click="openNewRuleModal"
-              class="cursor-pointer shrink-0 inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold rounded-xl text-xs shadow-lg shadow-amber-500/20 transition"
-            >
-              <Plus class="w-4 h-4" />
+            <BaseButton class="w-full sm:w-auto shrink-0" @click="openNewRuleModal">
+              <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>إضافة قاعدة رد جديدة</span>
-            </button>
-          </div>
+            </BaseButton>
+          </BaseCard>
 
-          <div v-if="autoReplyRules.length === 0" class="bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl p-12 text-center">
-            <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-4">
-              <Sparkles class="w-7 h-7" />
-            </div>
-            <h3 class="text-sm font-bold text-white">لا توجد أي قواعد رد مضافة لمتجر {{ business.name }}</h3>
-            <p class="text-xs text-slate-400 mt-1.5 max-w-md mx-auto leading-relaxed">
-              أضف قاعدتك الأولى للرد الفوري على استفسارات الأسعار والعروض والترحيب.
-            </p>
-            <button
-              type="button"
-              @click="openNewRuleModal"
-              class="cursor-pointer mt-5 inline-flex items-center gap-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition"
-            >
-              <Plus class="w-4 h-4" />
-              <span>إنشاء أول قاعدة الآن</span>
-            </button>
-          </div>
+          <EmptyState
+            v-if="autoReplyRules.length === 0"
+            :title="`لا توجد أي قواعد رد مضافة لـ ${business.name}`"
+            description="أضف قاعدتك الأولى للرد الفوري على استفسارات الأسعار والعروض والترحيب."
+          >
+            <template #icon>
+              <Sparkles class="w-6 h-6 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            </template>
+            <template #action>
+              <BaseButton @click="openNewRuleModal">
+                <Plus class="w-4 h-4" aria-hidden="true" />
+                <span>إنشاء أول قاعدة الآن</span>
+              </BaseButton>
+            </template>
+          </EmptyState>
 
           <div v-else class="space-y-4">
-            <div
+            <BaseCard
               v-for="rule in autoReplyRules"
               :key="rule.id"
-              class="bg-slate-900 border rounded-2xl p-5 transition shadow-lg hover:border-slate-700"
-              :class="rule.is_active ? 'border-slate-800' : 'border-slate-800/60 opacity-60'"
+              :class="rule.is_active ? '' : 'opacity-65'"
             >
-              <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-                <div class="flex items-center gap-2.5 flex-wrap">
-                  <span class="font-bold text-sm text-white">{{ rule.name }}</span>
+              <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-semibold text-base text-[var(--text-primary)]">{{ rule.name }}</span>
                   <span
-                    class="text-[11px] px-2 py-0.5 rounded-full font-medium"
+                    class="text-xs px-2.5 py-0.5 rounded-full font-semibold border"
                     :class="{
-                      'bg-slate-800 text-slate-300': rule.platform === 'all',
-                      'bg-emerald-950/60 text-emerald-300 border border-emerald-800/40': rule.platform === 'whatsapp',
-                      'bg-sky-950/60 text-sky-300 border border-sky-800/40': rule.platform === 'telegram',
-                      'bg-blue-950/60 text-blue-300 border border-blue-800/40': rule.platform === 'facebook',
-                      'bg-pink-950/60 text-pink-300 border border-pink-800/40': rule.platform === 'instagram',
-                      'bg-cyan-950/60 text-cyan-300 border border-cyan-800/40': rule.platform === 'tiktok',
+                      'bg-[var(--bg-elevated)] text-[var(--text-primary)] border-[var(--border-subtle)]': rule.platform === 'all',
+                      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30': rule.platform === 'whatsapp',
+                      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30': rule.platform === 'telegram',
+                      'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30': rule.platform === 'facebook',
+                      'bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/30': rule.platform === 'instagram',
+                      'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30': rule.platform === 'tiktok',
                     }"
                   >
                     {{ rule.platform === 'all' ? 'جميع المنصات' : rule.platform }}
                   </span>
-                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
+                  <BaseBadge tone="neutral">
                     {{
                       rule.trigger_type === 'keyword'
                         ? 'كلمة دلالية'
@@ -1804,203 +1720,198 @@ onMounted(() => {
                             ? 'رد بديل (خارج التغطية)'
                             : 'رد على تعليق'
                     }}
-                  </span>
-                  <span v-if="rule.match_type && rule.trigger_type !== 'welcome' && rule.trigger_type !== 'fallback'" class="text-[10px] font-mono text-slate-500">
+                  </BaseBadge>
+                  <span v-if="rule.match_type && rule.trigger_type !== 'welcome' && rule.trigger_type !== 'fallback'" class="text-xs font-mono text-[var(--text-secondary)]" dir="ltr">
                     [{{ rule.match_type }}]
                   </span>
-                  <span class="text-[10px] font-mono text-amber-400/80 bg-amber-950/40 px-1.5 py-0.5 rounded">
-                    أولوية: {{ rule.priority }}
-                  </span>
+                  <BaseBadge tone="warning">أولوية: {{ rule.priority }}</BaseBadge>
                 </div>
 
-                <div class="flex items-center gap-3 shrink-0 self-end sm:self-auto">
+                <div class="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                   <button
                     type="button"
                     @click="toggleRule(rule)"
-                    class="cursor-pointer text-xs font-semibold px-2.5 py-1 rounded-lg transition"
-                    :class="rule.is_active ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/50' : 'bg-slate-800 text-slate-400'"
+                    class="cursor-pointer min-h-[44px] text-xs font-semibold px-3.5 py-2 rounded-xl transition border"
+                    :class="rule.is_active
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                      : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'"
                   >
                     {{ rule.is_active ? 'مفعلة' : 'معطلة' }}
                   </button>
                   <button
                     type="button"
                     @click="openEditRuleModal(rule)"
-                    class="cursor-pointer p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+                    class="cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition"
                     title="تعديل القاعدة"
+                    aria-label="تعديل القاعدة"
                   >
-                    <Edit class="w-3.5 h-3.5" />
+                    <Edit class="w-4 h-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     @click="deleteRule(rule)"
-                    class="cursor-pointer p-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-200 transition"
+                    class="cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-500/30 transition"
                     title="حذف القاعدة"
+                    aria-label="حذف القاعدة"
                   >
-                    <Trash2 class="w-3.5 h-3.5" />
+                    <Trash2 class="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
-              <div v-if="rule.keywords && rule.keywords.length > 0" class="mt-3 flex items-center gap-1.5 flex-wrap">
-                <span class="text-[11px] text-slate-500">الكلمات:</span>
+              <div v-if="rule.keywords && rule.keywords.length > 0" class="mt-3.5 flex items-center gap-2 flex-wrap">
+                <span class="text-xs text-[var(--text-secondary)]">الكلمات:</span>
                 <span
                   v-for="(kw, idx) in rule.keywords"
                   :key="idx"
-                  class="text-[11px] font-mono bg-slate-950 border border-slate-800 text-slate-300 px-2 py-0.5 rounded-md"
+                  class="text-xs font-mono bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] px-2.5 py-1 rounded-lg"
                 >
                   {{ kw }}
                 </span>
               </div>
 
-              <div class="mt-3 grid grid-cols-1 gap-2 text-xs">
-                <div class="p-3 bg-slate-950/70 border border-slate-800/80 rounded-xl text-slate-300 whitespace-pre-line leading-relaxed">
-                  <span class="text-[10px] block text-slate-500 font-bold mb-1">
+              <div class="mt-3.5 grid grid-cols-1 gap-3 text-sm">
+                <div class="p-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl text-[var(--text-primary)] whitespace-pre-line leading-relaxed">
+                  <span class="text-xs block text-[var(--text-secondary)] font-semibold mb-1">
                     {{ rule.trigger_type === 'comment' ? 'نص الرد العام على التعليق:' : 'نص الرد التلقائي:' }}
                   </span>
                   {{ rule.reply_text }}
                 </div>
-                <div v-if="rule.private_dm_text" class="p-3 bg-slate-950/70 border border-cyan-900/40 rounded-xl text-cyan-200 whitespace-pre-line leading-relaxed">
-                  <span class="text-[10px] block text-cyan-500 font-bold mb-1">نص الرسالة الخاصة (DM):</span>
+                <div v-if="rule.private_dm_text" class="p-3.5 bg-cyan-50/70 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30 rounded-xl text-cyan-950 dark:text-cyan-100 whitespace-pre-line leading-relaxed">
+                  <span class="text-xs block text-cyan-700 dark:text-cyan-300 font-semibold mb-1">نص الرسالة الخاصة (DM):</span>
                   {{ rule.private_dm_text }}
                 </div>
               </div>
-            </div>
+            </BaseCard>
           </div>
         </div>
       </div>
 
-      <!-- Add / Edit Auto-Reply Rule Modal -->
-      <div
-        v-if="isRuleModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto"
-        @click.self="isRuleModalOpen = false"
-      >
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl p-6 shadow-2xl space-y-5 my-8">
-          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h3 class="text-base font-bold text-white flex items-center gap-2">
-              <Zap class="w-4 h-4 text-amber-400" />
-              <span>{{ editingRuleId ? 'تعديل قاعدة الرد الآلي' : 'إضافة قاعدة رد آلي جديدة' }}</span>
-            </h3>
-            <button type="button" @click="isRuleModalOpen = false" class="cursor-pointer text-slate-400 hover:text-white p-1 rounded-lg transition">
-              <X class="w-5 h-5" />
-            </button>
+      <!-- Add / Edit Auto-Reply Rule Modal (Bottom Sheet on Mobile) -->
+      <BaseModal :show="isRuleModalOpen" max-width="xl" @close="isRuleModalOpen = false">
+        <template #header>
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30 shrink-0">
+              <Zap class="w-4 h-4" aria-hidden="true" />
+            </div>
+            <h2 class="text-base font-semibold text-[var(--text-primary)] truncate">
+              {{ editingRuleId ? 'تعديل قاعدة الرد الآلي' : 'إضافة قاعدة رد آلي جديدة' }}
+            </h2>
+          </div>
+        </template>
+
+        <form id="auto-reply-rule-form" @submit.prevent="saveRule" class="space-y-4">
+          <div>
+            <InputLabel for="rule-name" value="اسم القاعدة *" class="mb-1.5" />
+            <TextInput
+              id="rule-name"
+              v-model="ruleForm.name"
+              type="text"
+              required
+              placeholder="مثال: استفسار الأسعار / تفاصيل الشحن"
+              :invalid="Boolean(ruleErrors.name)"
+            />
+            <InputError class="mt-1" :message="ruleErrors.name" />
           </div>
 
-          <form @submit.prevent="saveRule" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-bold text-slate-300 mb-1.5">اسم القاعدة *</label>
-              <input
-                v-model="ruleForm.name"
-                type="text"
-                required
-                placeholder="مثال: استفسار الأسعار / تفاصيل الشحن"
-                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
-              />
-              <InputError class="mt-1" :message="ruleErrors.name" />
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1.5">القناة المستهدفة</label>
-                <select v-model="ruleForm.platform" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200">
-                  <option value="all">جميع المنصات (All)</option>
-                  <option value="whatsapp">واتساب (WhatsApp)</option>
-                  <option value="telegram">تيليجرام (Telegram)</option>
-                  <option value="facebook">فيسبوك (Facebook)</option>
-                  <option value="instagram">إنستجرام (Instagram)</option>
-                  <option value="tiktok">تيك توك (TikTok)</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1.5">نوع المشغل</label>
-                <select v-model="ruleForm.trigger_type" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200">
-                  <option value="keyword">كلمات دلالية (Keyword)</option>
-                  <option value="welcome">رسالة ترحيب (First Contact)</option>
-                  <option value="fallback">رد بديل خارج التغطية (Fallback)</option>
-                  <option value="comment">رد على تعليق منشور (Comment)</option>
-                </select>
-              </div>
-            </div>
-
-            <div v-if="ruleForm.trigger_type === 'keyword' || ruleForm.trigger_type === 'comment'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1.5">نوع التطابق</label>
-                <select v-model="ruleForm.match_type" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200">
-                  <option value="contains">يتضمن الكلمة (Contains)</option>
-                  <option value="exact">تطابق تام للرسالة (Exact)</option>
-                  <option value="starts_with">تبدأ بالكلمة (Starts With)</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-slate-300 mb-1.5">الأولوية (1 إلى 100)</label>
-                <input
-                  v-model.number="ruleForm.priority"
-                  type="number"
-                  min="1"
-                  max="100"
-                  class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200"
-                />
-                <InputError class="mt-1" :message="ruleErrors.priority" />
-              </div>
-            </div>
-
-            <div v-if="ruleForm.trigger_type === 'keyword' || ruleForm.trigger_type === 'comment'">
-              <label class="block text-xs font-bold text-slate-300 mb-1.5">الكلمات الدلالية (مفصولة بفواصل)</label>
-              <input
-                v-model="ruleForm.keywords"
-                type="text"
-                placeholder="مثال: سعر, اسعار, كام, بكام"
-                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200"
-              />
-              <InputError class="mt-1" :message="ruleErrors.keywords" />
+              <InputLabel for="rule-platform" value="القناة المستهدفة" class="mb-1.5" />
+              <BaseSelect id="rule-platform" v-model="ruleForm.platform">
+                <option value="all">جميع المنصات (All)</option>
+                <option value="whatsapp">واتساب (WhatsApp)</option>
+                <option value="telegram">تيليجرام (Telegram)</option>
+                <option value="facebook">فيسبوك (Facebook)</option>
+                <option value="instagram">إنستجرام (Instagram)</option>
+                <option value="tiktok">تيك توك (TikTok)</option>
+              </BaseSelect>
             </div>
 
             <div>
-              <label class="block text-xs font-bold text-slate-300 mb-1.5">
-                {{ ruleForm.trigger_type === 'comment' ? 'نص الرد العام على التعليق *' : 'نص الرد التلقائي *' }}
-              </label>
-              <textarea
-                v-model="ruleForm.reply_text"
-                rows="4"
-                required
-                class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200"
-              ></textarea>
-              <InputError class="mt-1" :message="ruleErrors.reply_text" />
+              <InputLabel for="rule-trigger" value="نوع المشغل" class="mb-1.5" />
+              <BaseSelect id="rule-trigger" v-model="ruleForm.trigger_type">
+                <option value="keyword">كلمات دلالية (Keyword)</option>
+                <option value="welcome">رسالة ترحيب (First Contact)</option>
+                <option value="fallback">رد بديل خارج التغطية (Fallback)</option>
+                <option value="comment">رد على تعليق منشور (Comment)</option>
+              </BaseSelect>
+            </div>
+          </div>
+
+          <div v-if="ruleForm.trigger_type === 'keyword' || ruleForm.trigger_type === 'comment'" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <InputLabel for="rule-match" value="نوع التطابق" class="mb-1.5" />
+              <BaseSelect id="rule-match" v-model="ruleForm.match_type">
+                <option value="contains">يتضمن الكلمة (Contains)</option>
+                <option value="exact">تطابق تام للرسالة (Exact)</option>
+                <option value="starts_with">تبدأ بالكلمة (Starts With)</option>
+              </BaseSelect>
             </div>
 
-            <div v-if="ruleForm.trigger_type === 'comment'">
-              <label class="block text-xs font-bold text-slate-300 mb-1.5">نص الرسالة الخاصة (Private DM)</label>
-              <textarea
-                v-model="ruleForm.private_dm_text"
-                rows="3"
-                placeholder="مرحباً {name}! تفضل تفاصيل المنتج على الخاص..."
-                class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-200"
-              ></textarea>
-              <InputError class="mt-1" :message="ruleErrors.private_dm_text" />
+            <div>
+              <InputLabel for="rule-priority" value="الأولوية (1 إلى 100)" class="mb-1.5" />
+              <TextInput
+                id="rule-priority"
+                v-model.number="ruleForm.priority"
+                type="number"
+                min="1"
+                max="100"
+                :invalid="Boolean(ruleErrors.priority)"
+              />
+              <InputError class="mt-1" :message="ruleErrors.priority" />
             </div>
+          </div>
 
-            <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                @click="isRuleModalOpen = false"
-                class="cursor-pointer px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl transition"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="savingRule"
-                class="cursor-pointer inline-flex items-center gap-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-xl transition disabled:opacity-50"
-              >
-                <Loader2 v-if="savingRule" class="w-4 h-4 animate-spin" />
-                <span>{{ savingRule ? 'جاري الحفظ...' : editingRuleId ? 'تحديث القاعدة' : 'إنشاء القاعدة' }}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+          <div v-if="ruleForm.trigger_type === 'keyword' || ruleForm.trigger_type === 'comment'">
+            <InputLabel for="rule-keywords" value="الكلمات الدلالية (مفصولة بفواصل)" class="mb-1.5" />
+            <TextInput
+              id="rule-keywords"
+              v-model="ruleForm.keywords"
+              type="text"
+              placeholder="مثال: سعر, اسعار, كام, بكام"
+              :invalid="Boolean(ruleErrors.keywords)"
+            />
+            <InputError class="mt-1" :message="ruleErrors.keywords" />
+          </div>
+
+          <div>
+            <InputLabel
+              for="rule-reply-text"
+              :value="ruleForm.trigger_type === 'comment' ? 'نص الرد العام على التعليق *' : 'نص الرد التلقائي *'"
+              class="mb-1.5"
+            />
+            <textarea
+              id="rule-reply-text"
+              v-model="ruleForm.reply_text"
+              rows="4"
+              required
+              class="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-[var(--accent-primary)] transition"
+            ></textarea>
+            <InputError class="mt-1" :message="ruleErrors.reply_text" />
+          </div>
+
+          <div v-if="ruleForm.trigger_type === 'comment'">
+            <InputLabel for="rule-dm-text" value="نص الرسالة الخاصة (Private DM)" class="mb-1.5" />
+            <textarea
+              id="rule-dm-text"
+              v-model="ruleForm.private_dm_text"
+              rows="3"
+              placeholder="مرحباً {name}! تفضل تفاصيل المنتج على الخاص..."
+              class="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/25 focus:border-[var(--accent-primary)] transition"
+            ></textarea>
+            <InputError class="mt-1" :message="ruleErrors.private_dm_text" />
+          </div>
+        </form>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="isRuleModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="auto-reply-rule-form" :loading="savingRule">
+              {{ savingRule ? 'جاري الحفظ...' : editingRuleId ? 'تحديث القاعدة' : 'إنشاء القاعدة' }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
 
       <ChannelGuideModal
         :show="showGuideModal"

@@ -1,8 +1,17 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import InputError from '@/components/InputError.vue';
+import InputLabel from '@/components/InputLabel.vue';
+import TextInput from '@/components/TextInput.vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseCard from '@/components/ui/BaseCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
@@ -250,17 +259,17 @@ async function exportCsv(channel = null) {
 function getPlatformBadge(platform) {
   switch (platform) {
     case 'whatsapp':
-      return { name: 'واتساب', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' };
+      return { name: 'واتساب', color: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30' };
     case 'facebook':
-      return { name: 'فيسبوك', color: 'bg-blue-500/10 text-blue-400 border-blue-500/20' };
+      return { name: 'فيسبوك', color: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30' };
     case 'instagram':
-      return { name: 'إنستجرام', color: 'bg-pink-500/10 text-pink-400 border-pink-500/20' };
+      return { name: 'إنستجرام', color: 'bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/30' };
     case 'telegram':
-      return { name: 'تيليجرام', color: 'bg-sky-500/10 text-sky-400 border-sky-500/20' };
+      return { name: 'تيليجرام', color: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30' };
     case 'tiktok':
-      return { name: 'تيك توك', color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' };
+      return { name: 'تيك توك', color: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30' };
     default:
-      return { name: platform, color: 'bg-slate-500/10 text-slate-400 border-slate-500/20' };
+      return { name: platform, color: 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]' };
   }
 }
 
@@ -280,6 +289,10 @@ function openConversationInInbox(convId) {
   router.push({ name: 'inbox.index', query: { conversation_id: convId } });
 }
 
+onIonViewWillEnter(() => {
+  document.title = `إدارة جهات الاتصال - ${business.value?.name || 'المتجر'}`;
+});
+
 onMounted(() => {
   loadContacts(1);
 });
@@ -294,83 +307,81 @@ onUnmounted(() => {
     <AppShellLayout @business-switched="loadContacts(1)">
       <template #header>
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div class="flex items-center gap-3">
-            <div class="p-2.5 bg-blue-600/10 border border-blue-500/20 rounded-xl text-blue-400">
-              <Users class="w-6 h-6" />
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="p-3 bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl text-[var(--accent-primary)] shrink-0">
+              <Users class="w-6 h-6" aria-hidden="true" />
             </div>
-            <div>
-              <h2 class="text-xl font-bold text-white tracking-wide">جهات الاتصال والعملاء</h2>
-              <p class="text-xs text-slate-400 mt-0.5">
-                إدارة العملاء، سجل المحادثات، الوسوم والملاحظات الخاصة بمتجر {{ business.name }}
+            <div class="min-w-0">
+              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">جهات الاتصال والعملاء</h1>
+              <p class="text-sm text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                إدارة العملاء، سجل المحادثات، الوسوم والملاحظات الخاصة بـ {{ business.name }}
               </p>
             </div>
           </div>
 
-          <div class="flex items-center flex-wrap gap-2 w-full sm:w-auto">
-            <button
+          <div class="flex items-center flex-wrap gap-2.5 w-full sm:w-auto">
+            <BaseButton
               v-if="!authStore.isReadOnly"
-              type="button"
+              class="flex-1 sm:flex-initial"
               @click="openCreateModal"
-              class="cursor-pointer w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-sm"
             >
-              <UserPlus class="w-4 h-4" />
+              <UserPlus class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>إضافة جهة اتصال</span>
-            </button>
+            </BaseButton>
 
-            <div class="relative w-full sm:w-auto">
-              <button
-                type="button"
-                :disabled="exportingCsv"
+            <div class="relative flex-1 sm:flex-initial">
+              <BaseButton
+                variant="secondary"
+                block
+                :loading="exportingCsv"
                 @click="isExportMenuOpen = !isExportMenuOpen"
-                class="cursor-pointer w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 text-xs font-bold transition shadow-sm disabled:opacity-60"
               >
-                <Loader2 v-if="exportingCsv" class="w-4 h-4 animate-spin text-blue-400" />
-                <Download v-else class="w-4 h-4 text-blue-400" />
+                <Download v-if="!exportingCsv" class="w-4 h-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
                 <span>تصدير CSV</span>
-                <ChevronDown class="w-3.5 h-3.5 text-slate-400 transition" :class="{ 'rotate-180': isExportMenuOpen }" />
-              </button>
+                <ChevronDown class="w-4 h-4 text-[var(--text-secondary)] transition shrink-0" :class="{ 'rotate-180': isExportMenuOpen }" aria-hidden="true" />
+              </BaseButton>
 
               <div v-if="isExportMenuOpen" class="fixed inset-0 z-40" @click="isExportMenuOpen = false"></div>
 
               <div
                 v-if="isExportMenuOpen"
-                class="absolute end-0 mt-2 w-64 rounded-xl bg-slate-900 border border-slate-700 shadow-2xl p-1.5 z-50 overflow-hidden divide-y divide-slate-800/80"
+                class="absolute end-0 mt-2 w-64 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] p-2 z-50 overflow-hidden divide-y divide-[var(--border-subtle)]"
               >
-                <div class="p-1 space-y-1">
+                <div class="pb-1.5">
                   <button
                     type="button"
                     @click="exportCsv(null)"
-                    class="w-full flex items-center justify-between p-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+                    class="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer"
                   >
-                    <div class="flex items-center gap-2">
-                      <Layers class="w-4 h-4 text-blue-400" />
+                    <span class="flex items-center gap-2">
+                      <Layers class="w-4 h-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
                       <span>جميع القنوات (الكل)</span>
-                    </div>
-                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">
+                    </span>
+                    <span class="text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[var(--text-primary)] font-bold" dir="ltr">
                       {{ totalAllContacts }}
                     </span>
                   </button>
                 </div>
 
-                <div class="p-1 space-y-1">
+                <div class="pt-1.5 space-y-1">
                   <button
                     v-for="ch in [
-                      { id: 'whatsapp', label: 'واتساب (WhatsApp)', icon: MessageSquare, color: 'text-emerald-400' },
-                      { id: 'facebook', label: 'فيسبوك (Facebook)', icon: MessageCircle, color: 'text-blue-400' },
-                      { id: 'instagram', label: 'إنستجرام (Instagram)', icon: Camera, color: 'text-pink-400' },
-                      { id: 'telegram', label: 'تيليجرام (Telegram)', icon: Send, color: 'text-sky-400' },
-                      { id: 'tiktok', label: 'تيك توك (TikTok)', icon: Video, color: 'text-cyan-400' },
+                      { id: 'whatsapp', label: 'واتساب (WhatsApp)', icon: MessageSquare, color: 'text-emerald-600 dark:text-emerald-400' },
+                      { id: 'facebook', label: 'فيسبوك (Facebook)', icon: MessageCircle, color: 'text-blue-600 dark:text-blue-400' },
+                      { id: 'instagram', label: 'إنستجرام (Instagram)', icon: Camera, color: 'text-pink-600 dark:text-pink-400' },
+                      { id: 'telegram', label: 'تيليجرام (Telegram)', icon: Send, color: 'text-sky-600 dark:text-sky-400' },
+                      { id: 'tiktok', label: 'تيك توك (TikTok)', icon: Video, color: 'text-cyan-600 dark:text-cyan-400' },
                     ]"
                     :key="ch.id"
                     type="button"
                     @click="exportCsv(ch.id)"
-                    class="w-full flex items-center justify-between p-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+                    class="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer"
                   >
-                    <div class="flex items-center gap-2">
-                      <component :is="ch.icon" class="w-4 h-4" :class="ch.color" />
+                    <span class="flex items-center gap-2">
+                      <component :is="ch.icon" class="w-4 h-4 shrink-0" :class="ch.color" aria-hidden="true" />
                       <span>{{ ch.label }}</span>
-                    </div>
-                    <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">
+                    </span>
+                    <span class="text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] text-[var(--text-secondary)] font-bold" dir="ltr">
                       {{ platformCounts[ch.id] || 0 }}
                     </span>
                   </button>
@@ -383,27 +394,29 @@ onUnmounted(() => {
 
       <div class="py-6 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 w-full">
         <!-- Filters & Search -->
-        <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <BaseCard class="space-y-4 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           <div class="relative flex-1 max-w-md">
+            <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
               v-model="searchQuery"
-              type="text"
+              type="search"
               @input="onSearchInput"
               placeholder="بحث بالاسم، الهاتف، أو البريد الإلكتروني..."
-              class="w-full ps-9 pe-8 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:ring-0"
+              aria-label="بحث في جهات الاتصال"
+              class="w-full min-h-[44px] ps-10 pe-12 py-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-strong)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] focus:border-[var(--accent-primary)] transition"
             />
-            <Search class="w-4 h-4 text-slate-500 absolute start-3 top-3 pointer-events-none" />
             <button
               v-if="searchQuery"
               type="button"
               @click="searchQuery = ''; loadContacts(1)"
-              class="absolute end-3 top-2.5 text-slate-400 hover:text-white cursor-pointer"
+              aria-label="مسح البحث"
+              class="absolute end-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              <X class="w-4 h-4" />
+              <X class="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-2">
             <button
               v-for="tab in [
                 { id: 'all', name: 'الكل', count: totalAllContacts },
@@ -416,317 +429,362 @@ onUnmounted(() => {
               :key="tab.id"
               type="button"
               @click="filterByPlatform(tab.id)"
-              class="cursor-pointer px-3 py-1.5 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5"
+              :aria-pressed="selectedPlatform === tab.id"
+              class="cursor-pointer min-h-[44px] px-3.5 py-2 rounded-xl text-sm font-semibold border transition flex items-center gap-1.5"
               :class="selectedPlatform === tab.id
-                ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
-                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'"
+                ? 'bg-[var(--accent-primary)] text-white border-transparent shadow-xs'
+                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
             >
               <span>{{ tab.name }}</span>
-              <span class="text-[10px] font-mono opacity-80">{{ tab.count }}</span>
+              <span class="text-xs font-mono opacity-85" dir="ltr">{{ tab.count }}</span>
             </button>
           </div>
-        </div>
+        </BaseCard>
 
-        <!-- Contacts Table -->
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <div v-if="loading" class="py-12 flex items-center justify-center text-xs text-slate-400 gap-2">
-            <Loader2 class="w-4 h-4 animate-spin text-blue-400" />
-            <span>جاري تحميل جهات الاتصال...</span>
-          </div>
+        <!-- Contacts List -->
+        <SkeletonLoader v-if="loading" :rows="4" />
 
-          <div v-else-if="contactsList.length === 0" class="py-16 text-center text-slate-500 text-xs space-y-2">
-            <Users class="w-10 h-10 mx-auto text-slate-700 opacity-70" />
-            <p class="font-semibold text-slate-400">لا توجد جهات اتصال مطابقة</p>
-          </div>
+        <EmptyState
+          v-else-if="contactsList.length === 0"
+          title="لا توجد جهات اتصال مطابقة"
+          description="جرب البحث بكلمة مختلفة أو أضف جهة اتصال جديدة يدوياً."
+        >
+          <template #icon>
+            <Users class="w-6 h-6" aria-hidden="true" />
+          </template>
+          <template v-if="!authStore.isReadOnly" #action>
+            <BaseButton @click="openCreateModal">
+              <UserPlus class="w-4 h-4" aria-hidden="true" />
+              <span>إضافة جهة اتصال</span>
+            </BaseButton>
+          </template>
+        </EmptyState>
 
-          <div v-else class="overflow-x-auto">
-            <table class="w-full text-xs text-start">
-              <thead class="bg-slate-950/60 text-slate-400 border-b border-slate-800 font-semibold">
-                <tr>
-                  <th class="py-3.5 px-4 text-start">العميل</th>
-                  <th class="py-3.5 px-4 text-start">المنصة</th>
-                  <th class="py-3.5 px-4 text-start">الهاتف / البريد</th>
-                  <th class="py-3.5 px-4 text-start">الوسوم</th>
-                  <th class="py-3.5 px-4 text-start">آخر تحديث</th>
-                  <th class="py-3.5 px-4 text-end">إجراءات</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-800/60">
-                <tr
-                  v-for="contact in contactsList"
-                  :key="contact.id"
-                  @click="openContactDetail(contact)"
-                  class="hover:bg-slate-800/40 transition cursor-pointer"
+        <template v-else>
+          <!-- Mobile Stacked Cards (< md) -->
+          <div class="md:hidden space-y-3">
+            <BaseCard
+              v-for="contact in contactsList"
+              :key="'m-' + contact.id"
+              interactive
+              class="space-y-3 cursor-pointer"
+              @click="openContactDetail(contact)"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-11 h-11 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-center font-bold text-[var(--text-primary)] text-sm shrink-0">
+                    {{ contact.name ? contact.name.charAt(0).toUpperCase() : 'ع' }}
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="font-bold text-[var(--text-primary)] text-sm truncate">{{ contact.name }}</h3>
+                    <p class="text-xs font-mono text-[var(--text-muted)] truncate mt-0.5" dir="ltr">{{ contact.platform_sender_id }}</p>
+                  </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0" :class="getPlatformBadge(contact.platform).color">
+                  {{ getPlatformBadge(contact.platform).name }}
+                </span>
+              </div>
+
+              <div v-if="contact.phone || contact.email" class="flex flex-wrap gap-3 text-xs text-[var(--text-secondary)] pt-1">
+                <span v-if="contact.phone" class="inline-flex items-center gap-1.5 font-mono" dir="ltr">
+                  <Phone class="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  <span>{{ contact.phone }}</span>
+                </span>
+                <span v-if="contact.email" class="inline-flex items-center gap-1.5 font-mono text-[var(--text-secondary)]" dir="ltr">
+                  <Mail class="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                  <span>{{ contact.email }}</span>
+                </span>
+              </div>
+
+              <div v-if="contact.tags && contact.tags.length > 0" class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="(t, i) in contact.tags"
+                  :key="i"
+                  class="px-2.5 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]"
                 >
-                  <td class="py-3.5 px-4">
-                    <div class="flex items-center gap-3">
-                      <div class="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-slate-200 shrink-0">
-                        {{ contact.name ? contact.name.charAt(0).toUpperCase() : 'ع' }}
-                      </div>
-                      <div class="min-w-0">
-                        <div class="font-bold text-white truncate max-w-[180px]">{{ contact.name }}</div>
-                        <div class="text-[10px] font-mono text-slate-500 truncate max-w-[180px]">{{ contact.platform_sender_id }}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="py-3.5 px-4">
-                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border" :class="getPlatformBadge(contact.platform).color">
-                      {{ getPlatformBadge(contact.platform).name }}
-                    </span>
-                  </td>
-                  <td class="py-3.5 px-4 text-slate-300 space-y-0.5">
-                    <div v-if="contact.phone" class="flex items-center gap-1 font-mono" dir="ltr">
-                      <Phone class="w-3 h-3 text-slate-500" />
-                      <span>{{ contact.phone }}</span>
-                    </div>
-                    <div v-if="contact.email" class="flex items-center gap-1 font-mono text-slate-400" dir="ltr">
-                      <Mail class="w-3 h-3 text-slate-500" />
-                      <span>{{ contact.email }}</span>
-                    </div>
-                    <span v-if="!contact.phone && !contact.email" class="text-slate-600">—</span>
-                  </td>
-                  <td class="py-3.5 px-4">
-                    <div v-if="contact.tags && contact.tags.length > 0" class="flex flex-wrap gap-1">
-                      <span
-                        v-for="(t, i) in contact.tags"
-                        :key="i"
-                        class="px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-[10px] text-slate-300"
-                      >
-                        {{ t }}
-                      </span>
-                    </div>
-                    <span v-else class="text-slate-600">—</span>
-                  </td>
-                  <td class="py-3.5 px-4 text-slate-400 text-[11px]">
-                    {{ formatDate(contact.updated_at) }}
-                  </td>
-                  <td class="py-3.5 px-4 text-end">
-                    <button
-                      type="button"
-                      @click.stop="openContactDetail(contact)"
-                      class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
-                      title="عرض وتعديل"
-                    >
-                      <Edit2 class="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                  {{ t }}
+                </span>
+              </div>
+
+              <div class="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+                <span class="text-xs text-[var(--text-muted)]">{{ formatDate(contact.updated_at) }}</span>
+                <button
+                  type="button"
+                  @click.stop="openContactDetail(contact)"
+                  class="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] text-sm font-semibold border border-[var(--border-strong)] transition cursor-pointer"
+                >
+                  <Edit2 class="w-3.5 h-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+                  <span>عرض وتعديل</span>
+                </button>
+              </div>
+            </BaseCard>
           </div>
+
+          <!-- Desktop Compact Table (md+) -->
+          <BaseCard :padded="false" class="hidden md:block overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-start">
+                <thead class="bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-b border-[var(--border-subtle)] font-semibold text-xs">
+                  <tr>
+                    <th class="py-3.5 px-4 text-start">العميل</th>
+                    <th class="py-3.5 px-4 text-start">المنصة</th>
+                    <th class="py-3.5 px-4 text-start">الهاتف / البريد</th>
+                    <th class="py-3.5 px-4 text-start">الوسوم</th>
+                    <th class="py-3.5 px-4 text-start">آخر تحديث</th>
+                    <th class="py-3.5 px-4 text-end">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--border-subtle)]">
+                  <tr
+                    v-for="contact in contactsList"
+                    :key="contact.id"
+                    @click="openContactDetail(contact)"
+                    class="hover:bg-[var(--bg-elevated)]/60 transition cursor-pointer"
+                  >
+                    <td class="py-3.5 px-4">
+                      <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-center font-bold text-[var(--text-primary)] shrink-0">
+                          {{ contact.name ? contact.name.charAt(0).toUpperCase() : 'ع' }}
+                        </div>
+                        <div class="min-w-0">
+                          <div class="font-bold text-[var(--text-primary)] truncate max-w-[200px]">{{ contact.name }}</div>
+                          <div class="text-xs font-mono text-[var(--text-muted)] truncate max-w-[200px]" dir="ltr">{{ contact.platform_sender_id }}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="py-3.5 px-4">
+                      <span class="px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap" :class="getPlatformBadge(contact.platform).color">
+                        {{ getPlatformBadge(contact.platform).name }}
+                      </span>
+                    </td>
+                    <td class="py-3.5 px-4 text-[var(--text-primary)] space-y-1 text-xs">
+                      <div v-if="contact.phone" class="flex items-center gap-1.5 font-mono" dir="ltr">
+                        <Phone class="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                        <span>{{ contact.phone }}</span>
+                      </div>
+                      <div v-if="contact.email" class="flex items-center gap-1.5 font-mono text-[var(--text-secondary)]" dir="ltr">
+                        <Mail class="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+                        <span>{{ contact.email }}</span>
+                      </div>
+                      <span v-if="!contact.phone && !contact.email" class="text-[var(--text-muted)]">—</span>
+                    </td>
+                    <td class="py-3.5 px-4">
+                      <div v-if="contact.tags && contact.tags.length > 0" class="flex flex-wrap gap-1.5">
+                        <span
+                          v-for="(t, i) in contact.tags"
+                          :key="i"
+                          class="px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]"
+                        >
+                          {{ t }}
+                        </span>
+                      </div>
+                      <span v-else class="text-[var(--text-muted)]">—</span>
+                    </td>
+                    <td class="py-3.5 px-4 text-[var(--text-secondary)] text-xs whitespace-nowrap">
+                      {{ formatDate(contact.updated_at) }}
+                    </td>
+                    <td class="py-3.5 px-4 text-end">
+                      <button
+                        type="button"
+                        @click.stop="openContactDetail(contact)"
+                        class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-strong)] transition cursor-pointer"
+                        title="عرض وتعديل"
+                        aria-label="عرض وتعديل جهة الاتصال"
+                      >
+                        <Edit2 class="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </BaseCard>
 
           <!-- Pagination Footer -->
-          <div v-if="meta.last_page > 1" class="px-4 py-3 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <span>صفحة {{ meta.current_page }} من {{ meta.last_page }} (إجمالي {{ meta.total }})</span>
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                :disabled="meta.current_page <= 1"
-                @click="loadContacts(meta.current_page - 1)"
-                class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronRight class="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                :disabled="meta.current_page >= meta.last_page"
-                @click="loadContacts(meta.current_page + 1)"
-                class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronLeft class="w-4 h-4" />
-              </button>
+          <BaseCard v-if="meta.last_page > 1" :padded="false">
+            <div class="px-4 py-3 flex items-center justify-between text-xs sm:text-sm text-[var(--text-secondary)]">
+              <span>صفحة {{ meta.current_page }} من {{ meta.last_page }} (إجمالي {{ meta.total }})</span>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  :disabled="meta.current_page <= 1"
+                  @click="loadContacts(meta.current_page - 1)"
+                  aria-label="الصفحة السابقة"
+                  class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-strong)] disabled:opacity-40 cursor-pointer transition"
+                >
+                  <ChevronRight class="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  :disabled="meta.current_page >= meta.last_page"
+                  @click="loadContacts(meta.current_page + 1)"
+                  aria-label="الصفحة التالية"
+                  class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-strong)] disabled:opacity-40 cursor-pointer transition"
+                >
+                  <ChevronLeft class="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
+          </BaseCard>
+        </template>
       </div>
 
       <!-- Contact Detail & Edit Modal -->
-      <div
-        v-if="isDetailModalOpen && selectedContact"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm overflow-y-auto"
-        @click.self="isDetailModalOpen = false"
+      <BaseModal
+        :show="isDetailModalOpen && Boolean(selectedContact)"
+        max-width="2xl"
+        @close="isDetailModalOpen = false"
       >
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-5 my-8">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-blue-600/20 text-blue-400 border border-blue-500/30 flex items-center justify-center font-bold">
-                {{ selectedContact.name?.charAt(0)?.toUpperCase() || 'ع' }}
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-white">{{ selectedContact.name }}</h3>
-                <p class="text-[11px] font-mono text-slate-400">{{ selectedContact.platform_sender_id }}</p>
+        <template #header>
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-[var(--accent-primary)] border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center font-bold shrink-0">
+              {{ selectedContact?.name?.charAt(0)?.toUpperCase() || 'ع' }}
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] truncate">{{ selectedContact?.name }}</h2>
+              <p class="text-xs font-mono text-[var(--text-muted)] truncate mt-0.5" dir="ltr">{{ selectedContact?.platform_sender_id }}</p>
+            </div>
+          </div>
+        </template>
+
+        <div v-if="selectedContact" class="space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <InputLabel for="edit-contact-name" value="الاسم" />
+              <TextInput id="edit-contact-name" v-model="editForm.name" type="text" class="mt-1.5" :invalid="Boolean(editErrors.name)" />
+              <InputError :message="editErrors.name" class="mt-1" />
+            </div>
+            <div>
+              <InputLabel for="edit-contact-phone" value="الهاتف" />
+              <TextInput id="edit-contact-phone" v-model="editForm.phone" type="text" dir="ltr" class="mt-1.5" :invalid="Boolean(editErrors.phone)" />
+              <InputError :message="editErrors.phone" class="mt-1" />
+            </div>
+            <div>
+              <InputLabel for="edit-contact-email" value="البريد الإلكتروني" />
+              <TextInput id="edit-contact-email" v-model="editForm.email" type="email" dir="ltr" class="mt-1.5" :invalid="Boolean(editErrors.email)" />
+              <InputError :message="editErrors.email" class="mt-1" />
+            </div>
+            <div>
+              <InputLabel for="edit-contact-tags" value="الوسوم (مفصولة بفاصلة)" />
+              <TextInput id="edit-contact-tags" v-model="editForm.tags" type="text" class="mt-1.5" />
+            </div>
+            <div class="sm:col-span-2">
+              <InputLabel for="edit-contact-notes" value="الملاحظات الداخلية" />
+              <textarea
+                id="edit-contact-notes"
+                v-model="editForm.notes"
+                rows="3"
+                class="mt-1.5 w-full bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-xl p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] focus:border-[var(--accent-primary)] transition"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-[var(--border-subtle)]">
+            <h3 class="text-sm font-semibold text-[var(--text-primary)] mb-3 flex items-center gap-2">
+              <MessageCircle class="w-4 h-4 text-[var(--accent-primary)] shrink-0" aria-hidden="true" />
+              <span>سجل المحادثات</span>
+            </h3>
+            <div v-if="selectedContact.conversations?.length" class="space-y-2.5 max-h-52 overflow-y-auto">
+              <div
+                v-for="conv in selectedContact.conversations"
+                :key="conv.id"
+                class="p-3 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl flex items-center justify-between gap-3"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-bold text-[var(--text-primary)] capitalize">{{ conv.platform }}</span>
+                    <BaseBadge :tone="conv.status === 'open' ? 'success' : 'neutral'">
+                      {{ conv.status === 'open' ? 'مفتوحة' : 'مغلقة' }}
+                    </BaseBadge>
+                  </div>
+                  <p class="text-[var(--text-secondary)] truncate text-xs mt-1">{{ conv.latest_message?.body || 'لا توجد رسائل سابقة' }}</p>
+                </div>
+                <BaseButton size="sm" @click="openConversationInInbox(conv.id)">
+                  <span>فتح في الوارد</span>
+                  <ExternalLink class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                </BaseButton>
               </div>
             </div>
-            <button type="button" @click="isDetailModalOpen = false" class="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer">
-              <X class="w-4 h-4" />
-            </button>
+            <p v-else class="text-sm text-[var(--text-secondary)] py-2">لا توجد محادثات سابقة لهذا العميل.</p>
+          </div>
+        </div>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="ghost" @click="isDetailModalOpen = false">إغلاق</BaseButton>
+            <BaseButton v-if="!authStore.isReadOnly" :loading="isSaving" @click="saveContact">
+              <Save v-if="!isSaving" class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{{ isSaving ? 'جاري الحفظ...' : 'حفظ التعديلات' }}</span>
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
+
+      <!-- Create Single Contact Modal -->
+      <BaseModal
+        :show="isCreateModalOpen"
+        title="إضافة جهة اتصال جديدة"
+        subtitle="إدخال بيانات عميل يدوياً وربطه بالمنصة"
+        max-width="lg"
+        @close="isCreateModalOpen = false"
+      >
+        <form id="create-contact-form" @submit.prevent="submitCreateContact" class="space-y-4">
+          <div>
+            <InputLabel for="create-contact-name" value="اسم العميل *" />
+            <TextInput id="create-contact-name" v-model="createForm.name" type="text" class="mt-1.5" :invalid="Boolean(createErrors.name)" required />
+            <InputError :message="createErrors.name" class="mt-1" />
+          </div>
+
+          <div>
+            <InputLabel for="create-contact-platform" value="المنصة التابعة *" />
+            <BaseSelect id="create-contact-platform" v-model="createForm.platform" class="mt-1.5">
+              <option value="whatsapp">واتساب (WhatsApp)</option>
+              <option value="facebook">فيسبوك ماسنجر (Facebook)</option>
+              <option value="instagram">إنستجرام دايركت (Instagram)</option>
+              <option value="telegram">تيليجرام (Telegram)</option>
+              <option value="tiktok">تيك توك (TikTok)</option>
+            </BaseSelect>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">الاسم</label>
-              <input v-model="editForm.name" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white" />
-              <InputError :message="editErrors.name" />
+              <InputLabel for="create-contact-phone" value="رقم الهاتف (دولي)" />
+              <TextInput id="create-contact-phone" v-model="createForm.phone" type="text" dir="ltr" class="mt-1.5" :invalid="Boolean(createErrors.phone)" />
+              <InputError :message="createErrors.phone" class="mt-1" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">الهاتف</label>
-              <input v-model="editForm.phone" type="text" dir="ltr" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white" />
-              <InputError :message="editErrors.phone" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">البريد الإلكتروني</label>
-              <input v-model="editForm.email" type="email" dir="ltr" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white" />
-              <InputError :message="editErrors.email" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">الوسوم (مفصولة بفاصلة)</label>
-              <input v-model="editForm.tags" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white" />
-            </div>
-            <div class="sm:col-span-2">
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">الملاحظات الداخلية</label>
-              <textarea v-model="editForm.notes" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white"></textarea>
+              <InputLabel for="create-contact-email" value="البريد الإلكتروني" />
+              <TextInput id="create-contact-email" v-model="createForm.email" type="email" dir="ltr" class="mt-1.5" :invalid="Boolean(createErrors.email)" />
+              <InputError :message="createErrors.email" class="mt-1" />
             </div>
           </div>
 
-          <div class="pt-3 border-t border-slate-800">
-            <h4 class="text-xs font-bold text-slate-300 mb-2.5 flex items-center gap-1.5">
-              <MessageCircle class="w-3.5 h-3.5 text-blue-400" />
-              <span>سجل المحادثات</span>
-            </h4>
-            <div v-if="selectedContact.conversations?.length" class="space-y-2 max-h-48 overflow-y-auto">
-              <div
-                v-for="conv in selectedContact.conversations"
-                :key="conv.id"
-                class="p-3 bg-slate-950/70 border border-slate-800/80 rounded-xl flex items-center justify-between gap-3 text-xs"
-              >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="font-bold text-white capitalize">{{ conv.platform }}</span>
-                    <span
-                      class="px-1.5 py-0.5 rounded text-[10px] font-semibold"
-                      :class="conv.status === 'open' ? 'bg-emerald-950 text-emerald-400' : 'bg-slate-800 text-slate-400'"
-                    >
-                      {{ conv.status === 'open' ? 'مفتوحة' : 'مغلقة' }}
-                    </span>
-                  </div>
-                  <p class="text-slate-400 truncate text-[11px] mt-0.5">{{ conv.latest_message?.body || 'لا توجد رسائل سابقة' }}</p>
-                </div>
-                <button
-                  type="button"
-                  @click="openConversationInInbox(conv.id)"
-                  class="cursor-pointer shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition"
-                >
-                  <span>فتح في الوارد</span>
-                  <ExternalLink class="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-            <p v-else class="text-xs text-slate-500 py-2">لا توجد محادثات سابقة لهذا العميل.</p>
+          <div>
+            <InputLabel for="create-contact-tags" value="الوسوم (مفصولة بفواصل)" />
+            <TextInput id="create-contact-tags" v-model="createForm.tags" type="text" class="mt-1.5" />
           </div>
 
-          <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
-            <button
-              type="button"
-              @click="isDetailModalOpen = false"
-              class="cursor-pointer px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            >
-              إغلاق
-            </button>
-            <button
-              v-if="!authStore.isReadOnly"
-              type="button"
-              :disabled="isSaving"
-              @click="saveContact"
-              class="cursor-pointer px-5 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-2 disabled:opacity-50"
-            >
-              <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin" />
-              <Save v-else class="w-4 h-4" />
-              <span>{{ isSaving ? 'جاري الحفظ...' : 'حفظ التعديلات' }}</span>
-            </button>
+          <div>
+            <InputLabel for="create-contact-notes" value="ملاحظات داخلية" />
+            <textarea
+              id="create-contact-notes"
+              v-model="createForm.notes"
+              rows="2"
+              class="mt-1.5 w-full bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-xl px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)] focus:border-[var(--accent-primary)] resize-none transition"
+            ></textarea>
           </div>
-        </div>
-      </div>
+        </form>
 
-      <!-- Create Single Contact Modal -->
-      <div
-        v-if="isCreateModalOpen"
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/80 backdrop-blur-sm"
-        @click.self="isCreateModalOpen = false"
-      >
-        <div class="bg-slate-900 border border-slate-800 w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-          <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
-                <UserPlus class="w-4 h-4" />
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-white">إضافة جهة اتصال جديدة</h3>
-                <p class="text-[11px] text-slate-400">إدخال بيانات عميل يدوياً وربطه بالمنصة</p>
-              </div>
-            </div>
-            <button type="button" @click="isCreateModalOpen = false" class="cursor-pointer p-1.5 rounded-lg text-slate-400 hover:text-white">
-              <X class="w-4 h-4" />
-            </button>
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="ghost" @click="isCreateModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="create-contact-form" :loading="createProcessing">
+              <Save v-if="!createProcessing" class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{{ createProcessing ? 'جاري الحفظ...' : 'حفظ جهة الاتصال' }}</span>
+            </BaseButton>
           </div>
-
-          <form @submit.prevent="submitCreateContact" class="p-4 sm:p-5 space-y-4 overflow-y-auto">
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">اسم العميل *</label>
-              <input v-model="createForm.name" type="text" required class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100" />
-              <InputError :message="createErrors.name" />
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">المنصة التابعة *</label>
-              <select v-model="createForm.platform" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100">
-                <option value="whatsapp">واتساب (WhatsApp)</option>
-                <option value="facebook">فيسبوك ماسنجر (Facebook)</option>
-                <option value="instagram">إنستجرام دايركت (Instagram)</option>
-                <option value="telegram">تيليجرام (Telegram)</option>
-                <option value="tiktok">تيك توك (TikTok)</option>
-              </select>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5">رقم الهاتف (دولي)</label>
-                <input v-model="createForm.phone" type="text" dir="ltr" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100" />
-                <InputError :message="createErrors.phone" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-slate-300 mb-1.5">البريد الإلكتروني</label>
-                <input v-model="createForm.email" type="email" dir="ltr" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100" />
-                <InputError :message="createErrors.email" />
-              </div>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">الوسوم (مفصولة بفواصل)</label>
-              <input v-model="createForm.tags" type="text" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100" />
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-300 mb-1.5">ملاحظات داخلية</label>
-              <textarea v-model="createForm.notes" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 resize-none"></textarea>
-            </div>
-
-            <div class="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
-              <button type="button" @click="isCreateModalOpen = false" class="cursor-pointer px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white">
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                :disabled="createProcessing"
-                class="cursor-pointer px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-2 disabled:opacity-50"
-              >
-                <Loader2 v-if="createProcessing" class="w-4 h-4 animate-spin" />
-                <Save v-else class="w-4 h-4" />
-                <span>{{ createProcessing ? 'جاري الحفظ...' : 'حفظ جهة الاتصال' }}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+        </template>
+      </BaseModal>
     </AppShellLayout>
   </ion-page>
 </template>

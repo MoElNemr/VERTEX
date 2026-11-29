@@ -1,6 +1,8 @@
 import { alertController, toastController } from '@ionic/vue';
 
-export async function showToast(message, type = 'success', duration = 4000) {
+let activeToast = null;
+
+export async function showToast(message, type = 'success', duration = 3500) {
   if (!message) return;
 
   const colorMap = {
@@ -10,17 +12,34 @@ export async function showToast(message, type = 'success', duration = 4000) {
     info: 'primary',
   };
 
+  if (activeToast) {
+    try {
+      await activeToast.dismiss();
+    } catch {
+      // ignore if already dismissed
+    }
+    activeToast = null;
+  }
+
   const toast = await toastController.create({
     message: String(message),
     duration,
-    position: 'bottom',
+    position: 'top',
     color: colorMap[type] || 'primary',
+    cssClass: 'vertex-toast',
     buttons: [
       {
         text: 'إغلاق',
         role: 'cancel',
       },
     ],
+  });
+
+  activeToast = toast;
+  toast.onDidDismiss().then(() => {
+    if (activeToast === toast) {
+      activeToast = null;
+    }
   });
 
   await toast.present();

@@ -1,10 +1,15 @@
 <script setup>
 import { onMounted, ref } from 'vue';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import InputError from '@/components/InputError.vue';
 import InputLabel from '@/components/InputLabel.vue';
-import PrimaryButton from '@/components/PrimaryButton.vue';
 import TextInput from '@/components/TextInput.vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseCard from '@/components/ui/BaseCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import EmptyState from '@/components/ui/EmptyState.vue';
+import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
@@ -85,6 +90,10 @@ async function switchBusiness(id) {
   }
 }
 
+onIonViewWillEnter(() => {
+  document.title = 'المتاجر وبيئات العمل - VERTEX';
+});
+
 onMounted(() => {
   document.title = 'المتاجر وبيئات العمل - VERTEX';
   loadBusinesses();
@@ -94,303 +103,270 @@ onMounted(() => {
 <template>
   <ion-page>
     <AppShellLayout @business-switched="loadBusinesses">
-      <div class="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md">
+      <div class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-6">
             <div>
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-950/60 text-blue-300 border border-blue-800/60 mb-2.5">
-                <Sparkles class="w-3.5 h-3.5 text-blue-400" />
+              <BaseBadge tone="primary" class="mb-2.5">
+                <Sparkles class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>مساحات العمل الموحدة</span>
-              </div>
-              <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              </BaseBadge>
+              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 المتاجر وبيئات العمل
               </h1>
-              <p class="mt-1 text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
+              <p class="mt-1.5 text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 كل متجر يمثل بيئة عمل مستقلة بقنواته ورسائله وفريقه. اختر المتجر للبدء في الرد الفوري أو أضف متجراً جديداً.
               </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
-              <div class="flex items-center gap-3.5 bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-700">
-                <div class="text-right">
-                  <span class="block text-[10px] font-semibold text-slate-400">إجمالي المتاجر</span>
-                  <span class="text-base font-black text-white">{{ businesses.length }}</span>
+            <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+              <div class="flex items-center gap-4 bg-[var(--bg-elevated)] px-4 py-2.5 rounded-2xl border border-[var(--border-subtle)]">
+                <div class="text-start">
+                  <span class="block text-xs font-semibold text-[var(--text-muted)]">إجمالي المتاجر</span>
+                  <span class="text-base font-black text-[var(--text-primary)] font-mono">{{ businesses.length }}</span>
                 </div>
-                <div class="w-px h-6 bg-slate-700"></div>
-                <div class="text-right">
-                  <span class="block text-[10px] font-semibold text-slate-400">الباقة</span>
-                  <span class="text-xs font-bold text-blue-400">{{ currentSubscription?.plan?.name || 'الأساسية' }}</span>
+                <div class="w-px h-7 bg-[var(--border-subtle)]"></div>
+                <div class="text-start">
+                  <span class="block text-xs font-semibold text-[var(--text-muted)]">الباقة</span>
+                  <span class="text-xs font-bold text-[var(--accent-primary)]">{{ currentSubscription?.plan?.name || 'الأساسية' }}</span>
                 </div>
               </div>
 
-              <button
-                v-if="canCreateBusiness && !isCreating"
-                type="button"
+              <BaseButton
+                v-if="canCreateBusiness"
+                size="md"
+                class="flex-1 sm:flex-initial"
                 @click="isCreating = true"
-                class="cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs sm:text-sm shadow-sm transition w-full sm:w-auto"
               >
-                <Plus class="w-4 h-4" />
+                <Plus class="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>متجر جديد</span>
-              </button>
+              </BaseButton>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="py-6 sm:py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8 w-full">
+      <div class="py-6 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 w-full">
         <div
           v-if="!loading && !canCreateBusiness"
-          class="rounded-2xl bg-amber-950/30 p-4 sm:p-5 border border-amber-800/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+          class="rounded-2xl bg-amber-50 dark:bg-amber-500/10 p-4 sm:p-5 border border-amber-200 dark:border-amber-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
         >
           <div class="flex items-start sm:items-center gap-3.5">
-            <div class="p-2.5 bg-amber-900/50 rounded-xl text-amber-400 shrink-0">
-              <AlertCircle class="w-5 h-5" />
+            <div class="p-2.5 bg-amber-100 dark:bg-amber-500/20 rounded-xl text-amber-700 dark:text-amber-300 shrink-0">
+              <AlertCircle class="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h4 class="text-sm font-bold text-amber-200">الحد الأقصى للمتاجر في باقتك الحالية</h4>
-              <p class="text-xs text-amber-400/90 mt-0.5">
+              <h2 class="text-sm font-bold text-amber-900 dark:text-amber-100">الحد الأقصى للمتاجر في باقتك الحالية</h2>
+              <p class="text-sm text-amber-800 dark:text-amber-200/85 mt-0.5 leading-relaxed">
                 لقد استهلكت جميع المتاجر المتاحة في خطتك. قم بالترقية لإضافة متاجر جديدة.
               </p>
             </div>
           </div>
           <router-link
             :to="{ name: 'subscription.index' }"
-            class="cursor-pointer whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold text-amber-100 bg-amber-800/60 hover:bg-amber-700 transition w-full sm:w-auto text-center"
+            class="min-h-[44px] inline-flex items-center justify-center whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-semibold text-white dark:text-slate-950 bg-amber-600 hover:bg-amber-700 dark:bg-amber-400 dark:hover:bg-amber-300 transition w-full sm:w-auto"
           >
             ترقية الخطة
           </router-link>
         </div>
 
-        <transition
-          enter-active-class="transition duration-200 ease-out"
-          enter-from-class="opacity-0 -translate-y-2"
-          enter-to-class="opacity-100 translate-y-0"
-          leave-active-class="transition duration-150 ease-in"
-          leave-from-class="opacity-100 translate-y-0"
-          leave-to-class="opacity-0 -translate-y-2"
+        <SkeletonLoader v-if="loading" :rows="3" />
+
+        <EmptyState
+          v-else-if="businesses.length === 0"
+          title="لا توجد متاجر مسجلة"
+          description="أنشئ متجرك الأول للبدء في ربط قنوات التواصل واستقبال الرسائل."
         >
-          <div v-if="isCreating" class="bg-slate-900 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-blue-900/60 shadow-xl">
-            <div class="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div class="flex items-center gap-3">
-                <div class="p-2.5 rounded-xl bg-blue-950/50 text-blue-400">
-                  <Building2 class="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 class="text-base font-bold text-white">إنشاء متجر جديد</h3>
-                  <p class="text-xs text-slate-400">سيتم تفعيل المتجر فوراً لتوصيل القنوات وبدء الاستقبال</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                @click="isCreating = false"
-                class="cursor-pointer text-slate-400 hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-800"
-              >
-                <X class="w-5 h-5" />
-              </button>
-            </div>
-
-            <form @submit.prevent="createBusiness" class="mt-5 max-w-xl space-y-4">
-              <div>
-                <InputLabel for="name" value="اسم المتجر أو العلامة التجارية" class="text-slate-300 text-xs font-bold" />
-                <TextInput
-                  id="name"
-                  v-model="newBusinessName"
-                  type="text"
-                  class="mt-1.5 block w-full text-xs py-2.5 px-3"
-                  placeholder="مثال: متجر النخبة، Vertex Shoes..."
-                  required
-                  autofocus
-                />
-                <InputError class="mt-1.5" :message="errors.name" />
-              </div>
-              <div class="flex items-center gap-3 pt-2">
-                <PrimaryButton :disabled="processing">
-                  <Loader2 v-if="processing" class="w-3.5 h-3.5 animate-spin me-1.5" />
-                  <span>حفظ وتفعيل المتجر</span>
-                </PrimaryButton>
-                <button
-                  type="button"
-                  @click="isCreating = false"
-                  class="cursor-pointer px-4 py-2.5 text-xs font-semibold text-slate-400 hover:text-slate-200"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </form>
-          </div>
-        </transition>
-
-        <div v-if="loading" class="flex items-center justify-center py-12 text-xs text-slate-400 gap-2">
-          <Loader2 class="w-4 h-4 animate-spin text-blue-400" />
-          <span>جاري تحميل المتاجر...</span>
-        </div>
+          <template #icon>
+            <Building2 class="w-6 h-6" aria-hidden="true" />
+          </template>
+          <template v-if="canCreateBusiness" #action>
+            <BaseButton @click="isCreating = true">
+              <Plus class="w-4 h-4" aria-hidden="true" />
+              <span>إنشاء متجر جديد</span>
+            </BaseButton>
+          </template>
+        </EmptyState>
 
         <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-          <div
+          <BaseCard
             v-for="b in businesses"
             :key="b.id"
-            class="group relative bg-slate-900 rounded-2xl sm:rounded-3xl p-5 sm:p-6 border transition-all duration-200 flex flex-col justify-between"
-            :class="[
+            interactive
+            class="group flex flex-col justify-between"
+            :class="
               authStore.currentBusiness?.id === b.id
-                ? 'border-blue-500/80 ring-2 ring-blue-500/20 bg-gradient-to-b from-slate-900 to-blue-950/20'
-                : 'border-slate-800 hover:border-slate-700',
-            ]"
+                ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-soft)]'
+                : ''
+            "
           >
             <div>
               <div class="flex items-start justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center font-black text-lg shadow-md shadow-blue-500/20 shrink-0">
+                <div class="flex items-start gap-3 min-w-0 flex-1">
+                  <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 to-indigo-500 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
                     {{ b.name.charAt(0).toUpperCase() }}
                   </div>
-                  <div class="min-w-0">
-                    <h3 class="font-bold text-base text-white group-hover:text-blue-400 transition truncate">
+                  <div class="min-w-0 flex-1">
+                    <h3 class="font-semibold text-base sm:text-lg text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition leading-snug line-clamp-2">
                       {{ b.name }}
                     </h3>
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
-                      <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium whitespace-nowrap">
-                        <Users class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5">
+                      <span class="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                        <Users class="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
                         <span>{{ b.team_members_count ?? 0 }} أعضاء</span>
                       </span>
-                      <span class="text-slate-600">•</span>
-                      <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium whitespace-nowrap">
-                        <MessageSquare class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span class="text-[var(--text-muted)]" aria-hidden="true">•</span>
+                      <span class="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] whitespace-nowrap">
+                        <MessageSquare class="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
                         <span>{{ b.conversations_count ?? 0 }} محادثة</span>
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div
-                  v-if="authStore.currentBusiness?.id === b.id"
-                  class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-800 shrink-0"
-                >
-                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>النشط</span>
-                </div>
+                <BaseBadge v-if="authStore.currentBusiness?.id === b.id" tone="success" dot pulse class="shrink-0">
+                  النشط
+                </BaseBadge>
               </div>
 
-              <div class="mt-5 pt-4 border-t border-slate-800/80 space-y-2">
-                <div class="flex items-center justify-between text-xs font-bold text-slate-400 tracking-wider">
+              <div class="mt-5 pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
+                <div class="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
                   <span>القنوات الرقمية</span>
-                  <span class="text-[11px] font-semibold text-slate-500">حساب واحد لكل منصة</span>
+                  <span class="text-[var(--text-muted)]">حساب واحد لكل منصة</span>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="grid grid-cols-2 gap-2.5 pt-0.5">
                   <div
-                    class="p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5"
-                    :class="b.whatsapp_account?.status === 'connected' ? 'bg-emerald-950/20 border-emerald-800/60' : 'bg-slate-950/50 border-slate-800'"
+                    class="p-3 rounded-xl border transition flex flex-col justify-between gap-1.5"
+                    :class="b.whatsapp_account?.status === 'connected' ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-500/10 dark:border-emerald-500/30' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'"
                   >
                     <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-slate-300">واتساب</span>
-                      <Radio class="w-3 h-3" :class="b.whatsapp_account?.status === 'connected' ? 'text-emerald-400 animate-pulse' : 'text-slate-600'" />
+                      <span class="text-xs font-bold text-[var(--text-primary)]">واتساب</span>
+                      <Radio class="w-3.5 h-3.5" :class="b.whatsapp_account?.status === 'connected' ? 'text-emerald-600 dark:text-emerald-400 animate-pulse' : 'text-[var(--text-muted)]'" aria-hidden="true" />
                     </div>
-                    <div class="flex items-center justify-between text-[10px]">
-                      <span class="text-slate-500">الحالة:</span>
-                      <span class="font-bold" :class="b.whatsapp_account?.status === 'connected' ? 'text-emerald-400' : 'text-slate-500'">
-                        {{ b.whatsapp_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
-                      </span>
-                    </div>
+                    <span class="text-xs font-bold" :class="b.whatsapp_account?.status === 'connected' ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--text-secondary)]'">
+                      {{ b.whatsapp_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
+                    </span>
                   </div>
 
                   <div
-                    class="p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5"
-                    :class="b.facebook_account?.status === 'connected' ? 'bg-blue-950/20 border-blue-800/60' : 'bg-slate-950/50 border-slate-800'"
+                    class="p-3 rounded-xl border transition flex flex-col justify-between gap-1.5"
+                    :class="b.facebook_account?.status === 'connected' ? 'bg-blue-50 border-blue-200 dark:bg-blue-500/10 dark:border-blue-500/30' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'"
                   >
                     <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-slate-300">فيسبوك</span>
-                      <Radio class="w-3 h-3" :class="b.facebook_account?.status === 'connected' ? 'text-blue-400' : 'text-slate-600'" />
+                      <span class="text-xs font-bold text-[var(--text-primary)]">فيسبوك</span>
+                      <Radio class="w-3.5 h-3.5" :class="b.facebook_account?.status === 'connected' ? 'text-blue-600 dark:text-blue-400' : 'text-[var(--text-muted)]'" aria-hidden="true" />
                     </div>
-                    <div class="flex items-center justify-between text-[10px]">
-                      <span class="text-slate-500">الحالة:</span>
-                      <span class="font-bold" :class="b.facebook_account?.status === 'connected' ? 'text-blue-400' : 'text-slate-500'">
-                        {{ b.facebook_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
-                      </span>
-                    </div>
+                    <span class="text-xs font-bold" :class="b.facebook_account?.status === 'connected' ? 'text-blue-700 dark:text-blue-300' : 'text-[var(--text-secondary)]'">
+                      {{ b.facebook_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
+                    </span>
                   </div>
 
                   <div
-                    class="p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5"
-                    :class="b.instagram_account?.status === 'connected' ? 'bg-pink-950/20 border-pink-800/60' : 'bg-slate-950/50 border-slate-800'"
+                    class="p-3 rounded-xl border transition flex flex-col justify-between gap-1.5"
+                    :class="b.instagram_account?.status === 'connected' ? 'bg-pink-50 border-pink-200 dark:bg-pink-500/10 dark:border-pink-500/30' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'"
                   >
                     <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-slate-300">إنستجرام</span>
-                      <Radio class="w-3 h-3" :class="b.instagram_account?.status === 'connected' ? 'text-pink-400' : 'text-slate-600'" />
+                      <span class="text-xs font-bold text-[var(--text-primary)]">إنستجرام</span>
+                      <Radio class="w-3.5 h-3.5" :class="b.instagram_account?.status === 'connected' ? 'text-pink-600 dark:text-pink-400' : 'text-[var(--text-muted)]'" aria-hidden="true" />
                     </div>
-                    <div class="flex items-center justify-between text-[10px]">
-                      <span class="text-slate-500">الحالة:</span>
-                      <span class="font-bold" :class="b.instagram_account?.status === 'connected' ? 'text-pink-400' : 'text-slate-500'">
-                        {{ b.instagram_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
-                      </span>
-                    </div>
+                    <span class="text-xs font-bold" :class="b.instagram_account?.status === 'connected' ? 'text-pink-700 dark:text-pink-300' : 'text-[var(--text-secondary)]'">
+                      {{ b.instagram_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
+                    </span>
                   </div>
 
                   <div
-                    class="p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5"
-                    :class="b.telegram_account?.status === 'connected' ? 'bg-sky-950/20 border-sky-800/60' : 'bg-slate-950/50 border-slate-800'"
+                    class="p-3 rounded-xl border transition flex flex-col justify-between gap-1.5"
+                    :class="b.telegram_account?.status === 'connected' ? 'bg-sky-50 border-sky-200 dark:bg-sky-500/10 dark:border-sky-500/30' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'"
                   >
                     <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-slate-300">تيليجرام</span>
-                      <Radio class="w-3 h-3" :class="b.telegram_account?.status === 'connected' ? 'text-sky-400' : 'text-slate-600'" />
+                      <span class="text-xs font-bold text-[var(--text-primary)]">تيليجرام</span>
+                      <Radio class="w-3.5 h-3.5" :class="b.telegram_account?.status === 'connected' ? 'text-sky-600 dark:text-sky-400' : 'text-[var(--text-muted)]'" aria-hidden="true" />
                     </div>
-                    <div class="flex items-center justify-between text-[10px]">
-                      <span class="text-slate-500">الحالة:</span>
-                      <span class="font-bold" :class="b.telegram_account?.status === 'connected' ? 'text-sky-400' : 'text-slate-500'">
-                        {{ b.telegram_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
-                      </span>
-                    </div>
+                    <span class="text-xs font-bold" :class="b.telegram_account?.status === 'connected' ? 'text-sky-700 dark:text-sky-300' : 'text-[var(--text-secondary)]'">
+                      {{ b.telegram_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
+                    </span>
                   </div>
 
                   <div
-                    class="p-2.5 rounded-xl border transition flex flex-col justify-between gap-1.5 col-span-2 sm:col-span-1"
-                    :class="b.tiktok_account?.status === 'connected' ? 'bg-cyan-950/20 border-cyan-800/60' : 'bg-slate-950/50 border-slate-800'"
+                    class="p-3 rounded-xl border transition flex items-center justify-between gap-2 col-span-2"
+                    :class="b.tiktok_account?.status === 'connected' ? 'bg-cyan-50 border-cyan-200 dark:bg-cyan-500/10 dark:border-cyan-500/30' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'"
                   >
-                    <div class="flex items-center justify-between">
-                      <span class="text-xs font-bold text-slate-300">تيك توك</span>
-                      <Radio class="w-3 h-3" :class="b.tiktok_account?.status === 'connected' ? 'text-cyan-400' : 'text-slate-600'" />
+                    <div class="flex items-center gap-2">
+                      <Radio class="w-3.5 h-3.5" :class="b.tiktok_account?.status === 'connected' ? 'text-cyan-600 dark:text-cyan-400' : 'text-[var(--text-muted)]'" aria-hidden="true" />
+                      <span class="text-xs font-bold text-[var(--text-primary)]">تيك توك</span>
                     </div>
-                    <div class="flex items-center justify-between text-[10px]">
-                      <span class="text-slate-500">الحالة:</span>
-                      <span class="font-bold" :class="b.tiktok_account?.status === 'connected' ? 'text-cyan-400' : 'text-slate-500'">
-                        {{ b.tiktok_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
-                      </span>
-                    </div>
+                    <span class="text-xs font-bold" :class="b.tiktok_account?.status === 'connected' ? 'text-cyan-700 dark:text-cyan-300' : 'text-[var(--text-secondary)]'">
+                      {{ b.tiktok_account?.status === 'connected' ? 'متصل' : 'غير متصل' }}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div class="mt-5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2">
+            <div class="mt-5 pt-4 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2.5">
               <router-link
                 :to="{ name: 'channels.index', params: { businessId: b.id } }"
-                class="cursor-pointer py-2 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition flex items-center justify-center gap-1.5 shrink-0"
+                class="min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-semibold bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-strong)] transition flex items-center justify-center gap-1.5 shrink-0"
               >
                 <span>القنوات</span>
               </router-link>
 
-              <button
+              <BaseButton
                 v-if="authStore.currentBusiness?.id !== b.id"
-                type="button"
-                :disabled="businessStore.switchingId === b.id"
+                class="flex-1"
+                :loading="businessStore.switchingId === b.id"
                 @click="switchBusiness(b.id)"
-                class="cursor-pointer flex-1 py-2 px-3.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center justify-center gap-1 shadow-sm disabled:opacity-60"
               >
-                <Loader2 v-if="businessStore.switchingId === b.id" class="w-3.5 h-3.5 animate-spin" />
-                <template v-else>
-                  <span>تفعيل المتجر</span>
-                  <ArrowUpRight class="w-3.5 h-3.5" />
-                </template>
-              </button>
+                <span>تفعيل المتجر</span>
+                <ArrowUpRight class="w-4 h-4 shrink-0" aria-hidden="true" />
+              </BaseButton>
               <div
                 v-else
-                class="flex-1 py-2 px-3.5 rounded-xl text-xs font-bold bg-emerald-950/40 text-emerald-300 border border-emerald-800/60 flex items-center justify-center gap-1"
+                class="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 flex items-center justify-center gap-1.5"
               >
-                <CheckCircle2 class="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>المتجر النشط</span>
               </div>
             </div>
-          </div>
+          </BaseCard>
         </div>
       </div>
+
+      <!-- Create Business Modal / Bottom Sheet -->
+      <BaseModal
+        :show="isCreating"
+        title="إنشاء متجر جديد"
+        subtitle="سيتم تفعيل المتجر فوراً لتوصيل القنوات وبدء استقبال الرسائل"
+        max-width="md"
+        @close="isCreating = false"
+      >
+        <form id="create-business-form" @submit.prevent="createBusiness" class="space-y-4">
+          <div>
+            <InputLabel for="business-name" value="اسم المتجر أو العلامة التجارية" />
+            <TextInput
+              id="business-name"
+              v-model="newBusinessName"
+              type="text"
+              class="mt-1.5"
+              placeholder="مثال: متجر النخبة، Vertex Shoes..."
+              :invalid="Boolean(errors.name)"
+              required
+              autofocus
+            />
+            <InputError class="mt-1.5" :message="errors.name" />
+          </div>
+        </form>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="ghost" @click="isCreating = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="create-business-form" :loading="processing">
+              حفظ وتفعيل المتجر
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
     </AppShellLayout>
   </ion-page>
 </template>

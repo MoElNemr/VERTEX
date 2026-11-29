@@ -11,7 +11,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Cairo', 'Plus Jakarta Sans', ...defaultTheme.fontFamily.sans],
+        sans: ['IBM Plex Sans Arabic', 'Inter', ...defaultTheme.fontFamily.sans],
       },
     },
   },

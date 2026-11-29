@@ -1,7 +1,12 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { IonPage } from '@ionic/vue';
+import { IonPage, onIonViewWillEnter } from '@ionic/vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
+import BaseCard from '@/components/ui/BaseCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
@@ -15,7 +20,6 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
-  Loader2,
   Sparkles,
   X,
   Zap,
@@ -40,8 +44,8 @@ const successBanner = ref('');
 
 const currentPlan = computed(() => activeSubscription.value?.plan);
 
-async function loadSubscription() {
-  loading.value = true;
+async function loadSubscription(silent = false) {
+  if (!silent) loading.value = true;
   try {
     const { data } = await api.get('/subscription');
     const payload = data?.data || {};
@@ -69,7 +73,7 @@ async function initiateCheckout(plan) {
     const charge = data?.data?.charge;
     if (charge) {
       activeChargeModal.value = charge;
-      await loadSubscription();
+      await loadSubscription(true);
     } else {
       errorBanner.value = data?.message || 'حدث خطأ أثناء تجهيز طلب الدفع.';
     }
@@ -107,7 +111,7 @@ async function simulatePayment() {
     activeChargeModal.value = null;
     successBanner.value = data?.message || 'تم تفعيل الاشتراك وتأكيد السداد بنجاح!';
     showToast(successBanner.value);
-    await Promise.all([authStore.fetchBootstrap(), loadSubscription()]);
+    await Promise.all([authStore.fetchBootstrap(), loadSubscription(true)]);
   } catch (err) {
     errorBanner.value = err?.response?.data?.message || 'حدث خطأ أثناء محاكاة السداد.';
     showToast(errorBanner.value, 'error');
@@ -119,6 +123,10 @@ async function simulatePayment() {
 async function openCheckoutUrl(url) {
   await openExternalUrl(url);
 }
+
+onIonViewWillEnter(() => {
+  document.title = 'إدارة الاشتراكات وباقات التسعير - Vertex';
+});
 
 onMounted(() => {
   document.title = 'إدارة الاشتراكات وباقات التسعير - Vertex';
@@ -132,159 +140,187 @@ onMounted(() => {
 <template>
   <ion-page>
     <AppShellLayout>
-      <div class="max-w-6xl mx-auto p-4 sm:p-6 space-y-6 w-full">
+      <div class="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 w-full">
         <div
           v-if="errorBanner"
-          class="p-4 rounded-2xl bg-red-950/70 border border-red-700/70 text-red-200 text-xs font-semibold flex items-center justify-between gap-3"
+          role="alert"
+          class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-800 dark:text-rose-100 text-sm font-semibold flex items-center justify-between gap-3"
         >
-          <div class="flex items-center gap-2">
-            <AlertCircle class="w-4 h-4 text-red-400 shrink-0" />
+          <div class="flex items-center gap-2.5 min-w-0">
+            <AlertCircle class="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" aria-hidden="true" />
             <span>{{ errorBanner }}</span>
           </div>
-          <button type="button" @click="errorBanner = ''" class="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
-            <X class="w-4 h-4" />
+          <button
+            type="button"
+            @click="errorBanner = ''"
+            aria-label="إغلاق التنبيه"
+            class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-rose-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+          >
+            <X class="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         <div
           v-if="successBanner"
-          class="p-4 rounded-2xl bg-emerald-950/70 border border-emerald-700/70 text-emerald-200 text-xs font-semibold flex items-center justify-between gap-3"
+          role="status"
+          class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-100 text-sm font-semibold flex items-center justify-between gap-3"
         >
-          <div class="flex items-center gap-2">
-            <CheckCircle2 class="w-4 h-4 text-emerald-400 shrink-0" />
+          <div class="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
             <span>{{ successBanner }}</span>
           </div>
-          <button type="button" @click="successBanner = ''" class="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
-            <X class="w-4 h-4" />
+          <button
+            type="button"
+            @click="successBanner = ''"
+            aria-label="إغلاق الإشعار"
+            class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-emerald-100 dark:hover:bg-white/10 cursor-pointer shrink-0"
+          >
+            <X class="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         <!-- Header Banner -->
-        <div class="p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950/40 to-slate-900 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div class="space-y-1">
-            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-              <Sparkles class="w-3 h-3 text-blue-400" />
+        <BaseCard class="bg-gradient-to-br from-indigo-50/70 via-[var(--bg-surface)] to-[var(--bg-surface)] dark:from-indigo-950/35 dark:via-[var(--bg-surface)] dark:to-[var(--bg-surface)] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
+          <div class="space-y-2">
+            <BaseBadge tone="primary">
+              <Sparkles class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>بوابات الدفع الإلكتروني</span>
-            </div>
-            <h1 class="text-xl font-black text-white">إدارة باقة الاشتراك والدفع عبر فوري (Fawry)</h1>
-            <p class="text-xs text-slate-400">
+            </BaseBadge>
+            <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">إدارة باقة الاشتراك والدفع عبر فوري (Fawry)</h1>
+            <p class="text-sm text-[var(--text-secondary)] leading-relaxed max-w-2xl">
               الخطط تشمل خدمات صندوق الوارد الموحد، الردود الآلية الذكية، وإدارة وتصدير العملاء بكفاءة تامة.
             </p>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 text-end w-full md:w-auto">
-            <span class="text-[10px] font-mono text-slate-400 block mb-0.5">الباقة الحالية وحصة الرسائل</span>
-            <div class="text-sm font-black text-white flex items-center justify-end gap-2">
-              <span
-                class="w-2 h-2 rounded-full"
-                :class="activeSubscription?.status === 'active' ? 'bg-emerald-400' : activeSubscription?.status === 'trial' ? 'bg-blue-400' : 'bg-rose-400'"
-              ></span>
-              <span>{{ currentPlan?.name || 'حساب غير مفعل' }}</span>
-              <span
-                v-if="activeSubscription"
-                class="text-[10px] px-1.5 py-0.5 rounded font-mono"
-                :class="activeSubscription.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-300'"
-              >
-                {{ activeSubscription.status === 'active' ? 'نشطة' : 'فترة تجريبية' }}
-              </span>
-              <span v-else class="text-[10px] px-1.5 py-0.5 rounded font-mono bg-rose-500/20 text-rose-400 border border-rose-500/30">
-                بانتظار السداد والتفعيل
-              </span>
-            </div>
-            <div v-if="activeSubscription" class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3 text-[11px]">
-              <span class="text-slate-400">استهلاك الرسائل:</span>
-              <span class="font-mono font-bold text-emerald-400" dir="ltr">
-                {{ Number(activeSubscription.messages_used ?? 0).toLocaleString() }} /
-                {{
-                  activeSubscription.messages_limit !== null && activeSubscription.messages_limit !== undefined
-                    ? Number(activeSubscription.messages_limit).toLocaleString()
-                    : currentPlan?.monthly_message_quota !== null && currentPlan?.monthly_message_quota !== undefined
-                      ? Number(currentPlan.monthly_message_quota).toLocaleString()
-                      : '∞'
-                }}
-              </span>
-            </div>
-            <div v-if="activeSubscription" class="mt-1 flex items-center justify-between gap-3 text-[11px]">
-              <span class="text-slate-400">استهلاك الذكاء الاصطناعي:</span>
-              <span class="font-mono font-bold text-purple-400" dir="ltr">
-                {{ Number(activeSubscription.ai_messages_used ?? 0).toLocaleString() }} /
-                {{
-                  activeSubscription.ai_messages_limit !== null && activeSubscription.ai_messages_limit !== undefined
-                    ? Number(activeSubscription.ai_messages_limit).toLocaleString()
-                    : '∞'
-                }}
-              </span>
-            </div>
-            <span v-if="activeSubscription?.ends_at" class="text-[10px] text-slate-400 mt-1 block">
-              تنتهي في: {{ new Date(activeSubscription.ends_at).toLocaleDateString('ar-EG') }}
-            </span>
-            <span v-else-if="!activeSubscription" class="text-[10px] text-amber-400 mt-1 block">
-              يرجى السداد لتفعيل حسابك
-            </span>
-          </div>
-        </div>
+          <div class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] w-full lg:w-80 shrink-0">
+            <span class="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">الباقة الحالية وحصة الرسائل</span>
 
-        <div v-if="loading" class="flex items-center justify-center py-12 text-xs text-slate-400 gap-2">
-          <Loader2 class="w-4 h-4 animate-spin text-blue-400" />
-          <span>جاري تحميل خطط الاشتراك...</span>
-        </div>
+            <!-- Skeleton while loading prevents false 'inactive' flash -->
+            <div v-if="loading" class="animate-pulse space-y-2 py-1">
+              <div class="h-5 w-40 rounded-lg bg-[var(--bg-surface)]"></div>
+              <div class="h-3 w-28 rounded-lg bg-[var(--bg-surface)]"></div>
+            </div>
+
+            <template v-else>
+              <div class="text-sm font-bold text-[var(--text-primary)] flex flex-wrap items-center justify-between gap-2">
+                <span class="flex items-center gap-2">
+                  <span
+                    class="w-2.5 h-2.5 rounded-full shrink-0"
+                    :class="activeSubscription?.status === 'active' ? 'bg-emerald-500' : activeSubscription?.status === 'trial' ? 'bg-indigo-500' : 'bg-rose-500'"
+                  ></span>
+                  <span>{{ currentPlan?.name || 'حساب غير مفعل' }}</span>
+                </span>
+                <BaseBadge
+                  v-if="activeSubscription"
+                  :tone="activeSubscription.status === 'active' ? 'success' : 'primary'"
+                >
+                  {{ activeSubscription.status === 'active' ? 'نشطة' : 'فترة تجريبية' }}
+                </BaseBadge>
+                <BaseBadge v-else tone="danger">
+                  بانتظار السداد والتفعيل
+                </BaseBadge>
+              </div>
+
+              <div v-if="activeSubscription" class="mt-3 pt-3 border-t border-[var(--border-subtle)] space-y-1.5 text-xs">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="text-[var(--text-secondary)]">استهلاك الرسائل:</span>
+                  <span class="font-mono font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
+                    {{ Number(activeSubscription.messages_used ?? 0).toLocaleString() }} /
+                    {{
+                      activeSubscription.messages_limit !== null && activeSubscription.messages_limit !== undefined
+                        ? Number(activeSubscription.messages_limit).toLocaleString()
+                        : currentPlan?.monthly_message_quota !== null && currentPlan?.monthly_message_quota !== undefined
+                          ? Number(currentPlan.monthly_message_quota).toLocaleString()
+                          : '∞'
+                    }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between gap-3">
+                  <span class="text-[var(--text-secondary)]">استهلاك الذكاء (AI):</span>
+                  <span class="font-mono font-bold text-purple-700 dark:text-purple-300" dir="ltr">
+                    {{ Number(activeSubscription.ai_messages_used ?? 0).toLocaleString() }} /
+                    {{
+                      activeSubscription.ai_messages_limit !== null && activeSubscription.ai_messages_limit !== undefined
+                        ? Number(activeSubscription.ai_messages_limit).toLocaleString()
+                        : '∞'
+                    }}
+                  </span>
+                </div>
+                <div v-if="activeSubscription?.ends_at" class="flex items-center justify-between gap-3 pt-1 text-[var(--text-secondary)]">
+                  <span>تنتهي في:</span>
+                  <span class="font-mono text-[var(--text-primary)] font-semibold">{{ new Date(activeSubscription.ends_at).toLocaleDateString('ar-EG') }}</span>
+                </div>
+              </div>
+              <p v-else class="text-xs text-amber-700 dark:text-amber-300 mt-2">
+                يرجى اختيار باقة وإتمام السداد لتفعيل حسابك.
+              </p>
+            </template>
+          </div>
+        </BaseCard>
+
+        <SkeletonLoader v-if="loading" :rows="3" />
 
         <template v-else>
           <!-- Billing Cycle Toggle -->
-          <div class="flex items-center justify-center gap-3">
-            <span class="text-xs font-semibold text-slate-300">نظام المحاسبة:</span>
-            <div class="flex items-center p-0.5 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <span class="text-sm font-semibold text-[var(--text-secondary)]">نظام المحاسبة:</span>
+            <div class="flex items-center p-1 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm">
               <button
                 type="button"
                 @click="billingCycle = 'monthly'"
-                class="px-4 py-1.5 rounded-lg transition font-bold cursor-pointer"
-                :class="billingCycle === 'monthly' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+                :aria-pressed="billingCycle === 'monthly'"
+                class="min-h-[44px] px-4 py-2 rounded-lg transition font-semibold cursor-pointer"
+                :class="billingCycle === 'monthly' ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
               >
                 دفع شهري
               </button>
               <button
                 type="button"
                 @click="billingCycle = 'yearly'"
-                class="px-4 py-1.5 rounded-lg transition font-bold flex items-center gap-1.5 cursor-pointer"
-                :class="billingCycle === 'yearly' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
+                :aria-pressed="billingCycle === 'yearly'"
+                class="min-h-[44px] px-4 py-2 rounded-lg transition font-semibold flex items-center gap-2 cursor-pointer"
+                :class="billingCycle === 'yearly' ? 'bg-[var(--accent-primary)] text-white shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
               >
                 <span>دفع سنوي</span>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">وفر شهرين</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">وفر شهرين</span>
               </button>
             </div>
           </div>
 
           <!-- Available Plans Grid -->
-          <div class="grid grid-cols-1 gap-5" :class="plans.length === 2 ? 'md:grid-cols-2 max-w-4xl mx-auto' : 'md:grid-cols-3'">
-            <div
+          <div class="grid grid-cols-1 gap-6" :class="plans.length === 2 ? 'md:grid-cols-2 max-w-4xl mx-auto' : 'md:grid-cols-3'">
+            <BaseCard
               v-for="plan in plans"
               :key="plan.id"
-              class="p-6 rounded-2xl bg-slate-900/80 border transition flex flex-col justify-between relative"
-              :class="currentPlan?.id === plan.id ? 'border-blue-500 ring-1 ring-blue-500/50 shadow-xl shadow-blue-500/10' : 'border-slate-800 hover:border-slate-700'"
+              interactive
+              class="flex flex-col justify-between relative"
+              :class="currentPlan?.id === plan.id ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-soft)]' : ''"
             >
               <div
                 v-if="currentPlan?.id === plan.id"
-                class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-600 text-white shadow-sm"
+                class="absolute -top-3 inset-x-0 flex justify-center pointer-events-none"
               >
-                باقتك الحالية
+                <span class="px-3.5 py-1 rounded-full text-xs font-semibold bg-[var(--accent-primary)] text-white shadow-sm">
+                  باقتك الحالية
+                </span>
               </div>
 
               <div class="space-y-4">
                 <div>
-                  <h3 class="font-bold text-base text-white">{{ plan.name }}</h3>
-                  <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                  <h2 class="font-semibold text-lg text-[var(--text-primary)]">{{ plan.name }}</h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">
                     {{ plan.description || 'أتمتة الردود الذكية وتوحيد كافة قنوات التواصل وصندوق وارد موحد' }}
                   </p>
                 </div>
 
-                <div class="text-2xl font-black text-white">
-                  {{ billingCycle === 'yearly' ? plan.price_yearly : plan.price_monthly }}
-                  <span class="text-xs font-normal text-slate-400">ج.م / {{ billingCycle === 'yearly' ? 'سنوياً' : 'شهرياً' }}</span>
+                <div class="text-3xl font-black text-[var(--text-primary)] flex items-baseline gap-1.5">
+                  <span class="font-mono" dir="ltr">{{ billingCycle === 'yearly' ? plan.price_yearly : plan.price_monthly }}</span>
+                  <span class="text-sm font-normal text-[var(--text-secondary)]">ج.م / {{ billingCycle === 'yearly' ? 'سنوياً' : 'شهرياً' }}</span>
                 </div>
 
-                <ul class="space-y-2 text-xs text-slate-300 pt-2 border-t border-slate-800">
-                  <li class="flex items-center gap-2">
-                    <Check class="w-4 h-4 text-emerald-400 shrink-0" />
+                <ul class="space-y-2.5 text-sm text-[var(--text-primary)] pt-4 border-t border-[var(--border-subtle)]">
+                  <li class="flex items-center gap-2.5">
+                    <Check class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>
                       {{
                         plan.monthly_message_quota !== null && plan.monthly_message_quota !== undefined
@@ -293,9 +329,9 @@ onMounted(() => {
                       }}
                     </span>
                   </li>
-                  <li class="flex items-center gap-2">
-                    <Sparkles class="w-4 h-4 text-purple-400 shrink-0" />
-                    <span class="text-purple-300 font-semibold">
+                  <li class="flex items-center gap-2.5">
+                    <Sparkles class="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" aria-hidden="true" />
+                    <span class="text-purple-700 dark:text-purple-300 font-semibold">
                       {{
                         plan.monthly_ai_quota !== null && plan.monthly_ai_quota !== undefined
                           ? `${Number(plan.monthly_ai_quota).toLocaleString()} رد بالذكاء الاصطناعي (Groq AI)`
@@ -303,39 +339,37 @@ onMounted(() => {
                       }}
                     </span>
                   </li>
-                  <li class="flex items-center gap-2">
-                    <Check class="w-4 h-4 text-emerald-400 shrink-0" />
+                  <li class="flex items-center gap-2.5">
+                    <Check class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>{{ plan.max_businesses ? `${plan.max_businesses} متاجر نشطة` : 'متاجر غير محدودة' }}</span>
                   </li>
-                  <li class="flex items-center gap-2">
-                    <Check class="w-4 h-4 text-emerald-400 shrink-0" />
+                  <li class="flex items-center gap-2.5">
+                    <Check class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>دعم 5 قنوات (واتساب • تيليجرام • فيسبوك • إنستجرام • تيك توك)</span>
                   </li>
-                  <li class="flex items-center gap-2">
-                    <Check class="w-4 h-4 text-emerald-400 shrink-0" />
+                  <li class="flex items-center gap-2.5">
+                    <Check class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                     <span>صندوق الوارد الموحد + الردود الذكية + تصدير CSV</span>
                   </li>
                 </ul>
               </div>
 
-              <div class="mt-6 pt-4 border-t border-slate-800">
-                <button
+              <div class="mt-6 pt-4 border-t border-[var(--border-subtle)]">
+                <BaseButton
                   v-if="currentPlan?.id === plan.id"
-                  type="button"
+                  variant="secondary"
+                  block
                   disabled
-                  class="w-full py-2.5 rounded-xl bg-slate-800 text-slate-400 text-xs font-bold text-center cursor-default"
                 >
                   باقتك المفعلة حالياً
-                </button>
-                <button
+                </BaseButton>
+                <BaseButton
                   v-else
-                  type="button"
+                  block
+                  :loading="isCheckingOut"
                   @click="initiateCheckout(plan)"
-                  :disabled="isCheckingOut"
-                  class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/20 transition disabled:opacity-50 cursor-pointer"
                 >
-                  <Loader2 v-if="isCheckingOut" class="w-4 h-4 animate-spin" />
-                  <CreditCard v-else class="w-4 h-4" />
+                  <CreditCard v-if="!isCheckingOut" class="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
                     {{
                       currentPlan && Number(plan.price_monthly) < Number(currentPlan.price_monthly)
@@ -343,140 +377,153 @@ onMounted(() => {
                         : 'ترقية الباقة عبر فوري (Fawry)'
                     }}
                   </span>
-                </button>
+                </BaseButton>
               </div>
-            </div>
+            </BaseCard>
           </div>
 
-          <!-- Recent Transactions Table -->
-          <div class="p-5 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4">
-            <h3 class="text-xs font-bold text-slate-200 flex items-center gap-2">
-              <Clock class="w-4 h-4 text-slate-400" />
+          <!-- Recent Transactions -->
+          <BaseCard class="space-y-4">
+            <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Clock class="w-4 h-4 text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
               <span>سجل عمليات الدفع والاشتراك ({{ recentTransactions.length }})</span>
-            </h3>
+            </h2>
 
-            <div v-if="recentTransactions.length === 0" class="text-center py-6 text-xs text-slate-500">
+            <div v-if="recentTransactions.length === 0" class="text-center py-8 text-sm text-[var(--text-secondary)]">
               لا توجد عمليات سداد سابقة مسجلة.
             </div>
 
-            <div v-else class="overflow-x-auto">
-              <table class="w-full text-xs text-start">
-                <thead>
-                  <tr class="text-slate-400 border-b border-slate-800 pb-2">
-                    <th class="text-start py-2 font-mono">رقم المرجع (Fawry Ref)</th>
-                    <th class="text-start py-2">الباقة</th>
-                    <th class="text-start py-2">المبلغ</th>
-                    <th class="text-start py-2">الحالة</th>
-                    <th class="text-start py-2">التاريخ</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/60">
-                  <tr v-for="t in recentTransactions" :key="t.id" class="text-slate-300">
-                    <td class="py-2.5 font-mono text-blue-400 font-bold">{{ t.fawry_reference_number || t.reference_number }}</td>
-                    <td class="py-2.5">{{ t.plan?.name || 'اشتراك باقة' }}</td>
-                    <td class="py-2.5 font-bold text-white">{{ t.amount }} {{ t.currency }}</td>
-                    <td class="py-2.5">
-                      <span
-                        class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
-                        :class="t.status === 'paid' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-300'"
-                      >
-                        {{ t.status === 'paid' ? 'مكتمل' : 'قيد السداد' }}
-                      </span>
-                    </td>
-                    <td class="py-2.5 text-slate-400 font-mono text-[11px]">
-                      {{ new Date(t.created_at).toLocaleDateString('ar-EG') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+            <template v-else>
+              <!-- Mobile Cards -->
+              <div class="md:hidden space-y-3">
+                <div
+                  v-for="t in recentTransactions"
+                  :key="'m-' + t.id"
+                  class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2 text-xs"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono text-[var(--accent-primary)] font-bold" dir="ltr">{{ t.fawry_reference_number || t.reference_number }}</span>
+                    <BaseBadge :tone="t.status === 'paid' ? 'success' : 'warning'">
+                      {{ t.status === 'paid' ? 'مكتمل' : 'قيد السداد' }}
+                    </BaseBadge>
+                  </div>
+                  <div class="flex items-center justify-between text-[var(--text-primary)] text-sm">
+                    <span>{{ t.plan?.name || 'اشتراك باقة' }}</span>
+                    <span class="font-bold font-mono">{{ t.amount }} {{ t.currency }}</span>
+                  </div>
+                  <div class="text-[var(--text-muted)] font-mono">{{ new Date(t.created_at).toLocaleDateString('ar-EG') }}</div>
+                </div>
+              </div>
+
+              <!-- Desktop Table -->
+              <div class="hidden md:block overflow-x-auto">
+                <table class="w-full text-sm text-start">
+                  <thead>
+                    <tr class="text-[var(--text-secondary)] border-b border-[var(--border-subtle)] text-xs">
+                      <th class="text-start py-3 px-3 font-mono">رقم المرجع (Fawry Ref)</th>
+                      <th class="text-start py-3 px-3">الباقة</th>
+                      <th class="text-start py-3 px-3">المبلغ</th>
+                      <th class="text-start py-3 px-3">الحالة</th>
+                      <th class="text-start py-3 px-3">التاريخ</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--border-subtle)]">
+                    <tr v-for="t in recentTransactions" :key="t.id" class="text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition">
+                      <td class="py-3.5 px-3 font-mono text-[var(--accent-primary)] font-bold" dir="ltr">{{ t.fawry_reference_number || t.reference_number }}</td>
+                      <td class="py-3.5 px-3">{{ t.plan?.name || 'اشتراك باقة' }}</td>
+                      <td class="py-3.5 px-3 font-bold font-mono">{{ t.amount }} {{ t.currency }}</td>
+                      <td class="py-3.5 px-3">
+                        <BaseBadge :tone="t.status === 'paid' ? 'success' : 'warning'">
+                          {{ t.status === 'paid' ? 'مكتمل' : 'قيد السداد' }}
+                        </BaseBadge>
+                      </td>
+                      <td class="py-3.5 px-3 text-[var(--text-secondary)] font-mono text-xs">
+                        {{ new Date(t.created_at).toLocaleDateString('ar-EG') }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </BaseCard>
         </template>
       </div>
 
       <!-- FAWRY CHECKOUT MODAL -->
-      <div v-if="activeChargeModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-        <div class="w-full max-w-md p-6 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl space-y-5 text-start relative">
-          <button
-            type="button"
-            @click="activeChargeModal = null"
-            class="absolute top-4 end-4 text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X class="w-4 h-4" />
-          </button>
-
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
-              <CreditCard class="w-5 h-5" />
+      <BaseModal
+        :show="Boolean(activeChargeModal)"
+        max-width="md"
+        @close="activeChargeModal = null"
+      >
+        <template #header>
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shrink-0">
+              <CreditCard class="w-5 h-5" aria-hidden="true" />
             </div>
-            <div>
-              <h3 class="text-base font-bold text-white">إتمام السداد عبر فوري (FawryPay)</h3>
-              <p class="text-xs text-slate-400">الدفع متاح في أي منفذ فوري أو محفظة إلكترونية</p>
+            <div class="min-w-0">
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] truncate">إتمام السداد عبر فوري (FawryPay)</h2>
+              <p class="text-xs text-[var(--text-secondary)] truncate mt-0.5">الدفع متاح في أي منفذ فوري أو محفظة إلكترونية</p>
             </div>
           </div>
+        </template>
 
-          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-center">
-            <span class="text-[11px] font-mono text-slate-400 uppercase tracking-wider block">الرقم المرجعي للدفع (Fawry Reference Code)</span>
-            <div class="text-2xl font-mono font-black text-amber-400 tracking-wider">
+        <div v-if="activeChargeModal" class="space-y-4">
+          <div class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-3 text-center">
+            <span class="text-xs font-mono text-[var(--text-secondary)] block">الرقم المرجعي للدفع (Fawry Reference Code)</span>
+            <div class="text-2xl sm:text-3xl font-mono font-black text-amber-600 dark:text-amber-300 select-all" dir="ltr">
               {{ activeChargeModal.fawry_reference_number }}
             </div>
-            <button
-              type="button"
-              @click="copyReferenceCode"
-              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] font-bold text-slate-300 border border-slate-800 transition cursor-pointer"
-            >
-              <Check v-if="copiedCode" class="w-3.5 h-3.5 text-emerald-400" />
-              <Copy v-else class="w-3.5 h-3.5" />
+            <BaseButton variant="secondary" size="sm" @click="copyReferenceCode">
+              <Check v-if="copiedCode" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <Copy v-else class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{{ copiedCode ? 'تم النسخ!' : 'نسخ الرقم المرجعي' }}</span>
-            </button>
+            </BaseButton>
           </div>
 
-          <div class="space-y-1.5 text-xs text-slate-300 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80">
-            <div class="flex justify-between">
-              <span class="text-slate-400">الباقة المختارة:</span>
-              <span class="font-bold text-white">{{ activeChargeModal.plan?.name }}</span>
+          <div class="space-y-2 text-sm text-[var(--text-primary)] p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+            <div class="flex justify-between gap-2">
+              <span class="text-[var(--text-secondary)]">الباقة المختارة:</span>
+              <span class="font-bold">{{ activeChargeModal.plan?.name }}</span>
             </div>
-            <div class="flex justify-between">
-              <span class="text-slate-400">نظام الفوترة:</span>
+            <div class="flex justify-between gap-2">
+              <span class="text-[var(--text-secondary)]">نظام الفوترة:</span>
               <span>{{ activeChargeModal.plan?.billing_cycle === 'yearly' ? 'سنوي' : 'شهري' }}</span>
             </div>
-            <div class="flex justify-between pt-1 border-t border-slate-800">
-              <span class="text-slate-400 font-bold">إجمالي المبلغ:</span>
-              <span class="text-sm font-black text-emerald-400">{{ activeChargeModal.amount }} {{ activeChargeModal.currency }}</span>
+            <div class="flex justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+              <span class="font-bold">إجمالي المبلغ:</span>
+              <span class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ activeChargeModal.amount }} {{ activeChargeModal.currency }}</span>
             </div>
           </div>
 
           <div
             v-if="activeChargeModal.fawry_mode === 'sandbox' && fawryConfig.mode === 'sandbox'"
-            class="p-3 rounded-xl bg-blue-950/40 border border-blue-500/30 space-y-2"
+            class="p-4 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 space-y-3"
           >
-            <div class="flex items-center gap-1.5 text-[11px] font-bold text-blue-300">
-              <Zap class="w-3.5 h-3.5 text-amber-400" />
-              <span>وضع تجريبي (Sandbox Mode): يمكنك اختبار السداد فوراً</span>
+            <div class="flex items-center gap-2 text-xs font-semibold text-indigo-800 dark:text-indigo-200">
+              <Zap class="w-4 h-4 text-amber-500 dark:text-amber-300 shrink-0" aria-hidden="true" />
+              <span>وضع تجريبي (Sandbox): يمكنك اختبار السداد فوراً</span>
             </div>
-            <button
-              type="button"
+            <BaseButton
+              block
+              variant="soft"
+              :loading="isSimulating"
               @click="simulatePayment"
-              :disabled="isSimulating"
-              class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              <Loader2 v-if="isSimulating" class="w-4 h-4 animate-spin" />
-              <CheckCircle2 v-else class="w-4 h-4" />
+              <CheckCircle2 v-if="!isSimulating" class="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{{ isSimulating ? 'جاري محاكاة السداد...' : 'محاكاة سداد فوري ناجح وتفعيل الباقة الآن' }}</span>
-            </button>
+            </BaseButton>
           </div>
 
-          <button
+          <BaseButton
             v-if="activeChargeModal.checkout_url"
-            type="button"
+            block
             @click="openCheckoutUrl(activeChargeModal.checkout_url)"
-            class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs transition cursor-pointer"
           >
             <span>الانتقال لبوابة فوري باي (FawryPay)</span>
-            <ExternalLink class="w-4 h-4" />
-          </button>
+            <ExternalLink class="w-4 h-4 shrink-0" aria-hidden="true" />
+          </BaseButton>
         </div>
-      </div>
+      </BaseModal>
     </AppShellLayout>
   </ion-page>
 </template>

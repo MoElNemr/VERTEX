@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useBusinessStore } from '@/stores/business';
 import { showToast } from '@/services/notifications';
 import ApplicationLogo from '@/components/ApplicationLogo.vue';
+import ThemeToggle from '@/components/ui/ThemeToggle.vue';
 import {
   LayoutDashboard,
   Inbox,
@@ -24,9 +25,10 @@ import {
   PanelRightClose,
   PanelRightOpen,
   BookOpen,
+  UserCircle2,
 } from 'lucide-vue-next';
 
-const props = defineProps({
+defineProps({
   fullHeight: {
     type: Boolean,
     default: false,
@@ -83,58 +85,54 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div
-    class="flex bg-slate-950 text-slate-100 font-sans h-full overflow-hidden"
-  >
+  <div class="flex bg-[var(--bg-canvas)] text-[var(--text-primary)] font-sans h-dvh-screen overflow-hidden selection:bg-indigo-600 selection:text-white" dir="rtl">
     <!-- Desktop Sidebar -->
     <aside
-      class="hidden md:flex flex-col shrink-0 bg-slate-900/95 border-e border-slate-800/90 h-screen sticky top-0 z-30 select-none transition-all duration-300 ease-in-out"
+      class="hidden md:flex flex-col shrink-0 bg-[var(--bg-surface)] border-e border-[var(--border-subtle)] h-full sticky top-0 z-30 select-none transition-all duration-300 ease-in-out"
       :class="isSidebarCollapsed ? 'w-0 border-transparent opacity-0 overflow-hidden pointer-events-none' : 'w-64'"
     >
-      <div class="p-4 border-b border-slate-800/80">
-        <div class="flex items-center justify-between">
-          <router-link :to="{ name: 'dashboard' }" class="flex items-center gap-2.5 group">
-            <ApplicationLogo class="h-7 w-auto fill-current text-blue-500 transition group-hover:scale-105" />
-            <div>
-              <span class="font-extrabold text-sm tracking-tight text-white block">VERTEX</span>
-              <span class="text-[10px] font-mono text-slate-400 block -mt-0.5">Marketing Cloud</span>
+      <div class="p-4 border-b border-[var(--border-subtle)]">
+        <div class="flex items-center justify-between gap-2">
+          <router-link :to="{ name: 'dashboard' }" class="flex items-center gap-2.5 group min-w-0">
+            <ApplicationLogo class="h-7 w-auto fill-current text-[var(--accent-primary)] transition group-hover:scale-105 shrink-0" />
+            <div dir="ltr" class="min-w-0">
+              <span class="font-extrabold text-sm text-[var(--text-primary)] block leading-tight">VERTEX</span>
+              <span class="text-xs font-mono text-[var(--text-muted)] block leading-tight">Cloud v2.4</span>
             </div>
           </router-link>
 
-          <div class="flex items-center gap-1.5">
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-              v2.4
-            </span>
-            <button
-              type="button"
-              @click="toggleSidebar"
-              class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              title="إخفاء القائمة الجانبية"
-            >
-              <PanelRightClose class="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            @click="toggleSidebar"
+            aria-label="إخفاء القائمة الجانبية"
+            title="إخفاء القائمة الجانبية"
+            class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer shrink-0"
+          >
+            <PanelRightClose class="w-4 h-4" aria-hidden="true" />
+          </button>
         </div>
 
         <!-- Business Switcher -->
-        <div v-if="businesses.length > 0" class="mt-3 relative">
+        <div v-if="businesses.length > 0" class="mt-3.5 relative">
           <button
             type="button"
             @click="isBusinessDropdownOpen = !isBusinessDropdownOpen"
-            class="w-full flex items-center justify-between p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-slate-700 transition cursor-pointer text-start"
-            :class="{ 'ring-1 ring-blue-500/50 border-blue-500/80': isBusinessDropdownOpen }"
+            :aria-expanded="isBusinessDropdownOpen"
+            class="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition cursor-pointer text-start"
+            :class="{ 'ring-2 ring-[var(--accent-soft)] border-[var(--accent-primary)]': isBusinessDropdownOpen }"
           >
             <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-              <span class="text-xs font-bold text-slate-200 truncate">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true"></span>
+              <span class="text-sm font-semibold text-[var(--text-primary)] truncate">
                 {{ currentBusiness ? currentBusiness.name : 'اختر المتجر' }}
               </span>
             </div>
-            <Loader2 v-if="switchingBusinessId" class="w-3.5 h-3.5 text-blue-400 animate-spin shrink-0" />
+            <Loader2 v-if="switchingBusinessId" class="w-4 h-4 text-[var(--accent-primary)] animate-spin shrink-0" aria-hidden="true" />
             <ChevronDown
               v-else
-              class="w-3.5 h-3.5 text-slate-400 transition shrink-0"
+              class="w-4 h-4 text-[var(--text-secondary)] transition shrink-0"
               :class="{ 'rotate-180': isBusinessDropdownOpen }"
+              aria-hidden="true"
             />
           </button>
 
@@ -146,32 +144,32 @@ async function handleLogout() {
 
           <div
             v-if="isBusinessDropdownOpen"
-            class="absolute z-50 mt-1.5 w-full rounded-xl bg-slate-900 border border-slate-700 shadow-2xl p-1.5 start-0 overflow-hidden"
+            class="absolute z-50 mt-2 w-full rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-strong)] shadow-[var(--shadow-modal)] p-2 start-0 overflow-hidden"
           >
-            <div class="px-2 py-1 text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800">
+            <div class="px-2.5 py-1.5 text-xs font-semibold text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
               المتاجر التابعة لك
             </div>
-            <div class="max-h-48 overflow-y-auto p-1 space-y-1">
+            <div class="max-h-52 overflow-y-auto py-1.5 space-y-1">
               <button
                 v-for="b in businesses"
                 :key="b.id"
                 type="button"
                 @click="handleSwitchBusiness(b.id)"
-                class="w-full flex items-center justify-between p-1.5 rounded-lg text-xs transition cursor-pointer text-start"
-                :class="currentBusiness?.id === b.id ? 'bg-blue-600 text-white font-bold' : 'text-slate-300 hover:bg-slate-800'"
+                class="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-sm transition cursor-pointer text-start"
+                :class="currentBusiness?.id === b.id ? 'bg-[var(--accent-primary)] text-white font-semibold' : 'text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
               >
                 <span class="truncate">{{ b.name }}</span>
-                <Check v-if="currentBusiness?.id === b.id" class="w-3.5 h-3.5 shrink-0" />
+                <Check v-if="currentBusiness?.id === b.id" class="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
-            <div v-if="authStore.isOwner" class="pt-1 mt-1 border-t border-slate-800">
+            <div v-if="authStore.isOwner" class="pt-1.5 mt-1 border-t border-[var(--border-subtle)]">
               <router-link
                 :to="{ name: 'businesses.index' }"
                 @click="isBusinessDropdownOpen = false"
-                class="w-full flex items-center justify-between px-2 py-1 text-[11px] font-semibold text-blue-400 hover:text-blue-300"
+                class="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-sm font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-elevated)] transition"
               >
                 <span>إدارة كافة المتاجر</span>
-                <ArrowUpRight class="w-3 h-3" />
+                <ArrowUpRight class="w-4 h-4" aria-hidden="true" />
               </router-link>
             </div>
           </div>
@@ -179,367 +177,380 @@ async function handleLogout() {
       </div>
 
       <!-- Navigation Links -->
-      <div class="flex-1 overflow-y-auto p-3 space-y-5 text-xs">
+      <nav class="flex-1 overflow-y-auto p-3 space-y-5" aria-label="القائمة الجانبية">
         <div class="space-y-1">
-          <span class="px-2.5 text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+          <span class="px-3 text-xs font-semibold text-[var(--text-muted)] block mb-1.5">
             التسويق والأداء
           </span>
           <router-link
             :to="{ name: 'dashboard' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('dashboard') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('dashboard') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <LayoutDashboard class="w-4 h-4 shrink-0" />
+            <LayoutDashboard class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>لوحة المؤشرات</span>
           </router-link>
         </div>
 
         <div class="space-y-1">
-          <span class="px-2.5 text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+          <span class="px-3 text-xs font-semibold text-[var(--text-muted)] block mb-1.5">
             صندوق المحادثات
           </span>
           <router-link
             :to="{ name: 'inbox.index' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('inbox') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('inbox') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <Inbox class="w-4 h-4 shrink-0" />
+            <Inbox class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>صندوق الوارد الموحد</span>
           </router-link>
 
           <router-link
             :to="{ name: 'contacts.index' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('contacts') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('contacts') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <Users class="w-4 h-4 shrink-0" />
+            <Users class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>سجل جهات الاتصال</span>
           </router-link>
         </div>
 
         <div class="space-y-1">
-          <span class="px-2.5 text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider block mb-1">
+          <span class="px-3 text-xs font-semibold text-[var(--text-muted)] block mb-1.5">
             الإعدادات والربط
           </span>
 
           <router-link
             v-if="currentBusiness && authStore.canManageChannels"
             :to="{ name: 'channels.index', params: { businessId: currentBusiness.id } }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('channels') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('channels') && route.query?.tab !== 'ai' ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <Radio class="w-4 h-4 shrink-0" />
+            <Radio class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>قنوات التواصل</span>
           </router-link>
 
           <router-link
             v-if="authStore.isOwner"
             :to="{ name: 'businesses.index' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('businesses') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('businesses') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <Store class="w-4 h-4 shrink-0" />
+            <Store class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>إدارة المتاجر</span>
           </router-link>
 
           <router-link
             v-if="authStore.canManageTeam"
             :to="{ name: 'team.index' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('team') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('team') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <ShieldCheck class="w-4 h-4 shrink-0" />
+            <ShieldCheck class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>فريق العمل</span>
           </router-link>
 
           <router-link
             v-if="currentBusiness && authStore.canManageChannels"
             :to="{ name: 'channels.index', params: { businessId: currentBusiness.id }, query: { tab: 'ai' } }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="route.query?.tab === 'ai' ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="route.query?.tab === 'ai' ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <Sparkles class="w-4 h-4 shrink-0 text-amber-400" />
+            <Sparkles class="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true" />
             <span>المساعد الذكي (AI)</span>
           </router-link>
 
           <router-link
             v-if="authStore.isOwner"
             :to="{ name: 'subscription.index' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('subscription') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('subscription') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <Crown class="w-4 h-4 shrink-0 text-amber-400" />
+            <Crown class="w-4 h-4 shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true" />
             <span>الباقة والاشتراك</span>
           </router-link>
 
           <router-link
             :to="{ name: 'guide.index' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
-            :class="isRouteActive('guide') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('guide') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
           >
-            <BookOpen class="w-4 h-4 shrink-0 text-sky-400" />
+            <BookOpen class="w-4 h-4 shrink-0 text-sky-500 dark:text-sky-400" aria-hidden="true" />
             <span>دليل الاستخدام</span>
           </router-link>
 
           <router-link
             v-if="authStore.isSuperAdmin"
             :to="{ name: 'admin.overview' }"
-            class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-bold text-amber-400 hover:bg-amber-500/10 border border-amber-500/30 transition"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 transition"
           >
-            <Crown class="w-4 h-4 shrink-0" />
+            <Crown class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>لوحة الإدارة العليا</span>
           </router-link>
         </div>
-      </div>
+      </nav>
 
       <!-- Dual Quota Bars (Regular + AI) -->
-      <div v-if="quota" class="p-3 border-t border-slate-800/80 bg-slate-950/40 text-[11px] space-y-2.5">
+      <div v-if="quota" class="p-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/55 text-xs space-y-3">
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-slate-400 font-medium">كوتة الرسائل الشهرية</span>
-            <span class="font-mono font-bold text-white" dir="ltr">
-              {{ quota.is_unlimited ? 'غير محدودة' : `${quota.used} / ${quota.limit || 0}` }}
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[var(--text-secondary)] font-medium">كوتة الرسائل</span>
+            <span class="font-mono font-bold text-[var(--text-primary)]" dir="ltr">
+              {{ quota.is_unlimited ? '∞' : `${quota.used} / ${quota.limit || 0}` }}
             </span>
           </div>
-          <div v-if="!quota.is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+          <div v-if="!quota.is_unlimited" class="w-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] h-2 rounded-full overflow-hidden">
             <div
               class="h-full rounded-full transition-all duration-300"
-              :class="(quota.used / (quota.limit || 1)) >= 0.9 ? 'bg-rose-500' : 'bg-blue-500'"
+              :class="(quota.used / (quota.limit || 1)) >= 0.9 ? 'bg-rose-500' : 'bg-indigo-600 dark:bg-indigo-500'"
               :style="{ width: Math.min(100, Math.round((quota.used / (quota.limit || 1)) * 100)) + '%' }"
             ></div>
           </div>
-          <div v-if="!quota.is_unlimited && quota.remaining !== null" class="flex justify-between text-[9px] text-slate-500 mt-1">
-            <span>متبقي: {{ quota.remaining }}</span>
-            <span v-if="quota.resets_at">تتجدد: {{ quota.resets_at }}</span>
-          </div>
+          <div v-else class="text-xs text-emerald-700 dark:text-emerald-400 font-medium">غير محدودة</div>
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-purple-300 font-medium">كوتة الذكاء الاصطناعي (AI)</span>
-            <span class="font-mono font-bold text-purple-200" dir="ltr">
-              {{ quota.ai_is_unlimited ? 'غير محدودة' : `${quota.ai_used || 0} / ${quota.ai_limit || 0}` }}
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-purple-700 dark:text-purple-300 font-medium">كوتة الذكاء (AI)</span>
+            <span class="font-mono font-bold text-purple-800 dark:text-purple-200" dir="ltr">
+              {{ quota.ai_is_unlimited ? '∞' : `${quota.ai_used || 0} / ${quota.ai_limit || 0}` }}
             </span>
           </div>
-          <div v-if="!quota.ai_is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+          <div v-if="!quota.ai_is_unlimited" class="w-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] h-2 rounded-full overflow-hidden">
             <div
-              class="h-full rounded-full transition-all duration-300 bg-purple-500"
+              class="h-full rounded-full transition-all duration-300 bg-purple-600 dark:bg-purple-500"
               :style="{ width: Math.min(100, Math.round(((quota.ai_used || 0) / (quota.ai_limit || 1)) * 100)) + '%' }"
             ></div>
           </div>
+          <div v-else class="text-xs text-purple-700 dark:text-purple-300 font-medium">غير محدودة</div>
         </div>
       </div>
 
-      <!-- User Profile & Logout -->
-      <div class="p-3 border-t border-slate-800/80 bg-slate-900/60">
-        <div class="flex items-center justify-between p-2 rounded-xl bg-slate-950/60 border border-slate-800">
+      <!-- Theme Switcher & User Profile -->
+      <div class="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
+        <ThemeToggle variant="segmented" />
+
+        <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
           <router-link
             v-if="authStore.isOwner"
             :to="{ name: 'profile.edit' }"
-            class="flex items-center gap-2 min-w-0 hover:opacity-85 transition"
+            class="flex items-center gap-2.5 min-w-0 min-h-[44px] flex-1 hover:opacity-90 transition"
           >
-            <div class="w-7 h-7 rounded-lg bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">
+            <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-xs shrink-0">
               {{ authStore.user?.name?.charAt(0) || 'U' }}
             </div>
             <div class="min-w-0 text-start">
-              <span class="font-bold text-xs text-white block truncate">{{ authStore.user?.name }}</span>
-              <span class="text-[10px] text-slate-400 block truncate">المالك</span>
+              <span class="font-bold text-xs text-[var(--text-primary)] block truncate">{{ authStore.user?.name }}</span>
+              <span class="text-xs text-[var(--text-secondary)] block truncate">المالك</span>
             </div>
           </router-link>
-          <div v-else class="flex items-center gap-2 min-w-0">
-            <div class="w-7 h-7 rounded-lg bg-blue-600/30 border border-blue-500/40 text-blue-400 flex items-center justify-center font-bold text-xs shrink-0">
+          <div v-else class="flex items-center gap-2.5 min-w-0 min-h-[44px] flex-1">
+            <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200 dark:border-indigo-500/35 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-xs shrink-0">
               {{ authStore.user?.name?.charAt(0) || 'U' }}
             </div>
             <div class="min-w-0 text-start">
-              <span class="font-bold text-xs text-white block truncate">{{ authStore.user?.name }}</span>
-              <span class="text-[10px] text-slate-400 block truncate">عضو فريق</span>
+              <span class="font-bold text-xs text-[var(--text-primary)] block truncate">{{ authStore.user?.name }}</span>
+              <span class="text-xs text-[var(--text-secondary)] block truncate">عضو فريق</span>
             </div>
           </div>
 
           <button
             type="button"
             @click="handleLogout"
-            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+            aria-label="تسجيل الخروج"
             title="تسجيل الخروج"
+            class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition cursor-pointer shrink-0"
           >
-            <LogOut class="w-4 h-4" />
+            <LogOut class="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
     </aside>
 
     <!-- Mobile Top Bar -->
-    <div class="md:hidden fixed top-0 inset-x-0 z-40 bg-slate-900 border-b border-slate-800 h-14 flex items-center justify-between px-3 pt-safe">
-      <button
-        type="button"
-        @click="isMobileNavOpen = !isMobileNavOpen"
-        class="p-2 -ms-1 text-slate-300 hover:text-white rounded-lg active:bg-slate-800 cursor-pointer"
-        aria-label="القائمة الرئيسية"
-      >
-        <Menu class="w-6 h-6" />
-      </button>
+    <div class="md:hidden fixed top-0 inset-x-0 z-40 bg-[var(--bg-surface-glass)] backdrop-blur-xl border-b border-[var(--border-subtle)] pt-safe">
+      <div class="h-14 flex items-center justify-between px-3 gap-2">
+        <button
+          type="button"
+          @click="isMobileNavOpen = !isMobileNavOpen"
+          class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-primary)] rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+          aria-label="القائمة الرئيسية"
+          :aria-expanded="isMobileNavOpen"
+        >
+          <Menu class="w-6 h-6" aria-hidden="true" />
+        </button>
 
-      <router-link :to="{ name: 'dashboard' }" class="flex items-center gap-2">
-        <ApplicationLogo class="h-6 w-auto fill-current text-blue-500" />
-        <span class="font-black text-sm tracking-tight text-white">VERTEX</span>
-      </router-link>
+        <router-link :to="{ name: 'dashboard' }" class="flex items-center gap-2 min-h-[44px] px-2">
+          <ApplicationLogo class="h-6 w-auto fill-current text-[var(--accent-primary)] shrink-0" />
+          <span dir="ltr" class="font-black text-sm text-[var(--text-primary)]">VERTEX</span>
+        </router-link>
 
-      <div class="flex items-center gap-1.5 min-w-0 max-w-[120px]">
-        <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
-        <span class="text-xs font-bold text-slate-300 truncate">
-          {{ currentBusiness?.name || 'اختر المتجر' }}
-        </span>
+        <div class="flex items-center gap-1.5 min-w-0">
+          <ThemeToggle variant="compact" />
+          <div class="hidden xs:flex sm:flex items-center gap-1.5 min-w-0 max-w-[120px] px-2.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true"></span>
+            <span class="text-xs font-semibold text-[var(--text-primary)] truncate">
+              {{ currentBusiness?.name || 'اختر المتجر' }}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Mobile Drawer -->
-    <div v-if="isMobileNavOpen" class="md:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex">
-      <div class="w-72 max-w-[82vw] bg-slate-900 border-e border-slate-800 h-full flex flex-col p-4 space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div class="flex items-center gap-2">
-            <ApplicationLogo class="h-6 w-auto fill-current text-blue-500" />
-            <span class="font-black text-sm text-white">VERTEX</span>
+    <!-- Mobile Slide-Over Drawer -->
+    <div
+      v-if="isMobileNavOpen"
+      class="md:hidden fixed inset-0 z-50 bg-[var(--scrim-overlay)] backdrop-blur-sm flex"
+      role="dialog"
+      aria-modal="true"
+      aria-label="قائمة التنقل"
+    >
+      <div class="w-80 max-w-[85vw] bg-[var(--bg-surface)] border-e border-[var(--border-subtle)] h-full flex flex-col p-4 pt-safe pb-safe ps-safe space-y-4">
+        <div class="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+          <div class="flex items-center gap-2.5">
+            <ApplicationLogo class="h-6 w-auto fill-current text-[var(--accent-primary)]" />
+            <span dir="ltr" class="font-black text-sm text-[var(--text-primary)]">VERTEX</span>
           </div>
           <button
             type="button"
             @click="isMobileNavOpen = false"
-            class="p-1.5 text-slate-400 hover:text-white rounded-lg active:bg-slate-800 cursor-pointer"
+            aria-label="إغلاق القائمة"
+            class="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-xl hover:bg-[var(--bg-elevated)] cursor-pointer"
           >
-            <X class="w-5 h-5" />
+            <X class="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        <div v-if="businesses.length > 1" class="border-b border-slate-800 pb-3">
-          <label class="text-[10px] font-mono text-slate-400 uppercase tracking-wider block mb-1.5">تبديل المتجر</label>
-          <div class="max-h-32 overflow-y-auto space-y-1">
+        <div v-if="businesses.length > 0" class="border-b border-[var(--border-subtle)] pb-3">
+          <span class="text-xs font-semibold text-[var(--text-muted)] block mb-2">
+            {{ businesses.length > 1 ? 'تبديل المتجر' : 'المتجر النشط' }}
+          </span>
+          <div class="max-h-36 overflow-y-auto space-y-1.5">
             <button
               v-for="b in businesses"
               :key="b.id"
               type="button"
               @click="handleSwitchBusiness(b.id)"
-              class="w-full flex items-center justify-between p-2 rounded-lg text-xs transition text-start cursor-pointer"
-              :class="currentBusiness?.id === b.id ? 'bg-blue-600 text-white font-bold' : 'text-slate-300 hover:bg-slate-800'"
+              class="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-sm transition text-start cursor-pointer"
+              :class="currentBusiness?.id === b.id ? 'bg-[var(--accent-primary)] text-white font-semibold' : 'text-[var(--text-primary)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)]'"
             >
               <span class="truncate">{{ b.name }}</span>
-              <Check v-if="currentBusiness?.id === b.id" class="w-3.5 h-3.5 shrink-0" />
+              <Check v-if="currentBusiness?.id === b.id" class="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto space-y-1.5 text-xs">
-          <router-link :to="{ name: 'dashboard' }" @click="isMobileNavOpen = false" class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold">
-            لوحة المؤشرات
+        <nav class="flex-1 overflow-y-auto space-y-1 text-sm" aria-label="روابط التطبيق">
+          <router-link :to="{ name: 'dashboard' }" @click="isMobileNavOpen = false" class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium">
+            <LayoutDashboard class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+            <span>لوحة المؤشرات</span>
           </router-link>
-          <router-link :to="{ name: 'inbox.index' }" @click="isMobileNavOpen = false" class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold">
-            صندوق الوارد
+          <router-link :to="{ name: 'inbox.index' }" @click="isMobileNavOpen = false" class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium">
+            <Inbox class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>صندوق الوارد</span>
           </router-link>
-          <router-link :to="{ name: 'contacts.index' }" @click="isMobileNavOpen = false" class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold">
-            جهات الاتصال
+          <router-link :to="{ name: 'contacts.index' }" @click="isMobileNavOpen = false" class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium">
+            <Users class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+            <span>جهات الاتصال</span>
           </router-link>
           <router-link
             v-if="currentBusiness && authStore.canManageChannels"
             :to="{ name: 'channels.index', params: { businessId: currentBusiness.id } }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium"
           >
-            قنوات التواصل
+            <Radio class="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" aria-hidden="true" />
+            <span>قنوات التواصل</span>
           </router-link>
           <router-link
             v-if="authStore.isOwner"
             :to="{ name: 'businesses.index' }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium"
           >
-            إدارة المتاجر
+            <Store class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+            <span>إدارة المتاجر</span>
           </router-link>
           <router-link
             v-if="authStore.canManageTeam"
             :to="{ name: 'team.index' }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium"
           >
-            فريق العمل
+            <ShieldCheck class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+            <span>فريق العمل</span>
           </router-link>
           <router-link
             v-if="currentBusiness && authStore.canManageChannels"
             :to="{ name: 'channels.index', params: { businessId: currentBusiness.id }, query: { tab: 'ai' } }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-amber-300 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-amber-700 dark:text-amber-300 hover:bg-[var(--bg-elevated)] font-medium"
           >
-            المساعد الذكي (AI)
+            <Sparkles class="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <span>المساعد الذكي (AI)</span>
           </router-link>
           <router-link
             v-if="authStore.isOwner"
             :to="{ name: 'subscription.index' }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium"
           >
-            الاشتراك والباقات
+            <Crown class="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <span>الاشتراك والباقات</span>
           </router-link>
           <router-link
             v-if="authStore.isOwner"
             :to="{ name: 'profile.edit' }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium"
           >
-            الملف الشخصي
+            <UserCircle2 class="w-4 h-4 text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
+            <span>الملف الشخصي</span>
           </router-link>
           <router-link
             :to="{ name: 'guide.index' }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-sky-400 hover:bg-slate-800 font-bold"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sky-700 dark:text-sky-300 hover:bg-[var(--bg-elevated)] font-medium"
           >
-            دليل الاستخدام والتشغيل
+            <BookOpen class="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+            <span>دليل الاستخدام والتشغيل</span>
           </router-link>
           <router-link
             v-if="authStore.isSuperAdmin"
             :to="{ name: 'admin.overview' }"
             @click="isMobileNavOpen = false"
-            class="block p-2.5 rounded-lg text-amber-400 hover:bg-amber-500/10 font-bold border border-amber-500/30"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 font-semibold border border-amber-200 dark:border-amber-500/30"
           >
-            لوحة الإدارة العليا (Super Admin)
+            <Crown class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>لوحة الإدارة العليا</span>
           </router-link>
-        </div>
+        </nav>
 
-        <div v-if="quota" class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] space-y-2">
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-slate-400">كوتة الرسائل</span>
-              <span class="font-mono font-bold text-white" dir="ltr">
-                {{ quota.is_unlimited ? 'غير محدودة' : `${quota.used} / ${quota.limit || 0}` }}
-              </span>
-            </div>
-            <div v-if="!quota.is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-              <div
-                class="h-full rounded-full"
-                :class="(quota.used / (quota.limit || 1)) >= 0.9 ? 'bg-rose-500' : 'bg-blue-500'"
-                :style="{ width: Math.min(100, Math.round((quota.used / (quota.limit || 1)) * 100)) + '%' }"
-              ></div>
-            </div>
+        <ThemeToggle variant="segmented" />
+
+        <div v-if="quota" class="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[var(--text-secondary)]">كوتة الرسائل</span>
+            <span class="font-mono font-bold text-[var(--text-primary)]" dir="ltr">
+              {{ quota.is_unlimited ? 'غير محدودة' : `${quota.used} / ${quota.limit || 0}` }}
+            </span>
           </div>
-          <div>
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-purple-300">كوتة الذكاء (AI)</span>
-              <span class="font-mono font-bold text-purple-200" dir="ltr">
-                {{ quota.ai_is_unlimited ? 'غير محدودة' : `${quota.ai_used || 0} / ${quota.ai_limit || 0}` }}
-              </span>
-            </div>
-            <div v-if="!quota.ai_is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-              <div
-                class="h-full rounded-full bg-purple-500"
-                :style="{ width: Math.min(100, Math.round(((quota.ai_used || 0) / (quota.ai_limit || 1)) * 100)) + '%' }"
-              ></div>
-            </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-purple-700 dark:text-purple-300">كوتة الذكاء (AI)</span>
+            <span class="font-mono font-bold text-purple-800 dark:text-purple-200" dir="ltr">
+              {{ quota.ai_is_unlimited ? 'غير محدودة' : `${quota.ai_used || 0} / ${quota.ai_limit || 0}` }}
+            </span>
           </div>
         </div>
 
-        <div class="border-t border-slate-800 pt-3">
+        <div class="border-t border-[var(--border-subtle)] pt-3">
           <button
             type="button"
             @click="handleLogout"
-            class="w-full py-2 text-center text-xs font-bold text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer"
+            class="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/25 rounded-xl cursor-pointer transition"
           >
-            تسجيل الخروج
+            <LogOut class="w-4 h-4" aria-hidden="true" />
+            <span>تسجيل الخروج</span>
           </button>
         </div>
       </div>
@@ -548,100 +559,114 @@ async function handleLogout() {
 
     <!-- Main Content Area -->
     <div
-      class="flex-1 flex flex-col min-w-0 min-h-0 mt-14 md:mt-0 h-[calc(100%-3.5rem)] md:h-full overflow-hidden"
+      class="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-0"
     >
       <div
         v-if="isSidebarCollapsed"
-        class="hidden md:flex items-center justify-between px-4 py-2 bg-slate-900/90 border-b border-slate-800/80 shrink-0"
+        class="hidden md:flex items-center justify-between px-4 py-2 bg-[var(--bg-surface)] border-b border-[var(--border-subtle)] shrink-0"
       >
         <button
           type="button"
           @click="toggleSidebar"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition cursor-pointer"
           title="إظهار القائمة الجانبية"
+          class="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-subtle)] text-sm font-semibold transition cursor-pointer"
         >
-          <PanelRightOpen class="w-4 h-4 text-blue-400" />
+          <PanelRightOpen class="w-4 h-4 text-[var(--accent-primary)]" aria-hidden="true" />
           <span>إظهار القائمة</span>
         </button>
-        <span class="text-xs font-semibold text-slate-400">{{ currentBusiness?.name || '' }}</span>
+
+        <div class="flex items-center gap-3">
+          <span class="text-sm font-semibold text-[var(--text-secondary)]">{{ currentBusiness?.name || '' }}</span>
+          <ThemeToggle variant="compact" />
+        </div>
       </div>
 
       <!-- Read-Only Subscription Banner -->
       <div
         v-if="authStore.isReadOnly"
-        class="shrink-0 bg-amber-950/60 border-b border-amber-700/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200"
+        class="shrink-0 bg-amber-50 dark:bg-amber-950/75 border-b border-amber-200 dark:border-amber-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm text-amber-900 dark:text-amber-100"
       >
-        <span>انتهى اشتراكك. حسابك حالياً في وضع القراءة فقط، يرجى تجديد الباقة للمتابعة.</span>
+        <span class="font-medium leading-relaxed">انتهى اشتراكك. حسابك حالياً في وضع القراءة فقط، يرجى تجديد الباقة للمتابعة.</span>
         <router-link
           v-if="authStore.isOwner"
           :to="{ name: 'subscription.index' }"
-          class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition shrink-0"
+          class="min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-sm font-semibold transition shrink-0"
         >
           تجديد الباقة الآن
         </router-link>
       </div>
 
-      <header v-if="$slots.header" class="shrink-0 bg-slate-900/60 border-b border-slate-800/80 backdrop-blur-sm">
-        <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:px-8">
+      <header v-if="$slots.header" class="shrink-0 bg-[var(--bg-surface-glass)] border-b border-[var(--border-subtle)] backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 py-3.5 sm:px-6 lg:px-8">
           <slot name="header" />
         </div>
       </header>
 
       <main
-        class="flex-1 flex flex-col min-w-0"
-        :class="fullHeight ? 'min-h-0 overflow-hidden pb-16 md:pb-0' : 'overflow-y-auto pb-16 md:pb-0'"
+        class="flex-1 flex flex-col min-w-0 min-h-0"
+        :class="
+          fullHeight
+            ? 'overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+            : 'overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+        "
       >
         <slot />
       </main>
     </div>
 
     <!-- Mobile Bottom Navigation Bar -->
-    <nav class="md:hidden fixed bottom-0 inset-x-0 h-16 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40 flex items-center justify-around px-2 pb-safe">
-      <router-link
-        :to="{ name: 'dashboard' }"
-        class="flex flex-col items-center justify-center gap-1 flex-1 py-1 transition"
-        :class="isRouteActive('dashboard') ? 'text-blue-400 font-bold' : 'text-slate-400 hover:text-slate-200'"
-      >
-        <LayoutDashboard class="w-5 h-5" />
-        <span class="text-[10px]">الرئيسية</span>
-      </router-link>
+    <nav
+      class="md:hidden fixed bottom-0 inset-x-0 bg-[var(--bg-surface-glass)] backdrop-blur-xl border-t border-[var(--border-subtle)] z-40 pb-safe"
+      aria-label="التنقل السفلي"
+    >
+      <div class="h-16 flex items-center justify-around px-2 gap-1">
+        <router-link
+          :to="{ name: 'dashboard' }"
+          class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 flex-1 px-1 py-1 rounded-xl transition"
+          :class="isRouteActive('dashboard') ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+        >
+          <LayoutDashboard class="w-5 h-5" aria-hidden="true" />
+          <span class="text-xs leading-none">الرئيسية</span>
+        </router-link>
 
-      <router-link
-        :to="{ name: 'inbox.index' }"
-        class="flex flex-col items-center justify-center gap-1 flex-1 py-1 transition"
-        :class="isRouteActive('inbox') ? 'text-blue-400 font-bold' : 'text-slate-400 hover:text-slate-200'"
-      >
-        <Inbox class="w-5 h-5" />
-        <span class="text-[10px]">الوارد</span>
-      </router-link>
+        <router-link
+          :to="{ name: 'inbox.index' }"
+          class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 flex-1 px-1 py-1 rounded-xl transition"
+          :class="isRouteActive('inbox') ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+        >
+          <Inbox class="w-5 h-5" aria-hidden="true" />
+          <span class="text-xs leading-none">الوارد</span>
+        </router-link>
 
-      <router-link
-        v-if="currentBusiness && authStore.canManageChannels"
-        :to="{ name: 'channels.index', params: { businessId: currentBusiness.id } }"
-        class="flex flex-col items-center justify-center gap-1 flex-1 py-1 transition"
-        :class="isRouteActive('channels') ? 'text-blue-400 font-bold' : 'text-slate-400 hover:text-slate-200'"
-      >
-        <Radio class="w-5 h-5" />
-        <span class="text-[10px]">القنوات</span>
-      </router-link>
+        <router-link
+          v-if="currentBusiness && authStore.canManageChannels"
+          :to="{ name: 'channels.index', params: { businessId: currentBusiness.id } }"
+          class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 flex-1 px-1 py-1 rounded-xl transition"
+          :class="isRouteActive('channels') ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+        >
+          <Radio class="w-5 h-5" aria-hidden="true" />
+          <span class="text-xs leading-none">القنوات</span>
+        </router-link>
 
-      <router-link
-        :to="{ name: 'contacts.index' }"
-        class="flex flex-col items-center justify-center gap-1 flex-1 py-1 transition"
-        :class="isRouteActive('contacts') ? 'text-blue-400 font-bold' : 'text-slate-400 hover:text-slate-200'"
-      >
-        <Users class="w-5 h-5" />
-        <span class="text-[10px]">العملاء</span>
-      </router-link>
+        <router-link
+          :to="{ name: 'contacts.index' }"
+          class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 flex-1 px-1 py-1 rounded-xl transition"
+          :class="isRouteActive('contacts') ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+        >
+          <Users class="w-5 h-5" aria-hidden="true" />
+          <span class="text-xs leading-none">العملاء</span>
+        </router-link>
 
-      <button
-        type="button"
-        @click="isMobileNavOpen = true"
-        class="flex flex-col items-center justify-center gap-1 flex-1 py-1 text-slate-400 hover:text-slate-200 transition cursor-pointer"
-      >
-        <Menu class="w-5 h-5" />
-        <span class="text-[10px]">المزيد</span>
-      </button>
+        <button
+          type="button"
+          @click="isMobileNavOpen = true"
+          class="min-h-[48px] flex flex-col items-center justify-center gap-0.5 flex-1 px-1 py-1 rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+          aria-label="المزيد من الخيارات"
+        >
+          <Menu class="w-5 h-5" aria-hidden="true" />
+          <span class="text-xs leading-none">المزيد</span>
+        </button>
+      </div>
     </nav>
   </div>
 </template>

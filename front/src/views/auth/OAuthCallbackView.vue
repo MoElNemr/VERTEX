@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { IonContent, IonPage } from '@ionic/vue';
+import { IonContent, IonPage, onIonViewWillEnter } from '@ionic/vue';
 import GuestLayout from '@/layouts/GuestLayout.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
@@ -17,8 +17,14 @@ const loading = ref(true);
 const errorMessage = ref('');
 const fallbackBusinessId = ref(null);
 
-onMounted(async () => {
+function setPageTitle() {
   document.title = 'إتمام المصادقة - Vertex';
+}
+
+onIonViewWillEnter(setPageTitle);
+
+onMounted(async () => {
+  setPageTitle();
 
   const urlParams = new URLSearchParams(window.location.search);
   const code = String(route.query.code || urlParams.get('code') || '').trim();
@@ -115,31 +121,31 @@ onMounted(async () => {
       <GuestLayout>
         <div class="py-6 text-center space-y-4">
           <template v-if="loading">
-            <div class="w-12 h-12 rounded-2xl bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center mx-auto">
-              <Loader2 class="w-6 h-6 animate-spin" />
+            <div class="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/35 text-[var(--accent-primary)] flex items-center justify-center mx-auto">
+              <Loader2 class="w-6 h-6 animate-spin" aria-hidden="true" />
             </div>
-            <h2 class="text-base font-bold text-white">جاري التحقق وإتمام الاتصال...</h2>
-            <p class="text-xs text-slate-400">يرجى الانتظار لحظات حتى يتم توجيهك تلقائياً.</p>
+            <h1 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">جاري التحقق وإتمام الاتصال...</h1>
+            <p class="text-sm text-[var(--text-secondary)]">يرجى الانتظار لحظات حتى يتم توجيهك تلقائياً.</p>
           </template>
 
           <template v-else-if="errorMessage">
-            <div class="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto">
-              <AlertCircle class="w-6 h-6" />
+            <div class="w-12 h-12 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+              <AlertCircle class="w-6 h-6" aria-hidden="true" />
             </div>
-            <h2 class="text-base font-bold text-white">تعذر إتمام المصادقة</h2>
-            <p class="text-xs text-rose-300 leading-relaxed">{{ errorMessage }}</p>
+            <h1 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">تعذر إتمام المصادقة</h1>
+            <p role="alert" class="text-sm text-rose-600 dark:text-rose-300 leading-relaxed">{{ errorMessage }}</p>
 
-            <div class="pt-3 flex flex-wrap items-center justify-center gap-2">
+            <div class="pt-3 flex flex-wrap items-center justify-center gap-2.5">
               <router-link
                 v-if="fallbackBusinessId"
                 :to="{ name: 'channels.index', params: { businessId: fallbackBusinessId } }"
-                class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition"
+                class="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-semibold transition"
               >
                 العودة لإعدادات القنوات
               </router-link>
               <router-link
                 :to="authStore.isAuthenticated ? { name: 'dashboard' } : { name: 'login' }"
-                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition"
+                class="min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-canvas)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm font-semibold transition"
               >
                 {{ authStore.isAuthenticated ? 'العودة للوحة التحكم' : 'العودة لتسجيل الدخول' }}
               </router-link>
@@ -147,10 +153,10 @@ onMounted(async () => {
           </template>
 
           <template v-else>
-            <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
-              <CheckCircle2 class="w-6 h-6" />
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+              <CheckCircle2 class="w-6 h-6" aria-hidden="true" />
             </div>
-            <p class="text-xs text-slate-300">تمت المصادقة بنجاح، جاري التوجيه...</p>
+            <p class="text-sm text-[var(--text-primary)] font-medium">تمت المصادقة بنجاح، جاري التوجيه...</p>
           </template>
         </div>
       </GuestLayout>

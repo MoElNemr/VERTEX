@@ -12,6 +12,17 @@ export function getClientMode() {
   return isNativePlatform() ? 'mobile' : 'web';
 }
 
+export async function syncNativeStatusBar(isDark) {
+  if (!isNativePlatform()) return;
+
+  try {
+    await StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light });
+    await StatusBar.setBackgroundColor({ color: isDark ? '#0B0D14' : '#F7F8FA' });
+  } catch {
+    // ignore on platforms without status bar config
+  }
+}
+
 export async function openExternalUrl(url) {
   if (!url) return;
   if (isNativePlatform()) {
@@ -31,15 +42,10 @@ export async function closeExternalBrowser() {
   }
 }
 
-export async function initNativePlatform(router) {
+export async function initNativePlatform(router, isDark = false) {
   if (!isNativePlatform()) return;
 
-  try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#020617' });
-  } catch {
-    // ignore on platforms without status bar config
-  }
+  await syncNativeStatusBar(isDark);
 
   try {
     await SplashScreen.hide();
