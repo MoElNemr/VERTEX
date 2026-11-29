@@ -141,4 +141,36 @@ class ContactManagementTest extends TestCase
             'phone' => '201011223344',
         ]);
     }
+
+    public function test_contacts_export_neutralizes_csv_formula_injection(): void
+    {
+        Contact::create([
+            'business_id' => $this->business->id,
+            'name' => '=CMD|calc',
+            'phone' => '+201055566677',
+            'platform' => 'telegram',
+            'platform_sender_id' => '-12345',
+            'notes' => '@SUM(1+1)',
+        ]);
+
+        $res = $this->actingAs($this->owner)
+            ->withSession(['current_business_id' => $this->business->id])
+            ->get(route('contacts.export'));
+
+        $res->assertOk();
+        $csvContent = $res->streamedContent();
+        $this->assertStringContainsString("'=CMD|calc", $csvContent);
+        $this->assertStringContainsString("'+201055566677", $csvContent);
+        $this->assertStringContainsString("'-12345", $csvContent);
+        $this->assertStringContainsString("'@SUM(1+1)", $csvContent);
+    }
+
+    public function test_non_json_contact_show_redirects_to_contacts_index(): void
+    {
+        $res = $this->actingAs($this->owner)
+            ->withSession(['current_business_id' => $this->business->id])
+            ->get(route('contacts.show', $this->contact->id));
+
+        $res->assertRedirect(route('contacts.index', ['contact_id' => $this->contact->id]));
+    }
 }

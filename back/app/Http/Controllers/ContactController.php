@@ -75,7 +75,7 @@ class ContactController extends Controller
     /**
      * عرض تفاصيل جهة الاتصال ومحادثاتها
      */
-    public function show(Request $request, Contact $contact): JsonResponse|Response
+    public function show(Request $request, Contact $contact): JsonResponse|RedirectResponse
     {
         $this->authorizeActor('view', $contact, $request);
 
@@ -90,13 +90,7 @@ class ContactController extends Controller
             ]);
         }
 
-        $currentBusinessId = app(TenantContext::class)->id() ?? session('current_business_id') ?? $contact->business_id;
-        $business = Business::findOrFail($currentBusinessId);
-
-        return Inertia::render('Contacts/Show', [
-            'business' => $business->only(['id', 'name']),
-            'contact' => $contact,
-        ]);
+        return redirect()->route('contacts.index', ['contact_id' => $contact->id]);
     }
 
     /**
@@ -251,18 +245,18 @@ class ContactController extends Controller
                 'تاريخ الإنشاء',
             ]);
 
-            $query->orderBy('id')->chunk(200, function ($contacts) use ($file) {
+            $query->orderBy('id')->chunk(200, function ($contacts) use ($file): void {
                 foreach ($contacts as $contact) {
                     fputcsv($file, [
                         $contact->id,
-                        $contact->name ?? '',
-                        $contact->phone ?? '',
-                        $contact->email ?? '',
-                        $contact->platform,
-                        $contact->platform_sender_id,
-                        is_array($contact->tags) ? implode(', ', $contact->tags) : '',
-                        $contact->notes ?? '',
-                        $contact->created_at?->format('Y-m-d H:i') ?? '',
+                        $this->sanitizeCsvCell($contact->name),
+                        $this->sanitizeCsvCell($contact->phone),
+                        $this->sanitizeCsvCell($contact->email),
+                        $this->sanitizeCsvCell($contact->platform),
+                        $this->sanitizeCsvCell($contact->platform_sender_id),
+                        $this->sanitizeCsvCell(is_array($contact->tags) ? implode(', ', $contact->tags) : ''),
+                        $this->sanitizeCsvCell($contact->notes),
+                        $this->sanitizeCsvCell($contact->created_at?->format('Y-m-d H:i') ?? ''),
                     ]);
                 }
             });
@@ -271,6 +265,19 @@ class ContactController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Neutralize spreadsheet formula injection characters in CSV exports.
+     */
+    protected function sanitizeCsvCell(mixed $value): string
+    {
+        $text = (string) ($value ?? '');
+        if ($text !== '' && in_array($text[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$text;
+        }
+
+        return $text;
     }
 
     /**

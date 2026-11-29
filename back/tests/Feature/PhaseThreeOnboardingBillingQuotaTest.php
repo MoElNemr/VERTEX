@@ -581,4 +581,31 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
         ])->assertRedirect();
         $this->assertTrue($admin->fresh()->is_super_admin);
     }
+
+    public function test_superadmin_index_supports_server_side_search_for_businesses_and_users(): void
+    {
+        $admin = User::factory()->create(['is_super_admin' => true, 'name' => 'Root Admin']);
+        $alphaOwner = User::factory()->create(['name' => 'Alpha Merchant', 'email' => 'alpha@example.com']);
+        $betaOwner = User::factory()->create(['name' => 'Beta Merchant', 'email' => 'beta@example.com']);
+
+        Business::create(['user_id' => $alphaOwner->id, 'name' => 'Alpha Electronics']);
+        Business::create(['user_id' => $betaOwner->id, 'name' => 'Beta Fashion']);
+
+        Http::fake(['*/api/sessions' => Http::response(['sessions' => []], 200)]);
+
+        $res = $this->actingAs($admin)->get(route('superadmin.index', [
+            'businesses_search' => 'Alpha',
+            'users_search' => 'beta@example.com',
+        ]));
+
+        $res->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('businesses.data', 1)
+                ->where('businesses.data.0.name', 'Alpha Electronics')
+                ->has('users.data', 1)
+                ->where('users.data.0.email', 'beta@example.com')
+                ->where('filters.businesses_search', 'Alpha')
+                ->where('filters.users_search', 'beta@example.com')
+            );
+    }
 }

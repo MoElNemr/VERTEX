@@ -1,7 +1,22 @@
-const express = require('express');
-const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+
+// Load environment variables BEFORE configuring CORS, ports, or API keys
+if (typeof process.loadEnvFile === 'function') {
+    const localEnv = path.join(__dirname, '.env');
+    const backendEnv = path.join(__dirname, '..', 'back', '.env');
+    const rootEnv = path.join(__dirname, '..', '.env');
+    if (fs.existsSync(localEnv)) {
+        process.loadEnvFile(localEnv);
+    } else if (fs.existsSync(backendEnv)) {
+        process.loadEnvFile(backendEnv);
+    } else if (fs.existsSync(rootEnv)) {
+        process.loadEnvFile(rootEnv);
+    }
+}
+
+const express = require('express');
+const cors = require('cors');
 const pino = require('pino');
 const qrcode = require('qrcode');
 const {
@@ -11,23 +26,13 @@ const {
     Browsers,
     initAuthCreds,
     BufferJSON,
+    downloadMediaMessage,
 } = require('@whiskeysockets/baileys');
 
 const app = express();
-const allowedOrigins = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : false;
-app.use(cors(allowedOrigins ? { origin: allowedOrigins } : { origin: false }));
-app.use(express.json());
-
-// Load environment variables if available
-if (typeof process.loadEnvFile === 'function') {
-    const localEnv = path.join(__dirname, '.env');
-    const rootEnv = path.join(__dirname, '..', '.env');
-    if (fs.existsSync(localEnv)) {
-        process.loadEnvFile(localEnv);
-    } else if (fs.existsSync(rootEnv)) {
-        process.loadEnvFile(rootEnv);
-    }
-}
+const allowedOrigins = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean) : false;
+app.use(cors(allowedOrigins && allowedOrigins.length ? { origin: allowedOrigins } : { origin: false }));
+app.use(express.json({ limit: '2mb' }));
 
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.WHATSAPP_SERVER_API_KEY || process.env.API_KEY;
@@ -64,6 +69,87 @@ app.param('sessionId', (req, res, next, id) => {
 
 // Global active sessions map: sessionId -> { sock, qr, qrImage, status, businessId, phoneNumber, userJid, authHelper }
 const sessions = new Map();
+const outboundQueues = new Map();
+const reconnectAttempts = new Map();
+const reconnectTimers = new Map();
+
+const MAX_MEDIA_BYTES = 15 * 1024 * 1024;
+const MAX_RECONNECT_ATTEMPTS = 10;
+const RECONNECT_DELAYS_MS = [5000, 10000, 20000, 40000, 60000];
+const WEBHOOK_RETRY_DELAYS_MS = [1000, 3000, 7000];
+
+function clearReconnectTimer(sessionId) {
+    const timer = reconnectTimers.get(sessionId);
+    if (timer) {
+        clearTimeout(timer);
+        reconnectTimers.delete(sessionId);
+    }
+}
+
+function enqueueSessionSend(sessionId, task) {
+    const previous = outboundQueues.get(sessionId) || Promise.resolve();
+    const next = previous.catch(() => {}).then(task);
+    outboundQueues.set(sessionId, next);
+    next.finally(() => {
+        if (outboundQueues.get(sessionId) === next) {
+            outboundQueues.delete(sessionId);
+        }
+    });
+    return next;
+}
+
+function inferMimeType(mediaType, filename, mediaUrl, explicitMime) {
+    if (explicitMime) return explicitMime;
+    let source = filename || '';
+    if (!source && mediaUrl) {
+        try {
+            source = new URL(mediaUrl).pathname;
+        } catch (e) {
+            source = String(mediaUrl);
+        }
+    }
+    const ext = path.extname(source).toLowerCase();
+    const map = {
+        '.ogg': 'audio/ogg; codecs=opus',
+        '.opus': 'audio/ogg; codecs=opus',
+        '.mp3': 'audio/mpeg',
+        '.m4a': 'audio/mp4',
+        '.aac': 'audio/aac',
+        '.wav': 'audio/wav',
+        '.webm': 'audio/webm',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.png': 'image/png',
+        '.webp': 'image/webp',
+        '.mp4': 'video/mp4',
+        '.pdf': 'application/pdf',
+        '.doc': 'application/msword',
+        '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    };
+    if (map[ext]) return map[ext];
+    if (mediaType === 'audio') return 'audio/ogg; codecs=opus';
+    if (mediaType === 'video') return 'video/mp4';
+    if (mediaType === 'image') return 'image/jpeg';
+    return 'application/octet-stream';
+}
+
+function unwrapMessageContent(rawMessage) {
+    let current = rawMessage;
+    for (let i = 0; i < 4 && current; i++) {
+        if (current.ephemeralMessage?.message) {
+            current = current.ephemeralMessage.message;
+        } else if (current.viewOnceMessage?.message) {
+            current = current.viewOnceMessage.message;
+        } else if (current.viewOnceMessageV2?.message) {
+            current = current.viewOnceMessageV2.message;
+        } else if (current.documentWithCaptionMessage?.message) {
+            current = current.documentWithCaptionMessage.message;
+        } else {
+            break;
+        }
+    }
+    return current;
+}
 
 /**
  * Middleware: Verify x-api-key
@@ -170,22 +256,65 @@ function useDebouncedAuthState(sessionId) {
 }
 
 /**
- * Forward webhook events to Laravel
+ * Forward webhook events to Laravel with retries and structured error logging
  */
 async function forwardWebhook(businessId, event, data) {
     if (!businessId) return;
-    try {
-        const url = `${LARAVEL_WEBHOOK_URL.replace(/\/$/, '')}/webhooks/whatsapp/${businessId}`;
-        await fetch(url, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-api-key': API_KEY,
-            },
-            body: JSON.stringify({ event, data }),
-        });
-    } catch (e) {
-        // network error
+    const url = `${LARAVEL_WEBHOOK_URL.replace(/\/$/, '')}/webhooks/whatsapp/${businessId}`;
+    const body = JSON.stringify({ event, data });
+
+    for (let attempt = 0; attempt <= WEBHOOK_RETRY_DELAYS_MS.length; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-api-key': API_KEY,
+                },
+                body,
+                signal: controller.signal,
+            });
+            clearTimeout(timeoutId);
+
+            if (response.ok) {
+                return;
+            }
+
+            const errText = await response.text().catch(() => '');
+            const retryable = response.status >= 500 || response.status === 429;
+            console.error(JSON.stringify({
+                level: 'error',
+                component: 'forwardWebhook',
+                businessId,
+                event,
+                attempt: attempt + 1,
+                status: response.status,
+                body: errText.slice(0, 300),
+            }));
+
+            if (!retryable || attempt === WEBHOOK_RETRY_DELAYS_MS.length) {
+                return;
+            }
+        } catch (err) {
+            clearTimeout(timeoutId);
+            console.error(JSON.stringify({
+                level: 'error',
+                component: 'forwardWebhook',
+                businessId,
+                event,
+                attempt: attempt + 1,
+                error: err?.message || String(err),
+            }));
+
+            if (attempt === WEBHOOK_RETRY_DELAYS_MS.length) {
+                return;
+            }
+        }
+
+        const delayMs = WEBHOOK_RETRY_DELAYS_MS[attempt];
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
 }
 
@@ -197,6 +326,8 @@ async function createSession(sessionId, businessId = null) {
     if (!cleanSessionId) {
         throw new Error('Invalid sessionId');
     }
+
+    clearReconnectTimer(cleanSessionId);
 
     if (sessions.has(cleanSessionId)) {
         const existing = sessions.get(cleanSessionId);
@@ -279,6 +410,8 @@ async function createSession(sessionId, businessId = null) {
         }
 
         if (connection === 'open') {
+            reconnectAttempts.set(cleanSessionId, 0);
+            clearReconnectTimer(cleanSessionId);
             sessionObj.status = 'connected';
             sessionObj.qr = null;
             sessionObj.qrImage = null;
@@ -307,16 +440,38 @@ async function createSession(sessionId, businessId = null) {
             sessionObj.qr = null;
             sessionObj.qrImage = null;
 
+            const nextAttempt = shouldReconnect ? (reconnectAttempts.get(cleanSessionId) || 0) + 1 : 0;
+            const maxRetriesExceeded = shouldReconnect && nextAttempt > MAX_RECONNECT_ATTEMPTS;
+
             await forwardWebhook(sessionObj.businessId, 'connection.update', {
                 status: 'disconnected',
                 statusCode,
+                reconnect_attempt: nextAttempt,
+                max_retries_exceeded: maxRetriesExceeded,
                 sessionId: cleanSessionId,
                 session_id: cleanSessionId,
             });
 
-            if (shouldReconnect) {
-                setTimeout(() => createSession(cleanSessionId, sessionObj.businessId), 5000);
+            if (shouldReconnect && !maxRetriesExceeded) {
+                reconnectAttempts.set(cleanSessionId, nextAttempt);
+                const delayMs = RECONNECT_DELAYS_MS[Math.min(nextAttempt - 1, RECONNECT_DELAYS_MS.length - 1)];
+                clearReconnectTimer(cleanSessionId);
+                const timer = setTimeout(() => {
+                    reconnectTimers.delete(cleanSessionId);
+                    createSession(cleanSessionId, sessionObj.businessId).catch((err) => {
+                        console.error(JSON.stringify({
+                            level: 'error',
+                            component: 'reconnect',
+                            sessionId: cleanSessionId,
+                            attempt: nextAttempt,
+                            error: err?.message || String(err),
+                        }));
+                    });
+                }, delayMs);
+                reconnectTimers.set(cleanSessionId, timer);
             } else {
+                reconnectAttempts.delete(cleanSessionId);
+                clearReconnectTimer(cleanSessionId);
                 sessions.delete(cleanSessionId);
             }
         }
@@ -333,10 +488,82 @@ async function createSession(sessionId, businessId = null) {
                     continue;
                 }
 
-                const text = msg.message.conversation ||
-                    msg.message.extendedTextMessage?.text ||
-                    msg.message.imageMessage?.caption ||
+                const content = unwrapMessageContent(msg.message) || msg.message;
+                const text = content.conversation ||
+                    content.extendedTextMessage?.text ||
+                    content.imageMessage?.caption ||
+                    content.videoMessage?.caption ||
+                    content.documentMessage?.caption ||
                     '';
+
+                let media = null;
+                let mediaType = null;
+                let mediaNode = null;
+
+                if (content.imageMessage) {
+                    mediaType = 'image';
+                    mediaNode = content.imageMessage;
+                } else if (content.audioMessage) {
+                    mediaType = 'audio';
+                    mediaNode = content.audioMessage;
+                } else if (content.videoMessage) {
+                    mediaType = 'video';
+                    mediaNode = content.videoMessage;
+                } else if (content.documentMessage) {
+                    mediaType = 'document';
+                    mediaNode = content.documentMessage;
+                }
+
+                if (mediaNode && mediaType) {
+                    const declaredSize = Number(mediaNode.fileLength || 0);
+                    if (declaredSize > MAX_MEDIA_BYTES) {
+                        console.error(JSON.stringify({
+                            level: 'warn',
+                            component: 'inboundMedia',
+                            sessionId: cleanSessionId,
+                            messageId: msg.key.id,
+                            error: 'Media fileLength exceeds 15MB limit',
+                            declaredSize,
+                        }));
+                    } else {
+                        try {
+                            const buffer = await downloadMediaMessage(
+                                msg,
+                                'buffer',
+                                {},
+                                {
+                                    logger: LOGGER,
+                                    reuploadRequest: sock.updateMediaMessage,
+                                }
+                            );
+                            if (Buffer.isBuffer(buffer) && buffer.length > 0 && buffer.length <= MAX_MEDIA_BYTES) {
+                                media = {
+                                    type: mediaType,
+                                    mimetype: mediaNode.mimetype || inferMimeType(mediaType, mediaNode.fileName),
+                                    filename: mediaNode.fileName || null,
+                                    base64: buffer.toString('base64'),
+                                };
+                            } else if (Buffer.isBuffer(buffer) && buffer.length > MAX_MEDIA_BYTES) {
+                                console.error(JSON.stringify({
+                                    level: 'warn',
+                                    component: 'inboundMedia',
+                                    sessionId: cleanSessionId,
+                                    messageId: msg.key.id,
+                                    error: 'Downloaded media buffer exceeds 15MB limit',
+                                    size: buffer.length,
+                                }));
+                            }
+                        } catch (mediaErr) {
+                            console.error(JSON.stringify({
+                                level: 'error',
+                                component: 'inboundMedia',
+                                sessionId: cleanSessionId,
+                                messageId: msg.key.id,
+                                error: mediaErr?.message || String(mediaErr),
+                            }));
+                        }
+                    }
+                }
 
                 await forwardWebhook(sessionObj.businessId, 'messages.upsert', {
                     sessionId: cleanSessionId,
@@ -345,6 +572,8 @@ async function createSession(sessionId, businessId = null) {
                     from: senderJid,
                     push_name: msg.pushName || null,
                     text,
+                    type: mediaType || 'text',
+                    media,
                     timestamp: msg.messageTimestamp,
                     account_phone_number: sessionObj.phoneNumber,
                     raw: msg,
@@ -587,42 +816,86 @@ app.get('/api/sessions/:sessionId', authenticate, (req, res) => {
 });
 
 /**
- * Send WhatsApp Message with Anti-Ban Human Typing Presence Simulation
+ * Send WhatsApp Message (Text or Media) via Per-Session Serial Queue with Human Typing Simulation
  */
 app.post('/api/sessions/:sessionId/messages', authenticate, async (req, res) => {
     const { sessionId } = req.params;
-    const { to, text } = req.body;
+    const { to, text, media_url: mediaUrl, media_type: mediaType, caption, filename, mimetype } = req.body;
 
-    if (!to || !text) {
-        return res.status(400).json({ error: 'to and text are required' });
+    if (!to || (!text && !mediaUrl)) {
+        return res.status(400).json({ error: 'to and either text or media_url are required' });
     }
 
-    const session = sessions.get(sessionId);
-    if (!session || !session.sock || session.status !== 'connected') {
+    const sessionSnapshot = sessions.get(sessionId);
+    if (!sessionSnapshot || !sessionSnapshot.sock || sessionSnapshot.status !== 'connected') {
         return res.status(503).json({ error: 'Session is not connected' });
     }
 
     try {
-        const jid = to.includes('@') ? to : `${to.replace(/[^0-9]/g, '')}@s.whatsapp.net`;
+        const result = await enqueueSessionSend(sessionId, async () => {
+            const liveSession = sessions.get(sessionId);
+            if (!liveSession || !liveSession.sock || liveSession.status !== 'connected') {
+                const err = new Error('Session is not connected');
+                err.statusCode = 503;
+                throw err;
+            }
 
-        // Anti-ban typing presence simulation
-        try {
-            await session.sock.sendPresenceUpdate('composing', jid);
-            const typingDelay = Math.min(1200, Math.max(400, String(text).length * 18));
-            await new Promise((r) => setTimeout(r, typingDelay));
-            await session.sock.sendPresenceUpdate('paused', jid);
-        } catch (presenceErr) {
-            // non-fatal
-        }
+            const jid = to.includes('@') ? to : `${to.replace(/[^0-9]/g, '')}@s.whatsapp.net`;
+            const bodyText = String(caption ?? text ?? '');
 
-        const result = await session.sock.sendMessage(jid, { text });
+            // Anti-ban typing presence simulation
+            try {
+                await liveSession.sock.sendPresenceUpdate('composing', jid);
+                const typingDelay = Math.min(1200, Math.max(400, (bodyText.length || 12) * 18));
+                await new Promise((r) => setTimeout(r, typingDelay));
+                await liveSession.sock.sendPresenceUpdate('paused', jid);
+            } catch (presenceErr) {
+                // non-fatal
+            }
+
+            let messagePayload;
+            if (mediaUrl) {
+                const normalizedType = String(mediaType || 'document').toLowerCase();
+                const resolvedMime = inferMimeType(normalizedType, filename, mediaUrl, mimetype);
+
+                if (normalizedType === 'image') {
+                    messagePayload = {
+                        image: { url: mediaUrl },
+                        ...(bodyText ? { caption: bodyText } : {}),
+                    };
+                } else if (normalizedType === 'audio') {
+                    messagePayload = {
+                        audio: { url: mediaUrl },
+                        mimetype: resolvedMime,
+                        ptt: true,
+                    };
+                } else if (normalizedType === 'video') {
+                    messagePayload = {
+                        video: { url: mediaUrl },
+                        ...(bodyText ? { caption: bodyText } : {}),
+                    };
+                } else {
+                    messagePayload = {
+                        document: { url: mediaUrl },
+                        fileName: filename || 'attachment',
+                        mimetype: resolvedMime,
+                        ...(bodyText ? { caption: bodyText } : {}),
+                    };
+                }
+            } else {
+                messagePayload = { text: String(text) };
+            }
+
+            return liveSession.sock.sendMessage(jid, messagePayload);
+        });
 
         res.json({
             status: 'sent',
             message_id: result.key.id,
         });
     } catch (e) {
-        res.status(500).json({ error: e.message });
+        const statusCode = e.statusCode || 500;
+        res.status(statusCode).json({ error: e.message });
     }
 });
 
@@ -633,6 +906,9 @@ app.post('/api/sessions/:sessionId/restart', authenticate, async (req, res) => {
     const { sessionId } = req.params;
     const session = sessions.get(sessionId);
     const businessId = session?.businessId || null;
+
+    clearReconnectTimer(sessionId);
+    reconnectAttempts.set(sessionId, 0);
 
     if (session && session.sock) {
         try {
@@ -656,6 +932,8 @@ app.post('/api/sessions/:sessionId/restart', authenticate, async (req, res) => {
 app.delete('/api/sessions/:sessionId', authenticate, async (req, res) => {
     const { sessionId } = req.params;
     const session = sessions.get(sessionId);
+    clearReconnectTimer(sessionId);
+    reconnectAttempts.delete(sessionId);
     if (session && session.sock) {
         try {
             await session.sock.logout();

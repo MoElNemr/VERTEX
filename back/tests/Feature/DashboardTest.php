@@ -9,6 +9,8 @@ use App\Models\Message;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -85,5 +87,84 @@ class DashboardTest extends TestCase
     {
         $this->get(route('dashboard'))
             ->assertRedirect(route('login'));
+    }
+
+    public function test_dashboard_uses_bounded_queries_caches_stats_and_computes_real_metrics(): void
+    {
+        $contact = Contact::create([
+            'business_id' => $this->business->id,
+            'name' => 'Metric Client',
+            'platform' => 'whatsapp',
+            'platform_sender_id' => '2010000001',
+        ]);
+
+        $createdAt = now()->subMinutes(30);
+        $conv = Conversation::create([
+            'business_id' => $this->business->id,
+            'contact_id' => $contact->id,
+            'platform' => 'whatsapp',
+            'status' => 'open',
+            'first_response_at' => $createdAt->copy()->addMinutes(12),
+            'last_message_at' => now(),
+        ]);
+        $conv->forceFill(['created_at' => $createdAt])->save();
+
+        Message::create([
+            'conversation_id' => $conv->id,
+            'sender_type' => 'agent',
+            'body' => 'Delivered one',
+            'status' => 'delivered',
+        ]);
+        Message::create([
+            'conversation_id' => $conv->id,
+            'sender_type' => 'bot',
+            'body' => 'Sent two',
+            'status' => 'sent',
+        ]);
+        Message::create([
+            'conversation_id' => $conv->id,
+            'sender_type' => 'agent',
+            'body' => 'Read three',
+            'status' => 'read',
+        ]);
+        Message::create([
+            'conversation_id' => $conv->id,
+            'sender_type' => 'agent',
+            'body' => 'Failed four',
+            'status' => 'failed',
+        ]);
+
+        Cache::forget("dashboard_stats:{$this->business->id}");
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $firstRes = $this->actingAs($this->owner)
+            ->withSession(['current_business_id' => $this->business->id])
+            ->get(route('dashboard'));
+
+        $firstQueriesCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $firstRes->assertOk();
+        $props = $firstRes->viewData('page')['props'];
+        $this->assertLessThan(25, $firstQueriesCount);
+        $this->assertTrue(Cache::has("dashboard_stats:{$this->business->id}"));
+        $this->assertEquals(75.0, $props['marketing']['delivery_rate']);
+        $this->assertEquals(1, $props['marketing']['messages_failed']);
+        $this->assertEquals(12.0, $props['stats']['avg_response_minutes']);
+        $this->assertArrayNotHasKey('roi_multiplier', $props['marketing']);
+        $this->assertCount(14, $props['marketing']['time_series']);
+
+        // Second hit uses cached dashboard metrics
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $secondRes = $this->actingAs($this->owner)
+            ->withSession(['current_business_id' => $this->business->id])
+            ->get(route('dashboard'));
+        $secondQueriesCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $secondRes->assertOk();
+        $this->assertLessThan($firstQueriesCount, $secondQueriesCount);
     }
 }

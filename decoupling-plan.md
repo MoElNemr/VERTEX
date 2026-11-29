@@ -94,29 +94,29 @@ d:\vertex\
 **Goal:** Eliminate every open defect from `bug-report.md` and `bug-report-2.md` before building the API layer.
 
 #### 1.1 `wa-server/server.js` (`BUG-022` — Full Phase 6)
-- [ ] **Env Load Order:** Move `process.loadEnvFile(...)` (loading `./.env`, fallback `../back/.env`) to the top of the file **before** `app.use(cors(...))` and reading `PORT`, `API_KEY`, `CORS_ORIGIN`.
-- [ ] **Inbound Media (`messages.upsert`):** Import `downloadMediaMessage` from `@whiskeysockets/baileys`. Handle `imageMessage`, `audioMessage` (including `ptt`), `videoMessage`, `documentMessage`. Enforce **15MB max buffer**, encode to `base64`, and send `media: { type, mimetype, filename, base64 }` in webhook payload.
-- [ ] **Outbound Media (`POST /api/sessions/:sessionId/messages`):** Support `media_url`, `media_type` (`image`|`audio`|`video`|`document`), `caption`, `filename` alongside existing `text`. Map to Baileys payloads (`{ image: { url }, caption }`, `{ audio: { url }, mimetype, ptt: true }`, `{ video: { url }, caption }`, `{ document: { url }, fileName, mimetype }`).
-- [ ] **Per-Session Serial Queue:** Implement `Map<sessionId, Promise>` queue chaining outbound sends per session with human typing simulation to prevent socket collisions and bans.
-- [ ] **Resilient `forwardWebhook()`:** Replace empty `catch (e) {}` with 3 retries using delays `[1000, 3000, 7000]` ms and structured error logging.
-- [ ] **Reconnect Exponential Backoff:** In `connection.update`, replace fixed 5s reconnect loop with exponential backoff (`5s, 10s, 20s, 40s`, cap `60s`, max 10 attempts); reset attempt counter on `connection === 'open'`.
+- [x] **Env Load Order:** Move `process.loadEnvFile(...)` (loading `./.env`, fallback `../back/.env`) to the top of the file **before** `app.use(cors(...))` and reading `PORT`, `API_KEY`, `CORS_ORIGIN`.
+- [x] **Inbound Media (`messages.upsert`):** Import `downloadMediaMessage` from `@whiskeysockets/baileys`. Handle `imageMessage`, `audioMessage` (including `ptt`), `videoMessage`, `documentMessage`. Enforce **15MB max buffer**, encode to `base64`, and send `media: { type, mimetype, filename, base64 }` in webhook payload.
+- [x] **Outbound Media (`POST /api/sessions/:sessionId/messages`):** Support `media_url`, `media_type` (`image`|`audio`|`video`|`document`), `caption`, `filename` alongside existing `text`. Map to Baileys payloads (`{ image: { url }, caption }`, `{ audio: { url }, mimetype, ptt: true }`, `{ video: { url }, caption }`, `{ document: { url }, fileName, mimetype }`).
+- [x] **Per-Session Serial Queue:** Implement `Map<sessionId, Promise>` queue chaining outbound sends per session with human typing simulation to prevent socket collisions and bans.
+- [x] **Resilient `forwardWebhook()`:** Replace empty `catch (e) {}` with 3 retries using delays `[1000, 3000, 7000]` ms and structured error logging.
+- [x] **Reconnect Exponential Backoff:** In `connection.update`, replace fixed 5s reconnect loop with exponential backoff (`5s, 10s, 20s, 40s`, cap `60s`, max 10 attempts); reset attempt counter on `connection === 'open'`.
 
 #### 1.2 Backend Service & Controller Fixes (Phase 7 Remainder)
-- [ ] **`DashboardController` (`BUG-032`):**
+- [x] **`DashboardController` (`BUG-032`):**
   - Cache stats in Redis for 5 minutes under `dashboard_stats:{$businessId}`.
   - Replace 42-query loop in `generateTimeSeriesPerformance()` with 3 `GROUP BY DATE(created_at)` queries (messages, conversations, contacts over last 14 days).
   - Replace `calcAvgResponseTime()` with single SQL query: `AVG(TIMESTAMPDIFF(MINUTE, created_at, first_response_at))`.
   - Compute real `delivery_rate` from `messages.status`; delete hardcoded `roi_multiplier: 3.8`.
-- [ ] **`ContactController` (`BUG-033`):**
+- [x] **`ContactController` (`BUG-033`):**
   - Sanitize CSV export cells: prefix values starting with `=`, `+`, `-`, `@`, `\t`, `\r` with `'`.
   - Remove broken `Inertia::render('Contacts/Show')` reference.
-- [ ] **`SuperAdminController` (`BUG-005`):**
+- [x] **`SuperAdminController` (`BUG-005`):**
   - Add server-side search (`businesses_search`, `users_search`) alongside existing pagination (`businesses_page`, `users_page`).
 
 **Exit Gate:**
-- [ ] `cd back && php artisan test` passes (add unit/feature tests for Dashboard query count/cache, CSV formula sanitization, and SuperAdmin search).
-- [ ] `cd wa-server && node --check server.js` passes cleanly.
-- [ ] Commit: `fix: complete Phase 6 wa-server upgrades and Phase 7 backend fixes`.
+- [x] `cd back && php artisan test` passes (add unit/feature tests for Dashboard query count/cache, CSV formula sanitization, and SuperAdmin search).
+- [x] `cd wa-server && node --check server.js` passes cleanly.
+- [x] Commit: `fix: complete Phase 6 wa-server upgrades and Phase 7 backend fixes`.
 
 ---
 
@@ -271,7 +271,7 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 ## 6. AI Execution Checklist (Quick Resume Tracker)
 
 - [x] **Phase 0:** Branch `feat/ionic-vue-decoupled` + `back/` move + baseline tests green
-- [ ] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
+- [x] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
 - [ ] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
 - [ ] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
 - [ ] **Phase 4A:** Public + Auth + OAuthCallback views

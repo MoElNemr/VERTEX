@@ -90,17 +90,43 @@ class SuperAdminController extends Controller
         // Queue & Horizon Health
         $queueHealth = $this->resolveQueueHealth();
 
+        $businessesSearch = trim((string) $request->query('businesses_search', ''));
+        $usersSearch = trim((string) $request->query('users_search', ''));
+
         // 4. Businesses List
-        $businesses = Business::with(['user:id,name,email', 'whatsappAccount', 'telegramAccount', 'facebookAccount', 'instagramAccount', 'tiktokAccount'])
-            ->withCount(['contacts', 'conversations'])
+        $businessesQuery = Business::with(['user:id,name,email', 'whatsappAccount', 'telegramAccount', 'facebookAccount', 'instagramAccount', 'tiktokAccount'])
+            ->withCount(['contacts', 'conversations']);
+
+        if ($businessesSearch !== '') {
+            $businessesQuery->where(function ($query) use ($businessesSearch): void {
+                $query->where('name', 'like', "%{$businessesSearch}%")
+                    ->orWhereHas('user', function ($userQuery) use ($businessesSearch): void {
+                        $userQuery->where('name', 'like', "%{$businessesSearch}%")
+                            ->orWhere('email', 'like', "%{$businessesSearch}%");
+                    });
+            });
+        }
+
+        $businesses = $businessesQuery
             ->latest()
-            ->paginate(15, ['*'], 'businesses_page');
+            ->paginate(15, ['*'], 'businesses_page')
+            ->withQueryString();
 
         // 5. Users List
-        $users = User::with(['activeSubscription.plan'])
-            ->withCount('businesses')
+        $usersQuery = User::with(['activeSubscription.plan'])
+            ->withCount('businesses');
+
+        if ($usersSearch !== '') {
+            $usersQuery->where(function ($query) use ($usersSearch): void {
+                $query->where('name', 'like', "%{$usersSearch}%")
+                    ->orWhere('email', 'like', "%{$usersSearch}%");
+            });
+        }
+
+        $users = $usersQuery
             ->latest()
-            ->paginate(15, ['*'], 'users_page');
+            ->paginate(15, ['*'], 'users_page')
+            ->withQueryString();
 
         // 6. Plans List
         $plans = Plan::withCount('subscriptions')->get();
@@ -197,6 +223,10 @@ class SuperAdminController extends Controller
             'appSettings' => $appSettings,
             'fawrySettings' => $appSettings['fawry'],
             'paymentTransactions' => $paymentTransactions,
+            'filters' => [
+                'businesses_search' => $businessesSearch,
+                'users_search' => $usersSearch,
+            ],
         ]);
     }
 
