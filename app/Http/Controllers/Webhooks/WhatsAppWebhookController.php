@@ -3,19 +3,15 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessInboundWebhookJob;
 use App\Models\Business;
-use App\Services\Channels\WhatsAppChannelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class WhatsAppWebhookController extends Controller
 {
-    public function __construct(
-        protected WhatsAppChannelService $whatsappService
-    ) {}
-
     /**
-     * Handle incoming webhooks from Baileys WhatsApp microservice.
+     * Verify Baileys webhook secret and dispatch asynchronous processing job immediately.
      */
     public function handle(Request $request, Business $business): JsonResponse
     {
@@ -29,8 +25,8 @@ class WhatsAppWebhookController extends Controller
             return response()->json(['error' => 'Unauthorized webhook token'], 403);
         }
 
-        $result = $this->whatsappService->handleWebhook($business, $request);
+        ProcessInboundWebhookJob::dispatch('whatsapp', $business->id, $request->all());
 
-        return response()->json($result);
+        return response()->json(['status' => 'success', 'queued' => true]);
     }
 }

@@ -156,26 +156,8 @@ const telegramForm = useForm({
     bot_token: '',
 });
 
-const facebookForm = useForm({
-    page_id: props.facebook?.page_id || '',
-    page_access_token: '',
-});
-
-const instagramForm = useForm({
-    instagram_business_id: props.instagram?.instagram_business_id || '',
-    access_token: '',
-});
-
 const connectTelegram = () => {
     telegramForm.post(route('channels.telegram.connect', props.business.id));
-};
-
-const connectFacebook = () => {
-    facebookForm.post(route('channels.facebook.connect', props.business.id));
-};
-
-const connectInstagram = () => {
-    instagramForm.post(route('channels.instagram.connect', props.business.id));
 };
 
 // Comment to DM Forms
@@ -250,17 +232,13 @@ const startAutoRefresh = () => {
             return;
         }
         try {
-            const res = await axios.post(route('channels.whatsapp.qr', props.business.id));
-            if (res.data?.status === 'connected') {
+            const res = await axios.get(route('channels.whatsapp.status', props.business.id));
+            if (res.data?.connected || res.data?.status === 'connected') {
                 clearInterval(autoRefreshTimer);
                 window.location.reload();
-            } else if (res.data?.qr_image) {
-                qrCodeData.value = res.data.qr_image;
-            } else if (res.data?.qr_code) {
-                qrCodeData.value = res.data.qr_code;
             }
         } catch (e) {}
-    }, 10000);
+    }, 5000);
 };
 
 const generateWhatsAppQr = async () => {
@@ -354,15 +332,51 @@ const copyPairingCode = () => {
     setTimeout(() => { codeCopied.value = false; }, 2500);
 };
 
+const toastMessage = ref('');
+const toastType = ref('error');
+let toastTimer = null;
+const showToast = (msg, type = 'error') => {
+    toastMessage.value = msg;
+    toastType.value = type;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toastMessage.value = '';
+    }, 4500);
+};
+
+const confirmModal = ref({
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'تأكيد',
+    onConfirm: null,
+});
+
+const openConfirmModal = (title, message, onConfirm, confirmLabel = 'تأكيد الفصل / الحذف') => {
+    confirmModal.value = { open: true, title, message, confirmLabel, onConfirm };
+};
+
+const executeConfirmModal = () => {
+    const fn = confirmModal.value.onConfirm;
+    confirmModal.value.open = false;
+    confirmModal.value.onConfirm = null;
+    if (typeof fn === 'function') fn();
+};
+
 onUnmounted(() => {
     if (autoRefreshTimer) clearInterval(autoRefreshTimer);
     if (statusPollTimer) clearInterval(statusPollTimer);
+    if (toastTimer) clearTimeout(toastTimer);
 });
 
 const disconnect = (channel) => {
-    if (confirm(`هل أنت متأكد من رغبتك في فصل هذه القناة؟`)) {
-        useForm({}).delete(route('channels.disconnect', [props.business.id, channel]));
-    }
+    openConfirmModal(
+        'فصل القناة',
+        'هل أنت متأكد من رغبتك في فصل هذه القناة؟',
+        () => {
+            useForm({}).delete(route('channels.disconnect', [props.business.id, channel]));
+        }
+    );
 };
 
 const connectTikTokOAuth = () => {
@@ -370,9 +384,13 @@ const connectTikTokOAuth = () => {
 };
 
 const disconnectTikTok = () => {
-    if (confirm('هل أنت متأكد من فصل حساب تيك توك للأعمال؟')) {
-        useForm({}).delete(route('tiktok.disconnect', props.business.id));
-    }
+    openConfirmModal(
+        'فصل تيك توك للأعمال',
+        'هل أنت متأكد من فصل حساب تيك توك للأعمال؟',
+        () => {
+            useForm({}).delete(route('tiktok.disconnect', props.business.id));
+        }
+    );
 };
 
 // TikTok Comment Form
@@ -451,18 +469,23 @@ const toggleRule = async (rule) => {
         const res = await axios.patch(route('channels.auto-reply-rules.toggle', [props.business.id, rule.id]));
         if (res.data?.status === 'success') {
             rule.is_active = res.data.is_active;
+            showToast(rule.is_active ? 'تم تفعيل القاعدة بنجاح.' : 'تم إيقاف القاعدة مؤقتاً.', 'success');
         }
     } catch (e) {
-        alert('تعذر تغيير حالة تفعيل القاعدة');
+        showToast('تعذر تغيير حالة تفعيل القاعدة', 'error');
     }
 };
 
 const deleteRule = (rule) => {
-    if (confirm(`هل أنت متأكد من حذف قاعدة الرد "${rule.name}"؟`)) {
-        useForm({}).delete(route('channels.auto-reply-rules.destroy', [props.business.id, rule.id]), {
-            preserveScroll: true,
-        });
-    }
+    openConfirmModal(
+        'حذف قاعدة الرد',
+        `هل أنت متأكد من حذف قاعدة الرد "${rule.name}"؟`,
+        () => {
+            useForm({}).delete(route('channels.auto-reply-rules.destroy', [props.business.id, rule.id]), {
+                preserveScroll: true,
+            });
+        }
+    );
 };
 </script>
 
@@ -499,32 +522,32 @@ const deleteRule = (rule) => {
                         </p>
                     </div>
 
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
                         <button
                             type="button"
                             @click="openGuideModal('facebook')"
-                            class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 transition"
+                            class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20 transition whitespace-nowrap"
                         >
-                            <HelpCircle class="w-4 h-4" />
+                            <HelpCircle class="w-4 h-4 shrink-0" />
                             <span>دليل وخطوات ربط القنوات</span>
                         </button>
 
                         <Link
                             :href="route('businesses.index')"
-                            class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition"
+                            class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition whitespace-nowrap"
                         >
                             <span>العودة للمتاجر</span>
-                            <ArrowRight class="w-4 h-4" />
+                            <ArrowRight class="w-4 h-4 shrink-0" />
                         </Link>
                     </div>
                 </div>
 
                 <!-- Navigation Tabs -->
-                <div class="mt-6 flex items-center gap-2 sm:gap-3 border-b border-slate-800 pt-2 overflow-x-auto scrollbar-none whitespace-nowrap">
+                <div class="mt-6 flex flex-wrap items-center gap-2 sm:gap-3 border-b border-slate-800 pt-2">
                     <button
                         type="button"
                         @click="activeTab = 'channels'"
-                        class="cursor-pointer inline-flex items-center gap-2.5 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition"
+                        class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap"
                         :class="activeTab === 'channels'
                             ? 'border-blue-500 text-blue-400 bg-blue-500/10 rounded-t-xl shadow-sm'
                             : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 rounded-t-xl'"
@@ -536,7 +559,7 @@ const deleteRule = (rule) => {
                     <button
                         type="button"
                         @click="activeTab = 'ai'"
-                        class="cursor-pointer inline-flex items-center gap-2.5 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition"
+                        class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap"
                         :class="activeTab === 'ai'
                             ? 'border-violet-500 text-violet-400 bg-violet-500/10 rounded-t-xl shadow-sm'
                             : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 rounded-t-xl'"
@@ -554,7 +577,7 @@ const deleteRule = (rule) => {
                     <button
                         type="button"
                         @click="activeTab = 'auto_reply'"
-                        class="cursor-pointer inline-flex items-center gap-2.5 px-5 py-3 text-xs sm:text-sm font-bold border-b-2 transition"
+                        class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition whitespace-nowrap"
                         :class="activeTab === 'auto_reply'
                             ? 'border-emerald-500 text-emerald-400 bg-emerald-500/10 rounded-t-xl shadow-sm'
                             : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 rounded-t-xl'"
@@ -582,7 +605,7 @@ const deleteRule = (rule) => {
                             <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-semibold border border-blue-500/30">دليل مصور</span>
                         </h4>
                         <p class="text-xs text-slate-300 mt-0.5">
-                            هل تبحث عن روابط الويب هوك، رمز التحقق (Verify Token)، أو كيفية توليد مفاتيح الربط لفيسبوك، واتساب، إنستجرام وتيليجرام؟
+                            تعرف على خطوات ربط واتساب، تيليجرام، فيسبوك، إنستجرام، وتيك توك عبر OAuth 2.0 وتفعيل الرد التلقائي.
                         </p>
                     </div>
                 </div>
@@ -623,7 +646,7 @@ const deleteRule = (rule) => {
                                     <span>طريقة الربط</span>
                                 </button>
                                 <span
-                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
                                     :class="whatsapp?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full" :class="whatsapp?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
@@ -800,7 +823,7 @@ const deleteRule = (rule) => {
                                     <span>طريقة الربط</span>
                                 </button>
                                 <span
-                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
                                     :class="telegram?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full" :class="telegram?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
@@ -871,7 +894,7 @@ const deleteRule = (rule) => {
                             </div>
                             <div class="flex items-center gap-2">
                                 <span
-                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
                                     :class="facebook?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full" :class="facebook?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
@@ -903,9 +926,9 @@ const deleteRule = (rule) => {
                                             <span class="text-[10px] text-slate-500 block font-mono">ID: {{ facebook.page_id }}</span>
                                         </div>
                                     </div>
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-950/80 text-blue-300 border border-blue-800">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-950/80 text-blue-300 border border-blue-800 shrink-0">
                                         <ShieldCheck class="w-3 h-3 text-blue-400" />
-                                        <span>Active - Permanent Token</span>
+                                        <span>نشط - صلاحية دائمة</span>
                                     </span>
                                 </div>
 
@@ -916,14 +939,14 @@ const deleteRule = (rule) => {
                                         class="cursor-pointer font-bold text-blue-400 hover:text-blue-300 hover:underline flex items-center gap-1.5"
                                     >
                                         <RefreshCw class="w-3.5 h-3.5" />
-                                        <span>Re-authorize / Change Page</span>
+                                        <span>إعادة الربط / تغيير الصفحة</span>
                                     </button>
                                     <button
                                         type="button"
                                         @click="disconnect('facebook')"
                                         class="cursor-pointer font-bold text-rose-400 hover:underline"
                                     >
-                                        Disconnect
+                                        فصل القناة
                                     </button>
                                 </div>
                             </div>
@@ -937,8 +960,8 @@ const deleteRule = (rule) => {
                                 </div>
                                 <div>
                                     <h4 class="text-sm font-bold text-white">ربط فيسبوك عبر Meta OAuth 2.0</h4>
-                                    <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                                        Connect your official Facebook Page and linked Instagram Business account securely with 1-click.
+                                    <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
+                                        اربط صفحة فيسبوك الرسمية وحساب إنستجرام للأعمال المرتبط بها بأمان بضغطة زر واحدة.
                                     </p>
                                 </div>
                                 <button
@@ -946,10 +969,10 @@ const deleteRule = (rule) => {
                                     @click="connectMetaOAuth"
                                     class="cursor-pointer w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-[#1877F2] hover:bg-[#166fe5] active:bg-[#1465d2] transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
                                 >
-                                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
                                         <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                                     </svg>
-                                    <span>Connect Facebook & Instagram with Meta</span>
+                                    <span>ربط فيسبوك وإنستجرام عبر Meta</span>
                                 </button>
                             </div>
 
@@ -1007,6 +1030,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-blue-500"
                                             placeholder="تم الرد على الخاص بنجاح! راجع رسائلك 📩"
                                         ></textarea>
+                                        <InputError class="mt-1" :message="fbCommentForm.errors.comment_reply_text" />
                                     </div>
 
                                     <div>
@@ -1020,6 +1044,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-blue-500"
                                             placeholder="أهلاً بك {name}! بخصوص استفسارك على المنشور، تفضل التفاصيل..."
                                         ></textarea>
+                                        <InputError class="mt-1" :message="fbCommentForm.errors.dm_message_text" />
                                     </div>
 
                                     <div>
@@ -1030,6 +1055,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-blue-500"
                                             placeholder="سعر, بكام, تفاصيل, مقاس (اتركه فارغاً للرد على الكل)"
                                         />
+                                        <InputError class="mt-1" :message="fbCommentForm.errors.comment_keywords" />
                                     </div>
 
                                     <button
@@ -1063,7 +1089,7 @@ const deleteRule = (rule) => {
                             </div>
                             <div class="flex items-center gap-2">
                                 <span
-                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
                                     :class="instagram?.status === 'connected' ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-slate-800 text-slate-400 border border-slate-700'"
                                 >
                                     <span class="w-1.5 h-1.5 rounded-full" :class="instagram?.status === 'connected' ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
@@ -1095,9 +1121,9 @@ const deleteRule = (rule) => {
                                             <span class="text-[10px] text-slate-500 block font-mono">ID: {{ instagram.instagram_business_id }}</span>
                                         </div>
                                     </div>
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-pink-950/80 text-pink-300 border border-pink-800">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-pink-950/80 text-pink-300 border border-pink-800 shrink-0">
                                         <ShieldCheck class="w-3 h-3 text-pink-400" />
-                                        <span>Active - Permanent Token</span>
+                                        <span>نشط - صلاحية دائمة</span>
                                     </span>
                                 </div>
 
@@ -1108,14 +1134,14 @@ const deleteRule = (rule) => {
                                         class="cursor-pointer font-bold text-pink-400 hover:text-pink-300 hover:underline flex items-center gap-1.5"
                                     >
                                         <RefreshCw class="w-3.5 h-3.5" />
-                                        <span>Re-authorize / Change Page</span>
+                                        <span>إعادة الربط / تغيير الصفحة</span>
                                     </button>
                                     <button
                                         type="button"
                                         @click="disconnect('instagram')"
                                         class="cursor-pointer font-bold text-rose-400 hover:underline"
                                     >
-                                        Disconnect
+                                        فصل القناة
                                     </button>
                                 </div>
                             </div>
@@ -1129,8 +1155,8 @@ const deleteRule = (rule) => {
                                 </div>
                                 <div>
                                     <h4 class="text-sm font-bold text-white">ربط إنستجرام للأعمال عبر Meta OAuth 2.0</h4>
-                                    <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                                        Connect your official Facebook Page and linked Instagram Business account securely with 1-click.
+                                    <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
+                                        اربط حساب إنستجرام للأعمال المرتبط بصفحتك على فيسبوك تلقائياً بضغطة زر واحدة.
                                     </p>
                                 </div>
                                 <button
@@ -1138,10 +1164,10 @@ const deleteRule = (rule) => {
                                     @click="connectMetaOAuth"
                                     class="cursor-pointer w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-[#1877F2] hover:bg-[#166fe5] active:bg-[#1465d2] transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
                                 >
-                                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
                                         <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
                                     </svg>
-                                    <span>Connect Facebook & Instagram with Meta</span>
+                                    <span>ربط فيسبوك وإنستجرام عبر Meta</span>
                                 </button>
                             </div>
 
@@ -1199,6 +1225,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-pink-500"
                                             placeholder="تم الرد في الخاص بنجاح! راجع الدايركت 📩"
                                         ></textarea>
+                                        <InputError class="mt-1" :message="igCommentForm.errors.comment_reply_text" />
                                     </div>
 
                                     <div>
@@ -1212,6 +1239,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-pink-500"
                                             placeholder="مرحباً {name}! تفضل تفاصيل المنتج والعرض المتاح حالياً..."
                                         ></textarea>
+                                        <InputError class="mt-1" :message="igCommentForm.errors.dm_message_text" />
                                     </div>
 
                                     <div>
@@ -1222,6 +1250,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-900 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-pink-500"
                                             placeholder="سعر, بكام, تفاصيل, مقاس (اتركه فارغاً للرد على الكل)"
                                         />
+                                        <InputError class="mt-1" :message="igCommentForm.errors.comment_keywords" />
                                     </div>
 
                                     <button
@@ -1253,7 +1282,7 @@ const deleteRule = (rule) => {
                             </div>
 
                             <span
-                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shrink-0"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shrink-0 whitespace-nowrap"
                                 :class="tiktok && tiktok.status === 'connected'
                                     ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                                     : 'bg-slate-800 text-slate-400 border border-slate-700'"
@@ -1339,6 +1368,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-cyan-500"
                                             placeholder="شكراً لتعليقك! تم الرد في الخاص 📩"
                                         />
+                                        <InputError class="mt-1" :message="tiktokCommentForm.errors.comment_reply_text" />
                                     </div>
 
                                     <div>
@@ -1349,6 +1379,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-cyan-500"
                                             placeholder="أهلاً بك {name}! تفضل تفاصيل المنتج والعرض المتاح حالياً..."
                                         ></textarea>
+                                        <InputError class="mt-1" :message="tiktokCommentForm.errors.dm_message_text" />
                                     </div>
 
                                     <div>
@@ -1359,6 +1390,7 @@ const deleteRule = (rule) => {
                                             class="mt-1 block w-full rounded-xl text-xs px-3 py-2 bg-slate-950 border border-slate-800 text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-cyan-500"
                                             placeholder="سعر, بكام, تفاصيل (اتركه فارغاً للرد على الجميع)"
                                         />
+                                        <InputError class="mt-1" :message="tiktokCommentForm.errors.comment_keywords" />
                                     </div>
 
                                     <button
@@ -1402,11 +1434,11 @@ const deleteRule = (rule) => {
                                 <Bot class="w-8 h-8" />
                             </div>
                             <div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <h2 class="text-lg font-bold text-white">المساعد الذكي لمتجر: {{ business.name }}</h2>
-                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">
-                                        <Sparkles class="w-3 h-3" />
-                                        نظام مستقل لكل متجر
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30 shrink-0 whitespace-nowrap">
+                                        <Sparkles class="w-3 h-3 shrink-0" />
+                                        <span>نظام مستقل لكل متجر</span>
                                     </span>
                                 </div>
                                 <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl leading-relaxed">
@@ -1545,12 +1577,8 @@ const deleteRule = (rule) => {
                                 v-model="aiForm.ai_model"
                                 class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500 transition"
                             >
-                                <option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (الأقوى والأعلى ذكاءً - موصى به لكافة الردود والاستفسارات)</option>
-                                <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (فائق السرعة وأقل استهلاكاً - استجابة فورية)</option>
-                                <option value="mixtral-8x7b-32768">Mixtral 8x7B 32k (نافذة سياق واسعة واستيعاب عالي للمعلومات)</option>
-                                <option value="gemma2-9b-it">Gemma 2 9B IT (نموذج Google المتطور عبر محرك Groq)</option>
-                                <option value="llama-3.2-3b-preview">Llama 3.2 3B (خفيف وسريع جداً للردود التلقائية البسيطة)</option>
-                                <option value="llama-3.2-1b-preview">Llama 3.2 1B (أصغر وأسرع نموذج)</option>
+                                <option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (الأقوى والأعلى ذكاءً — موصى به)</option>
+                                <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (فائق السرعة وأقل استهلاكاً)</option>
                             </select>
                             <InputError class="mt-1" :message="aiForm.errors.ai_model" />
                         </div>
@@ -1738,10 +1766,10 @@ const deleteRule = (rule) => {
                 <!-- Header Banner -->
                 <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div>
-                        <h2 class="text-base font-bold text-white flex items-center gap-2">
-                            <Zap class="w-5 h-5 text-amber-400" />
+                        <h2 class="text-base font-bold text-white flex flex-wrap items-center gap-2">
+                            <Zap class="w-5 h-5 text-amber-400 shrink-0" />
                             <span>قواعد الرد الآلي الذكية والكلمات الدلالية</span>
-                            <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono">
+                            <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-mono shrink-0 whitespace-nowrap">
                                 {{ autoReplyRules?.length || 0 }} قواعد
                             </span>
                         </h2>
@@ -1971,12 +1999,12 @@ const deleteRule = (rule) => {
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold text-slate-300 mb-1.5">الأولوية (الأعلى أولاً)</label>
+                            <label class="block text-xs font-bold text-slate-300 mb-1.5">الأولوية (1 إلى 100)</label>
                             <input
                                 type="number"
                                 v-model.number="ruleForm.priority"
-                                min="0"
-                                max="1000"
+                                min="1"
+                                max="100"
                                 class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                             />
                         </div>
@@ -2050,6 +2078,53 @@ const deleteRule = (rule) => {
             :business="business"
             @close="showGuideModal = false"
         />
+
+        <!-- Floating Toast Feedback -->
+        <div
+            v-if="toastMessage"
+            class="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] px-4 py-3 rounded-2xl border shadow-2xl flex items-center justify-between gap-3 text-xs font-semibold backdrop-blur-md"
+            :class="toastType === 'success'
+                ? 'bg-emerald-950/95 border-emerald-700 text-emerald-200'
+                : 'bg-red-950/95 border-red-700 text-red-200'"
+        >
+            <span>{{ toastMessage }}</span>
+            <button type="button" @click="toastMessage = ''" class="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
+                <X class="w-4 h-4" />
+            </button>
+        </div>
+
+        <!-- Dark RTL Confirmation Modal -->
+        <div
+            v-if="confirmModal.open"
+            class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            @click.self="confirmModal.open = false"
+        >
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+                <div class="flex items-center gap-3 pb-3 border-b border-slate-800">
+                    <div class="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400">
+                        <Trash2 class="w-5 h-5" />
+                    </div>
+                    <h3 class="text-sm font-bold text-white">{{ confirmModal.title }}</h3>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">{{ confirmModal.message }}</p>
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                    <button
+                        type="button"
+                        @click="confirmModal.open = false"
+                        class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                    >
+                        إلغاء
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeConfirmModal"
+                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                        {{ confirmModal.confirmLabel }}
+                    </button>
+                </div>
+            </div>
+        </div>
 
         <!-- Meta Asset Selector Modal -->
         <MetaAssetSelectorModal

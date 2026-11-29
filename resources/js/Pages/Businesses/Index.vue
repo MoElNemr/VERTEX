@@ -68,7 +68,7 @@ const switchBusiness = (id) => {
 
                     <!-- Right Stats / Action -->
                     <div class="flex flex-wrap items-center gap-3">
-                        <div class="flex items-center gap-3.5 bg-slate-850 px-3.5 py-2 rounded-xl border border-slate-750">
+                        <div class="flex items-center gap-3.5 bg-slate-800/80 px-3.5 py-2 rounded-xl border border-slate-700">
                             <div class="text-right">
                                 <span class="block text-[10px] font-semibold text-slate-400">إجمالي المتاجر</span>
                                 <span class="text-base font-black text-white">{{ businesses.length }}</span>
@@ -110,9 +110,12 @@ const switchBusiness = (id) => {
                         </p>
                     </div>
                 </div>
-                <button class="cursor-pointer whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold text-amber-100 bg-amber-800/60 hover:bg-amber-700 transition w-full sm:w-auto text-center">
+                <Link
+                    :href="route('subscription.index')"
+                    class="cursor-pointer whitespace-nowrap px-4 py-2 rounded-xl text-xs font-bold text-amber-100 bg-amber-800/60 hover:bg-amber-700 transition w-full sm:w-auto text-center"
+                >
                     ترقية الخطة
-                </button>
+                </Link>
             </div>
 
             <!-- New Business Form Modal/Card -->
@@ -202,14 +205,14 @@ const switchBusiness = (id) => {
                                     <h3 class="font-bold text-base text-white group-hover:text-blue-400 transition truncate">
                                         {{ b.name }}
                                     </h3>
-                                    <div class="flex items-center gap-2 mt-1">
-                                        <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium">
-                                            <Users class="w-3.5 h-3.5 text-slate-400" />
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                                        <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium whitespace-nowrap">
+                                            <Users class="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                             <span>{{ b.team_members_count }} أعضاء</span>
                                         </span>
                                         <span class="text-slate-600">•</span>
-                                        <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium">
-                                            <MessageSquare class="w-3.5 h-3.5 text-slate-400" />
+                                        <span class="inline-flex items-center gap-1 text-xs text-slate-400 font-medium whitespace-nowrap">
+                                            <MessageSquare class="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                             <span>{{ b.conversations_count }} محادثة</span>
                                         </span>
                                     </div>
@@ -323,7 +326,7 @@ const switchBusiness = (id) => {
                     <div class="mt-5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2">
                         <Link
                             :href="route('channels.index', b.id)"
-                            class="cursor-pointer py-2 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700/80 transition flex items-center justify-center gap-1.5 shrink-0"
+                            class="cursor-pointer py-2 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition flex items-center justify-center gap-1.5 shrink-0"
                         >
                             <span>القنوات</span>
                         </Link>

@@ -42,7 +42,24 @@ const props = defineProps({
 const searchQuery = ref(props.filters?.search || '');
 const selectedPlatform = ref(props.filters?.platform || 'all');
 const isExportMenuOpen = ref(false);
+const contactsList = ref([...(props.contacts?.data || [])]);
+const toastMessage = ref('');
+const toastType = ref('error');
+let toastTimer = null;
 let searchTimeout = null;
+
+watch(() => props.contacts, (nextContacts) => {
+    contactsList.value = [...(nextContacts?.data || [])];
+}, { deep: true });
+
+const showToast = (msg, type = 'error') => {
+    toastMessage.value = msg;
+    toastType.value = type;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+        toastMessage.value = '';
+    }, 4500);
+};
 
 const onSearchInput = () => {
     clearTimeout(searchTimeout);
@@ -152,23 +169,24 @@ const saveContact = async () => {
         });
 
         if (res.data?.contact) {
-            // Update in local contacts list
-            const idx = props.contacts.data.findIndex(c => c.id === selectedContact.value.id);
+            // Update in local contacts list without mutating read-only Inertia props
+            const idx = contactsList.value.findIndex(c => c.id === selectedContact.value.id);
             if (idx !== -1) {
-                props.contacts.data[idx] = {
-                    ...props.contacts.data[idx],
+                contactsList.value.splice(idx, 1, {
+                    ...contactsList.value[idx],
                     ...res.data.contact,
-                };
+                });
             }
             selectedContact.value = {
                 ...selectedContact.value,
                 ...res.data.contact,
             };
+            showToast('تم حفظ بيانات جهة الاتصال بنجاح.', 'success');
         }
         isDetailModalOpen.value = false;
     } catch (e) {
         console.error('Failed to update contact', e);
-        alert(e.response?.data?.message || 'حدث خطأ أثناء حفظ جهة الاتصال.');
+        showToast(e.response?.data?.message || 'حدث خطأ أثناء حفظ جهة الاتصال.', 'error');
     } finally {
         isSaving.value = false;
     }
@@ -265,7 +283,7 @@ const formatDate = (dateString) => {
                     >
                         <div
                             v-if="isExportMenuOpen"
-                            class="absolute end-0 mt-2 w-64 rounded-xl bg-slate-900 border border-slate-750 shadow-2xl p-1.5 z-50 overflow-hidden divide-y divide-slate-800/80"
+                            class="absolute end-0 mt-2 w-64 rounded-xl bg-slate-900 border border-slate-700 shadow-2xl p-1.5 z-50 overflow-hidden divide-y divide-slate-800/80"
                         >
                             <div class="p-1 space-y-1">
                                 <a
@@ -362,9 +380,23 @@ const formatDate = (dateString) => {
         </template>
 
         <div class="py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+            <!-- Inline Toast Feedback -->
+            <div
+                v-if="toastMessage"
+                class="p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-3"
+                :class="toastType === 'success'
+                    ? 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200'
+                    : 'bg-red-950/70 border-red-700/70 text-red-200'"
+            >
+                <span>{{ toastMessage }}</span>
+                <button type="button" @click="toastMessage = ''" class="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
+                    <X class="w-4 h-4" />
+                </button>
+            </div>
+
             <!-- Search & Filter Bar -->
-            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-4">
-                <div class="relative w-full lg:w-80 shrink-0">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div class="relative w-full xl:w-72 shrink-0">
                     <input
                         v-model="searchQuery"
                         @input="onSearchInput"
@@ -383,7 +415,7 @@ const formatDate = (dateString) => {
                 </div>
 
                 <!-- Platform Filter Tabs -->
-                <div class="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto pb-1 lg:pb-0 scrollbar-none">
+                <div class="flex flex-wrap items-center gap-1.5 flex-1">
                     <button
                         type="button"
                         @click="filterByPlatform('all')"
@@ -466,7 +498,7 @@ const formatDate = (dateString) => {
                         </thead>
                         <tbody class="divide-y divide-slate-800/80 text-slate-300">
                             <tr
-                                v-if="contacts.data.length === 0"
+                                v-if="contactsList.length === 0"
                                 class="hover:bg-transparent"
                             >
                                 <td colspan="7" class="py-12 text-center text-slate-500">
@@ -476,7 +508,7 @@ const formatDate = (dateString) => {
                             </tr>
 
                             <tr
-                                v-for="contact in contacts.data"
+                                v-for="contact in contactsList"
                                 :key="contact.id"
                                 @click="openContactDetail(contact)"
                                 class="hover:bg-slate-800/50 cursor-pointer transition"
@@ -499,8 +531,8 @@ const formatDate = (dateString) => {
                                 </td>
 
                                 <!-- Phone -->
-                                <td class="py-3.5 px-4 font-mono text-slate-400">
-                                    {{ contact.phone || '—' }}
+                                <td class="py-3.5 px-4 font-mono text-slate-400 whitespace-nowrap">
+                                    <span dir="ltr" class="inline-block">{{ contact.phone || '—' }}</span>
                                 </td>
 
                                 <!-- Platform -->
@@ -613,7 +645,7 @@ const formatDate = (dateString) => {
                                 <h3 class="text-base font-bold text-white">{{ selectedContact.name || 'عميل بدون اسم' }}</h3>
                                 <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
                                     <span
-                                        class="inline-flex items-center px-2 py-0.2 rounded-full text-[10px] font-semibold border"
+                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border"
                                         :class="getPlatformBadge(selectedContact.platform).color"
                                     >
                                         {{ getPlatformBadge(selectedContact.platform).name }}
@@ -701,7 +733,7 @@ const formatDate = (dateString) => {
                                     <div class="flex items-center gap-2">
                                         <span class="font-bold text-white capitalize">{{ conv.platform }}</span>
                                         <span
-                                            class="px-1.5 py-0.2 rounded text-[10px] font-semibold"
+                                            class="px-1.5 py-0.5 rounded text-[10px] font-semibold"
                                             :class="conv.status === 'open' ? 'bg-emerald-950 text-emerald-400' : 'bg-slate-800 text-slate-400'"
                                         >
                                             {{ conv.status === 'open' ? 'مفتوحة' : 'مغلقة' }}

@@ -36,7 +36,8 @@ class SocialAuthController extends Controller
         $authUrl = $this->metaOAuthService->getAuthorizationUrl(
             $state,
             $redirectUri,
-            MetaOAuthService::LOGIN_SCOPES
+            MetaOAuthService::LOGIN_SCOPES,
+            false
         );
 
         return redirect()->away($authUrl);

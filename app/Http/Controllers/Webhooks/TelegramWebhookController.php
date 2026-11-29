@@ -3,19 +3,15 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessInboundWebhookJob;
 use App\Models\Business;
-use App\Services\Channels\TelegramChannelService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TelegramWebhookController extends Controller
 {
-    public function __construct(
-        protected TelegramChannelService $telegramService
-    ) {}
-
     /**
-     * Handle incoming Telegram bot webhook updates.
+     * Verify Telegram webhook secret token and dispatch asynchronous processing job immediately.
      */
     public function handle(Request $request, Business $business): JsonResponse
     {
@@ -29,8 +25,8 @@ class TelegramWebhookController extends Controller
             return response()->json(['error' => 'Unauthorized secret token'], 403);
         }
 
-        $result = $this->telegramService->handleWebhook($business, $request);
+        ProcessInboundWebhookJob::dispatch('telegram', $business->id, $request->all());
 
-        return response()->json($result);
+        return response()->json(['status' => 'success', 'queued' => true]);
     }
 }

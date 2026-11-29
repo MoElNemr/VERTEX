@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class ChannelManagementTest extends TestCase
@@ -90,55 +91,10 @@ class ChannelManagementTest extends TestCase
         ]);
     }
 
-    public function test_connect_facebook_page(): void
+    public function test_manual_facebook_and_instagram_connect_routes_are_removed(): void
     {
-        Http::fake([
-            'https://graph.facebook.com/v21.0/page_123*' => Http::response([
-                'id' => 'page_123',
-                'name' => 'Vertex Official Page',
-            ], 200),
-            'https://graph.facebook.com/v21.0/page_123/subscribed_apps*' => Http::response([
-                'success' => true,
-            ], 200),
-        ]);
-
-        $res = $this->actingAs($this->owner)
-            ->post(route('channels.facebook.connect', $this->business->id), [
-                'page_id' => 'page_123',
-                'page_access_token' => 'EAAB_token',
-            ]);
-
-        $res->assertRedirect();
-        $this->assertDatabaseHas('facebook_accounts', [
-            'business_id' => $this->business->id,
-            'page_id' => 'page_123',
-            'page_name' => 'Vertex Official Page',
-            'status' => 'connected',
-        ]);
-    }
-
-    public function test_connect_instagram_account(): void
-    {
-        Http::fake([
-            'https://graph.facebook.com/v21.0/ig_456*' => Http::response([
-                'id' => 'ig_456',
-                'username' => 'vertex_store_ig',
-            ], 200),
-        ]);
-
-        $res = $this->actingAs($this->owner)
-            ->post(route('channels.instagram.connect', $this->business->id), [
-                'instagram_business_id' => 'ig_456',
-                'access_token' => 'IG_token',
-            ]);
-
-        $res->assertRedirect();
-        $this->assertDatabaseHas('instagram_accounts', [
-            'business_id' => $this->business->id,
-            'instagram_business_id' => 'ig_456',
-            'username' => 'vertex_store_ig',
-            'status' => 'connected',
-        ]);
+        $this->assertFalse(Route::has('channels.facebook.connect'));
+        $this->assertFalse(Route::has('channels.instagram.connect'));
     }
 
     public function test_disconnect_channel(): void

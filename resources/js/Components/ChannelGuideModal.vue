@@ -73,10 +73,8 @@ const baseUrl = computed(() => {
 
 const metaWebhookUrl = computed(() => `${baseUrl.value}/webhooks/meta/${props.business.id}`);
 const telegramWebhookUrl = computed(() => `${baseUrl.value}/webhooks/telegram/${props.business.id}`);
-const metaVerifyToken = 'vertex_secret_token';
 
-const fbPermissions = 'pages_show_list, pages_read_engagement, pages_manage_metadata, pages_messaging, pages_manage_posts';
-const igPermissions = 'instagram_basic, instagram_manage_messages, instagram_manage_comments, pages_show_list, pages_manage_metadata';
+const fbPermissions = 'pages_show_list, pages_read_engagement, pages_manage_metadata, pages_messaging, instagram_basic, instagram_manage_messages, instagram_manage_comments, public_profile, email';
 
 const closeModal = () => {
     emit('close');
@@ -125,7 +123,7 @@ const closeModal = () => {
             </div>
 
             <!-- Channel Selector Tabs -->
-            <div class="shrink-0 px-6 pt-3 bg-slate-950/40 border-b border-slate-800 flex items-center gap-2 overflow-x-auto">
+            <div class="shrink-0 px-6 pt-3 bg-slate-950/40 border-b border-slate-800 flex flex-wrap items-center gap-2">
                 <button
                     type="button"
                     @click="selectedChannel = 'facebook'"
@@ -199,33 +197,22 @@ const closeModal = () => {
                     <!-- 1-Click OAuth Banner -->
                     <div class="p-4 rounded-xl bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-slate-900 border border-blue-600/40 text-blue-200 space-y-2">
                         <div class="flex items-center gap-2">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-blue-500 text-white uppercase tracking-wider">الأسهل والأسرع</span>
-                            <h4 class="font-bold text-white text-sm">الربط التلقائي بضغطة زر (1-Click Meta OAuth)</h4>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-blue-500 text-white uppercase tracking-wider">الربط الرسمي المعتمد</span>
+                            <h4 class="font-bold text-white text-sm">الربط التلقائي بضغطة زر (1-Click Meta OAuth 2.0)</h4>
                         </div>
                         <p class="text-xs text-blue-200/90 leading-relaxed">
-                            للمستخدمين العاديين وأصحاب الأنشطة التجارية: لا تحتاج إلى ضبط حسابات مطورين أو إنشاء توكن يدوياً! اضغط ببساطة على زر <span class="text-white font-bold">"ربط تلقائي عبر فيسبوك"</span> في بطاقة القناة، وسجل دخولك بحساب Meta الذي يدير الصفحة؛ سيتم منح الصلاحيات وربط الصفحة فوراً بأمان وسرعة.
+                            لا حاجة لإنشاء توكن يدوي أو الدخول إلى أدوات المطورين. اضغط على زر <span class="text-white font-bold">"ربط فيسبوك وإنستجرام عبر Meta"</span> في بطاقة القناة، وسجل دخولك بحساب Meta الذي يدير الصفحة؛ سيتم منح الصلاحيات، ربط الصفحة، والاشتراك التلقائي في الـ Webhook فوراً وبأمان.
                         </p>
                     </div>
 
-                    <!-- Manual Developer Setup Banner -->
-                    <div class="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-300 flex items-start gap-3">
-                        <Info class="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
-                        <div class="text-xs space-y-1">
-                            <p class="font-bold text-white">الخيار البديل: الربط اليدوي للمطورين (Manual Developer Setup):</p>
-                            <p class="text-slate-400 leading-relaxed">
-                                إذا كنت ترغب باستخدام تطبيقك المخصص على Meta Developers، ستحتاج إلى إدخال <span class="text-white font-mono font-bold">Page ID</span> (معرف الصفحة) و <span class="text-white font-mono font-bold">Page Access Token</span> (دائم عبر System User) باتباع الخطوات التالية:
-                            </p>
-                        </div>
-                    </div>
-
-                    <!-- Step 1: Page ID -->
+                    <!-- Step 1: Admin Role -->
                     <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
                         <div class="flex items-center gap-2">
                             <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-black">1</span>
-                            <h3 class="font-bold text-white text-sm">الحصول على معرف الصفحة (Page ID)</h3>
+                            <h3 class="font-bold text-white text-sm">التأكد من صلاحية إدارة الصفحة</h3>
                         </div>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            افتح صفحة فيسبوك الخاصة بمتجرك، ثم اضغط على قسم <span class="text-slate-200 font-bold">حول (About)</span> &gt; <span class="text-slate-200 font-bold">شفافية الصفحة (Page Transparency)</span>، أو من خلال إعدادات الصفحة، ستجد معرف الصفحة المكون من أرقام (مثل: <code class="text-blue-400 font-mono">104523984578</code>).
+                            تأكد من أن حساب فيسبوك الذي تسجل الدخول به يملك صلاحية <span class="text-slate-200 font-bold">التحكم الكامل (Full Control / Admin)</span> على صفحة فيسبوك في Meta Business Suite.
                         </p>
                         <a
                             href="https://business.facebook.com/latest/settings/pages"
@@ -237,32 +224,21 @@ const closeModal = () => {
                         </a>
                     </div>
 
-                    <!-- Step 2: Access Token -->
+                    <!-- Step 2: OAuth Authorization -->
                     <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
                         <div class="flex items-center gap-2">
                             <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-black">2</span>
-                            <h3 class="font-bold text-white text-sm">إنشاء رمز الوصول (Page Access Token)</h3>
+                            <h3 class="font-bold text-white text-sm">تفويض الصلاحيات واختيار الصفحة</h3>
                         </div>
+                        <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-300 leading-relaxed">
+                            <li>اضغط على زر <span class="text-blue-400 font-bold">ربط فيسبوك وإنستجرام عبر Meta</span>.</li>
+                            <li>وافق على كافة صلاحيات الرسائل والتعليقات الظاهرة في نافذة ميتا واختر الصفحة المطلوبة.</li>
+                            <li>بعد العودة إلى فيرتكس، اختر الصفحة (وحساب إنستجرام المرتبط إن وجد) واضغط <span class="text-white font-bold">تأكيد وربط القنوات</span>.</li>
+                        </ol>
 
-                        <!-- System User Recommendation -->
-                        <div class="p-3.5 rounded-lg bg-emerald-950/20 border border-emerald-800/40 text-emerald-300 text-xs space-y-1.5">
-                            <div class="flex items-center gap-1.5 font-bold">
-                                <ShieldCheck class="w-4 h-4 text-emerald-400" />
-                                <span>الطريقة المستقرة والموصى بها: رمز مستخدم النظام الدائم (System User Token)</span>
-                            </div>
-                            <ol class="list-decimal list-inside space-y-1 text-slate-300 text-[11px] leading-relaxed">
-                                <li>افتح <a href="https://business.facebook.com/settings/system-users" target="_blank" class="text-emerald-400 underline font-bold">إعدادات الأعمال &gt; مستخدمو النظام (System Users)</a>.</li>
-                                <li>أنشئ مستخدم نظام جديد بدور <span class="font-bold text-white">مسؤول (Admin)</span>.</li>
-                                <li>اضغط على <span class="font-bold text-white">إضافة أصول (Add Assets)</span>، اختر صفحة الفيسبوك، وفعل خيار <span class="font-bold text-white">التحكم الكامل (Full Control)</span>.</li>
-                                <li>اضغط على <span class="font-bold text-white">إنشاء رمز جديد (Generate New Token)</span>، واختر تطبيقك ثم حدد انتهاء الصلاحية إلى <span class="font-bold text-emerald-400">Never (دائم بدون انتهاء)</span>.</li>
-                                <li>حدد الصلاحيات المطلوبة بالأسفل ثم انسخ التوكن الناتج.</li>
-                            </ol>
-                        </div>
-
-                        <!-- Required Permissions Box -->
-                        <div class="space-y-1.5">
+                        <div class="space-y-1.5 pt-1">
                             <div class="flex items-center justify-between">
-                                <label class="text-[11px] font-bold text-slate-300">الصلاحيات المطلوبة للتوكن (Permissions):</label>
+                                <label class="text-[11px] font-bold text-slate-300">الصلاحيات المعتمدة في OAuth:</label>
                                 <button
                                     type="button"
                                     @click="copyToClipboard(fbPermissions, 'fb_perm')"
@@ -270,78 +246,42 @@ const closeModal = () => {
                                 >
                                     <Check v-if="copiedKey === 'fb_perm'" class="w-3.5 h-3.5 text-emerald-400" />
                                     <Copy v-else class="w-3.5 h-3.5" />
-                                    <span>{{ copiedKey === 'fb_perm' ? 'تم نسخ الصلاحيات' : 'نسخ الصلاحيات' }}</span>
+                                    <span>{{ copiedKey === 'fb_perm' ? 'تم النسخ' : 'نسخ الصلاحيات' }}</span>
                                 </button>
                             </div>
                             <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-300 break-all select-all">
                                 {{ fbPermissions }}
                             </div>
                         </div>
-
-                        <!-- Alternative Quick Way -->
-                        <div class="pt-1">
-                            <span class="text-xs text-slate-400 font-bold block mb-1">أو للتجربة السريعة عبر Graph API Explorer:</span>
-                            <a
-                                href="https://developers.facebook.com/tools/explorer/"
-                                target="_blank"
-                                class="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 font-bold"
-                            >
-                                <span>فتح أداة Meta Graph API Explorer</span>
-                                <ExternalLink class="w-3.5 h-3.5" />
-                            </a>
-                            <p class="text-[11px] text-slate-500 mt-0.5">اختر تطبيقك ومن قائمة "User or Page" اختر صفحتك وفعّل الصلاحيات المذكورة ثم اضغط Generate Token.</p>
-                        </div>
                     </div>
 
-                    <!-- Step 3: Webhook info (Optional Custom App) -->
+                    <!-- Step 3: Webhook info -->
                     <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
                         <div class="flex items-center gap-2">
                             <span class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-black">3</span>
-                            <h3 class="font-bold text-white text-sm">بيانات الـ Webhook (لاستقبال الرسائل والتعليقات فورياً)</h3>
+                            <h3 class="font-bold text-white text-sm">الربط التلقائي للـ Webhook</h3>
                         </div>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            يقوم نظام فيرتكس بالاشتراك في الـ Webhook تلقائياً عند حفظ التوكن. إذا أردت التحقق أو ضبط تطبيقك المخصص في Meta Developers:
+                            يقوم نظام فيرتكس بالاشتراك في الـ Webhook تلقائياً عند إتمام الربط عبر Meta OAuth لاستقبال الرسائل والتعليقات فورياً.
                         </p>
-
-                        <div class="space-y-2">
-                            <div>
-                                <div class="flex items-center justify-between text-[11px] mb-1 font-bold text-slate-300">
-                                    <span>عنوان الويب هوك (Callback URL):</span>
-                                    <button
-                                        type="button"
-                                        @click="copyToClipboard(metaWebhookUrl, 'meta_url')"
-                                        class="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300"
-                                    >
-                                        <Check v-if="copiedKey === 'meta_url'" class="w-3.5 h-3.5 text-emerald-400" />
-                                        <Copy v-else class="w-3.5 h-3.5" />
-                                        <span>{{ copiedKey === 'meta_url' ? 'تم النسخ' : 'نسخ الرابط' }}</span>
-                                    </button>
-                                </div>
-                                <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-blue-300 select-all break-all">
-                                    {{ metaWebhookUrl }}
-                                </div>
+                        <div>
+                            <div class="flex items-center justify-between text-[11px] mb-1 font-bold text-slate-300">
+                                <span>عنوان الويب هوك الخاص بالمتجر (Callback URL):</span>
+                                <button
+                                    type="button"
+                                    @click="copyToClipboard(metaWebhookUrl, 'meta_url')"
+                                    class="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300"
+                                >
+                                    <Check v-if="copiedKey === 'meta_url'" class="w-3.5 h-3.5 text-emerald-400" />
+                                    <Copy v-else class="w-3.5 h-3.5" />
+                                    <span>{{ copiedKey === 'meta_url' ? 'تم النسخ' : 'نسخ الرابط' }}</span>
+                                </button>
                             </div>
-
-                            <div>
-                                <div class="flex items-center justify-between text-[11px] mb-1 font-bold text-slate-300">
-                                    <span>رمز التحقق (Verify Token):</span>
-                                    <button
-                                        type="button"
-                                        @click="copyToClipboard(metaVerifyToken, 'meta_token')"
-                                        class="inline-flex items-center gap-1 text-blue-400 hover:text-blue-300"
-                                    >
-                                        <Check v-if="copiedKey === 'meta_token'" class="w-3.5 h-3.5 text-emerald-400" />
-                                        <Copy v-else class="w-3.5 h-3.5" />
-                                        <span>{{ copiedKey === 'meta_token' ? 'تم النسخ' : 'نسخ الرمز' }}</span>
-                                    </button>
-                                </div>
-                                <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-emerald-400 select-all">
-                                    {{ metaVerifyToken }}
-                                </div>
+                            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-blue-300 select-all break-all">
+                                {{ metaWebhookUrl }}
                             </div>
-
-                            <p class="text-[11px] text-slate-500">الحقول المشترك بها في Meta Webhook: <code class="text-slate-300">messages, messaging_postbacks, message_reads, feed</code></p>
                         </div>
+                        <p class="text-[11px] text-slate-500">الحقول المشترك بها في Meta Webhook: <code class="text-slate-300">messages, messaging_postbacks, message_reads, message_echoes, feed</code></p>
                     </div>
                 </div>
 
@@ -354,7 +294,7 @@ const closeModal = () => {
                             <h4 class="font-bold text-white text-sm">الربط التلقائي بضغطة زر (1-Click Meta OAuth)</h4>
                         </div>
                         <p class="text-xs text-pink-200/90 leading-relaxed">
-                            بعد ضبط حساب إنستجرام كـ (حساب أعمال Business مرتبط بصفحة فيسبوك)، يمكنك ببساطة الضغط على زر <span class="text-white font-bold">"ربط تلقائي عبر إنستجرام"</span> في بطاقة القناة؛ سيتم الربط وجلب المعرفات والتوكن تلقائياً دون كتابة أي أكواد أو توكن يدوي!
+                            بعد ضبط حساب إنستجرام كـ (حساب أعمال Business مرتبط بصفحة فيسبوك)، اضغط على زر <span class="text-white font-bold">"ربط فيسبوك وإنستجرام عبر Meta"</span> في بطاقة القناة؛ سيتم جلب حساب إنستجرام المرتبط وربطه تلقائياً دون إدخال أي معرفات أو توكن يدوي!
                         </p>
                     </div>
 
@@ -362,7 +302,7 @@ const closeModal = () => {
                     <div class="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-slate-300 flex items-start gap-3">
                         <Info class="w-5 h-5 text-pink-400 shrink-0 mt-0.5" />
                         <div class="text-xs space-y-1">
-                            <p class="font-bold text-white">متطلبات الربط (سواء التلقائي أو اليدوي للمطورين):</p>
+                            <p class="font-bold text-white">متطلبات الربط عبر Meta OAuth:</p>
                             <p class="text-slate-400 leading-relaxed">
                                 يتطلب إنستجرام أن يكون الحساب <span class="text-white font-bold">حساب أعمال (Business Account)</span> ومرتبطاً بصفحة فيسبوك داخل Meta Business Suite، بالإضافة إلى تفعيل ميزة السماح بالوصول للرسائل.
                             </p>
@@ -390,7 +330,7 @@ const closeModal = () => {
                             <h3 class="font-bold text-white text-sm">ربط حساب إنستجرام بصفحة فيسبوك</h3>
                         </div>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            يجب أن يكون حساب إنستجرام مربوطاً بنفس صفحة الفيسبوك داخل إدارة الأعمال لكي تسمح Meta بالوصول إلى الـ Graph API.
+                            يجب أن يكون حساب إنستجرام مربوطاً بنفس صفحة الفيسبوك داخل إدارة الأعمال لكي يظهر تلقائياً عند الضغط على زر الربط عبر Meta OAuth.
                         </p>
                         <a
                             href="https://business.facebook.com/latest/settings/instagram_account"
@@ -400,46 +340,6 @@ const closeModal = () => {
                             <span>فتح حسابات إنستجرام في Meta Business Suite</span>
                             <ExternalLink class="w-3.5 h-3.5" />
                         </a>
-                    </div>
-
-                    <!-- Step 3: Instagram Business Account ID & Access Token -->
-                    <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                        <div class="flex items-center gap-2">
-                            <span class="w-6 h-6 rounded-full bg-pink-600 text-white flex items-center justify-center text-xs font-black">3</span>
-                            <h3 class="font-bold text-white text-sm">معرف حساب إنستجرام للأعمال والتوكن</h3>
-                        </div>
-
-                        <div class="text-xs text-slate-300 space-y-2 leading-relaxed">
-                            <p>
-                                <span class="text-white font-bold">1. Instagram Business Account ID:</span> ستجده في صفحة تفاصيل حساب إنستجرام في Meta Business Suite، أو عبر أداة Graph API من خلال الاستعلام عن <code class="text-pink-400">me/accounts?fields=instagram_business_account</code>.
-                            </p>
-                            <p>
-                                <span class="text-white font-bold">2. Instagram Access Token:</span> يمكنك استخدام نفس الـ <span class="text-emerald-400 font-bold">System User Token</span> الخاص بصفحة فيسبوك المربوطة، مع التأكد من تضمين الصلاحيات التالية:
-                            </p>
-                        </div>
-
-                        <!-- Required Permissions Box -->
-                        <div class="space-y-1.5 pt-1">
-                            <div class="flex items-center justify-between">
-                                <label class="text-[11px] font-bold text-slate-300">صلاحيات إنستجرام المطلوبة:</label>
-                                <button
-                                    type="button"
-                                    @click="copyToClipboard(igPermissions, 'ig_perm')"
-                                    class="inline-flex items-center gap-1 text-[11px] font-bold text-pink-400 hover:text-pink-300 transition"
-                                >
-                                    <Check v-if="copiedKey === 'ig_perm'" class="w-3.5 h-3.5 text-emerald-400" />
-                                    <Copy v-else class="w-3.5 h-3.5" />
-                                    <span>{{ copiedKey === 'ig_perm' ? 'تم نسخ الصلاحيات' : 'نسخ الصلاحيات' }}</span>
-                                </button>
-                            </div>
-                            <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-300 break-all select-all">
-                                {{ igPermissions }}
-                            </div>
-                        </div>
-
-                        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 text-[11px] text-slate-400">
-                            💡 بعد وضع المعرف والتوكن في بطاقة إنستجرام والضغط على زر الربط، سيقوم فيرتكس بفحص المعرف وجلب اسم المستخدم وتفعيل الرد الآلي فوراً.
-                        </div>
                     </div>
                 </div>
 
@@ -594,7 +494,7 @@ const closeModal = () => {
             <!-- Footer -->
             <div class="shrink-0 px-6 py-4 border-t border-slate-800 bg-slate-950/70 flex items-center justify-between">
                 <span class="text-xs text-slate-400">
-                    متجر: <span class="text-white font-bold">{{ business.name }}</span>
+                    <span class="text-white font-bold">{{ business.name?.startsWith('متجر') ? business.name : `متجر: ${business.name}` }}</span>
                 </span>
                 <button
                     type="button"

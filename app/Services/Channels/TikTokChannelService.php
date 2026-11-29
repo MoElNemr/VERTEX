@@ -10,15 +10,22 @@ use App\Models\Message;
 use App\Models\SystemSetting;
 use App\Models\TiktokAccount;
 use App\Services\AutoReplyService;
+use App\Services\Channels\Concerns\HandlesAiAutoReply;
+use App\Services\ConversationRoutingService;
+use App\Services\MediaStorageService;
 use App\Services\TikTokOAuthService;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 class TikTokChannelService implements ChannelServiceInterface
 {
+    use HandlesAiAutoReply;
+
     public function __construct(
         protected TikTokOAuthService $oauthService,
         protected AutoReplyService $autoReplyService
@@ -33,37 +40,75 @@ class TikTokChannelService implements ChannelServiceInterface
         $account = $business?->tiktokAccount;
 
         if (! $account || $account->status !== 'connected' || empty($account->access_token)) {
-            $message->update(['status' => 'failed']);
+            $errorMsg = 'حساب تيك توك غير متصل أو منتهي الصلاحية لهذا المتجر.';
+            $message->update([
+                'status' => 'failed',
+                'metadata' => array_merge($message->metadata ?? [], ['error' => $errorMsg]),
+            ]);
 
             return [
                 'status' => 'failed',
-                'error' => 'حساب تيك توك غير متصل أو منتهي الصلاحية لهذا المتجر.',
+                'error' => $errorMsg,
             ];
         }
 
         // Auto-refresh access token if expired or about to expire in < 5 minutes
-        $this->ensureValidAccessToken($account);
+        if (! $this->ensureValidAccessToken($account)) {
+            $errorMsg = 'انتهت صلاحية جلسة تيك توك وفشل تجديد التوكن. يرجى إعادة ربط الحساب.';
+            $message->update([
+                'status' => 'failed',
+                'metadata' => array_merge($message->metadata ?? [], ['error' => $errorMsg]),
+            ]);
+
+            return [
+                'status' => 'failed',
+                'error' => $errorMsg,
+            ];
+        }
 
         $contact = $conversation->contact;
         $recipientOpenId = $contact?->platform_sender_id;
 
         if (empty($recipientOpenId)) {
-            $message->update(['status' => 'failed']);
+            $errorMsg = 'معرف مستخدم تيك توك غير متوفر لهذا المحادثة.';
+            $message->update([
+                'status' => 'failed',
+                'metadata' => array_merge($message->metadata ?? [], ['error' => $errorMsg]),
+            ]);
 
             return [
                 'status' => 'failed',
-                'error' => 'معرف مستخدم تيك توك غير متوفر لهذا المحادثة.',
+                'error' => $errorMsg,
             ];
+        }
+
+        $isMockMode = config('services.channel_mock_mode') === true && app()->environment('local', 'testing');
+
+        $message->loadMissing('attachments');
+        $attachment = $message->attachments->first();
+        $payload = [
+            'recipient_open_id' => $recipientOpenId,
+            'message_type' => 'text',
+            'content' => json_encode(['text' => (string) $message->body]),
+        ];
+
+        if ($attachment && ! $attachment->is_expired && ! empty($attachment->file_path) && $attachment->file_type === 'image') {
+            $mediaUrl = str_starts_with($attachment->file_path, 'http')
+                ? $attachment->file_path
+                : (Route::has('media.signed')
+                    ? URL::temporarySignedRoute('media.signed', now()->addMinutes(15), ['attachment' => $attachment->id])
+                    : null);
+
+            if ($mediaUrl !== null) {
+                $payload['message_type'] = 'image';
+                $payload['content'] = json_encode(['image_url' => $mediaUrl, 'text' => (string) $message->body]);
+            }
         }
 
         try {
             $response = Http::withToken($account->access_token)
                 ->timeout(10)
-                ->post('https://open.tiktokapis.com/v2/business/im/message/send/', [
-                    'recipient_open_id' => $recipientOpenId,
-                    'message_type' => 'text',
-                    'content' => json_encode(['text' => $message->body]),
-                ]);
+                ->post('https://open.tiktokapis.com/v2/business/im/message/send/', $payload);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -80,15 +125,13 @@ class TikTokChannelService implements ChannelServiceInterface
                 ];
             }
 
-            // If API returned failure in mock/local test environment or sandbox
             $errorMsg = $response->json('message') ?? $response->json('error_description') ?? 'TikTok messaging API error';
             Log::warning('TikTok sendMessage API call returned error', [
                 'status' => $response->status(),
                 'body' => $response->json(),
             ]);
 
-            // Allow mock delivery in local environment when configured
-            if (config('services.tiktok.mock_fallback', false) || app()->environment('local', 'testing')) {
+            if ($isMockMode) {
                 $mockMsgId = 'tt_sim_'.uniqid();
                 $message->update([
                     'status' => 'sent',
@@ -101,7 +144,10 @@ class TikTokChannelService implements ChannelServiceInterface
                 ];
             }
 
-            $message->update(['status' => 'failed']);
+            $message->update([
+                'status' => 'failed',
+                'metadata' => array_merge($message->metadata ?? [], ['error' => $errorMsg]),
+            ]);
 
             return [
                 'status' => 'failed',
@@ -110,7 +156,7 @@ class TikTokChannelService implements ChannelServiceInterface
         } catch (Exception $e) {
             Log::error('TikTok sendMessage exception: '.$e->getMessage());
 
-            if (config('services.tiktok.mock_fallback', false) || app()->environment('local', 'testing')) {
+            if ($isMockMode) {
                 $mockMsgId = 'tt_sim_'.uniqid();
                 $message->update([
                     'status' => 'sent',
@@ -123,7 +169,10 @@ class TikTokChannelService implements ChannelServiceInterface
                 ];
             }
 
-            $message->update(['status' => 'failed']);
+            $message->update([
+                'status' => 'failed',
+                'metadata' => array_merge($message->metadata ?? [], ['error' => $e->getMessage()]),
+            ]);
 
             return [
                 'status' => 'failed',
@@ -144,6 +193,25 @@ class TikTokChannelService implements ChannelServiceInterface
             ];
         }
 
+        $challenge = $request->input('challenge') ?? $request->input('data.challenge');
+        if ($challenge !== null && $challenge !== '') {
+            return [
+                'status' => 'verified',
+                'challenge' => (string) $challenge,
+            ];
+        }
+
+        return $this->processWebhookPayload($business, $request->all());
+    }
+
+    /**
+     * Process a pre-verified TikTok webhook payload asynchronously from queue workers.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function processWebhookPayload(?Business $business, array $payload): array
+    {
+        $request = new Request($payload);
         $event = $request->input('event') ?? $request->input('type');
         $entry = $request->input('entry') ?? $request->input('data') ?? $request->all();
 
@@ -240,7 +308,7 @@ class TikTokChannelService implements ChannelServiceInterface
             ];
         }
 
-        // 4. Create Inbound Message (Direct CDN media links, zero server disk exhaustion)
+        // 4. Create Inbound Message & download remote media to private 3-day storage
         $rawType = strtolower($data['type'] ?? $data['message_type'] ?? '');
         $mediaUrl = $data['media_url'] ?? $data['url'] ?? $data['image_url'] ?? null;
         $msgType = 'text';
@@ -252,6 +320,20 @@ class TikTokChannelService implements ChannelServiceInterface
                 $msgType = 'audio';
             } elseif (str_contains($rawType, 'video')) {
                 $msgType = 'video';
+            }
+        }
+
+        $storedMedia = null;
+        if (! empty($mediaUrl)) {
+            $fallbackExt = match ($msgType) {
+                'image' => 'jpg',
+                'audio' => 'mp3',
+                'video' => 'mp4',
+                default => 'bin',
+            };
+            $storedMedia = app(MediaStorageService::class)->storeFromUrl((string) $mediaUrl, $business->id, [], $fallbackExt);
+            if ($storedMedia !== null) {
+                $msgType = $storedMedia['file_type'];
             }
         }
 
@@ -271,16 +353,19 @@ class TikTokChannelService implements ChannelServiceInterface
             'status' => 'delivered',
             'platform_message_id' => $extMsgId,
             'metadata' => [
-                'media_url' => $mediaUrl,
                 'raw_payload' => $data,
             ],
         ]);
 
-        if ($mediaUrl) {
+        if ($storedMedia !== null) {
             $inboundMessage->attachments()->create([
-                'file_path' => $mediaUrl,
-                'file_type' => $msgType,
-                'file_name' => $msgType === 'image' ? 'image.jpg' : ($msgType === 'audio' ? 'voice_note.mp3' : 'attachment'),
+                'disk' => $storedMedia['disk'],
+                'file_path' => $storedMedia['file_path'],
+                'file_type' => $storedMedia['file_type'],
+                'file_size' => $storedMedia['file_size'],
+                'file_name' => $storedMedia['file_name'],
+                'expires_at' => $storedMedia['expires_at'],
+                'is_expired' => false,
             ]);
         }
 
@@ -290,14 +375,17 @@ class TikTokChannelService implements ChannelServiceInterface
             'last_message_at' => now(),
         ]);
 
+        app(ConversationRoutingService::class)->assignRoundRobin($conversation);
+        $conversation->refresh();
+
         try {
             broadcast(new MessageSent($conversation, $inboundMessage));
         } catch (\Throwable $e) {
             Log::warning('Broadcast failed in TikTok inbound DM: '.$e->getMessage());
         }
 
-        // 5. Trigger Auto-Reply Pipeline (Static rules or Groq AI)
-        $this->autoReplyService->handleInboundDirectMessage($conversation, $inboundMessage);
+        // 5. Trigger Auto-Reply / Whisper Pipeline
+        $this->handleAiAutoReply($conversation, $text, $inboundMessage);
 
         return [
             'status' => 'processed',
@@ -335,9 +423,13 @@ class TikTokChannelService implements ChannelServiceInterface
             return ['status' => 'ignored', 'message' => 'TikTok account missing.'];
         }
 
+        $isMockMode = config('services.channel_mock_mode') === true && app()->environment('local', 'testing');
+
         // Comment reply callback
-        $publicReplySender = function (string $replyText) use ($account, $commentId): bool {
-            $this->ensureValidAccessToken($account);
+        $publicReplySender = function (string $replyText) use ($account, $commentId, $isMockMode): bool {
+            if (! $this->ensureValidAccessToken($account)) {
+                return false;
+            }
 
             try {
                 $response = Http::withToken($account->access_token)
@@ -347,21 +439,19 @@ class TikTokChannelService implements ChannelServiceInterface
                         'text' => $replyText,
                     ]);
 
-                return $response->successful() || app()->environment('local', 'testing');
+                return $response->successful() || $isMockMode;
             } catch (\Throwable $e) {
                 Log::warning('TikTok comment reply failed: '.$e->getMessage());
 
-                return app()->environment('local', 'testing');
+                return $isMockMode;
             }
         };
 
         // Optional DM reply callback
-        $privateDmSender = function (string $dmText) use ($account, $commenterId): bool {
-            if (empty($commenterId)) {
+        $privateDmSender = function (string $dmText) use ($account, $commenterId, $isMockMode): bool {
+            if (empty($commenterId) || ! $this->ensureValidAccessToken($account)) {
                 return false;
             }
-
-            $this->ensureValidAccessToken($account);
 
             try {
                 $response = Http::withToken($account->access_token)
@@ -372,7 +462,7 @@ class TikTokChannelService implements ChannelServiceInterface
                         'content' => json_encode(['text' => $dmText]),
                     ]);
 
-                return $response->successful() || app()->environment('local', 'testing');
+                return $response->successful() || $isMockMode;
             } catch (\Throwable $e) {
                 Log::warning('TikTok private DM for comment failed: '.$e->getMessage());
 
@@ -445,27 +535,59 @@ class TikTokChannelService implements ChannelServiceInterface
     /**
      * Ensure access token is active, refreshing if necessary.
      */
-    protected function ensureValidAccessToken(TiktokAccount $account): void
+    protected function ensureValidAccessToken(TiktokAccount $account): bool
     {
-        if ($account->token_expires_at && $account->token_expires_at->subMinutes(5)->isPast()) {
-            if (! empty($account->refresh_token)) {
-                try {
-                    $tokenData = $this->oauthService->refreshToken($account->refresh_token);
-                    $newAccess = $tokenData['access_token'] ?? null;
-                    $newRefresh = $tokenData['refresh_token'] ?? $account->refresh_token;
-                    $expiresIn = (int) ($tokenData['expires_in'] ?? 86400);
+        if (! $account->token_expires_at || ! $account->token_expires_at->copy()->subMinutes(5)->isPast()) {
+            return true;
+        }
 
-                    if ($newAccess) {
-                        $account->update([
-                            'access_token' => $newAccess,
-                            'refresh_token' => $newRefresh,
-                            'token_expires_at' => Carbon::now()->addSeconds($expiresIn),
-                        ]);
-                    }
-                } catch (\Throwable $e) {
-                    Log::warning('Automatic TikTok token refresh failed: '.$e->getMessage());
-                }
+        if (empty($account->refresh_token)) {
+            if ($account->token_expires_at->isPast()) {
+                Log::warning('TikTok access token expired and no refresh token is available; disconnecting.', [
+                    'business_id' => $account->business_id,
+                    'tiktok_account_id' => $account->id,
+                ]);
+                $account->update(['status' => 'disconnected']);
+
+                return false;
             }
+
+            return true;
+        }
+
+        try {
+            $tokenData = $this->oauthService->refreshToken($account->refresh_token);
+            $newAccess = $tokenData['access_token'] ?? null;
+            $newRefresh = $tokenData['refresh_token'] ?? $account->refresh_token;
+            $expiresIn = (int) ($tokenData['expires_in'] ?? 86400);
+
+            if (! $newAccess) {
+                Log::error('TikTok token refresh returned empty access_token; disconnecting.', [
+                    'business_id' => $account->business_id,
+                    'tiktok_account_id' => $account->id,
+                ]);
+                $account->update(['status' => 'disconnected']);
+
+                return false;
+            }
+
+            $account->update([
+                'access_token' => $newAccess,
+                'refresh_token' => $newRefresh,
+                'token_expires_at' => Carbon::now()->addSeconds($expiresIn),
+                'status' => 'connected',
+            ]);
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::error('Automatic TikTok token refresh failed; marking account disconnected.', [
+                'business_id' => $account->business_id,
+                'tiktok_account_id' => $account->id,
+                'error' => $e->getMessage(),
+            ]);
+            $account->update(['status' => 'disconnected']);
+
+            return false;
         }
     }
 }

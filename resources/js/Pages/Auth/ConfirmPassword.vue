@@ -19,20 +19,19 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Confirm Password" />
+        <Head title="تأكيد كلمة المرور" />
 
-        <div class="mb-4 text-sm text-gray-600 dark:text-gray-400">
-            This is a secure area of the application. Please confirm your
-            password before continuing.
+        <div class="mb-4 text-xs text-slate-300 leading-relaxed">
+            هذه منطقة محمية في النظام. يرجى تأكيد كلمة المرور للمتابعة.
         </div>
 
-        <form @submit.prevent="submit">
+        <form @submit.prevent="submit" class="space-y-4">
             <div>
-                <InputLabel for="password" value="Password" />
+                <InputLabel for="password" value="كلمة المرور" class="!text-slate-300 !text-xs" />
                 <TextInput
                     id="password"
                     type="password"
-                    class="mt-1 block w-full"
+                    class="mt-1.5 block w-full !bg-slate-950 !border-slate-800 !text-white rounded-xl text-xs"
                     v-model="form.password"
                     required
                     autocomplete="current-password"
@@ -41,13 +40,13 @@ const submit = () => {
                 <InputError class="mt-2" :message="form.errors.password" />
             </div>
 
-            <div class="mt-4 flex justify-end">
+            <div class="flex justify-end">
                 <PrimaryButton
-                    class="ms-4"
+                    class="!bg-blue-600 hover:!bg-blue-500 !rounded-xl !text-xs"
                     :class="{ 'opacity-25': form.processing }"
                     :disabled="form.processing"
                 >
-                    Confirm
+                    تأكيد
                 </PrimaryButton>
             </div>
         </form>

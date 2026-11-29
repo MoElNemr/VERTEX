@@ -38,6 +38,8 @@ class MetaOAuthServiceTest extends TestCase
         $this->assertStringContainsString('client_id=test_app_id_123', $url);
         $this->assertStringContainsString('state='.$state, $url);
         $this->assertStringContainsString('response_type=code', $url);
+        $this->assertStringContainsString('auth_type=rerequest', $url);
+        $this->assertStringNotContainsString('pages_manage_posts', $url);
 
         // Verify all 8 permission scopes contract
         $requiredScopes = [
@@ -54,6 +56,9 @@ class MetaOAuthServiceTest extends TestCase
         foreach ($requiredScopes as $scope) {
             $this->assertStringContainsString($scope, $url);
         }
+
+        $loginUrl = $this->service->getAuthorizationUrl($state, null, MetaOAuthService::LOGIN_SCOPES, false);
+        $this->assertStringNotContainsString('auth_type=rerequest', $loginUrl);
     }
 
     public function test_get_scopes_returns_custom_scopes_when_configured(): void

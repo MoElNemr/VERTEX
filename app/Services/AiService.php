@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Models\BusinessAiSetting;
 use App\Models\Conversation;
 use App\Models\SystemSetting;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * خدمة التفاعل مع الذكاء الاصطناعي عبر GROQ Cloud API مركزياً
@@ -21,45 +23,112 @@ class AiService
     }
 
     /**
-     * Generate a suggested reply for the agent.
+     * Generate a suggested reply for the agent using the latest 15 messages.
      */
     public function suggestReply(Conversation $conversation, BusinessAiSetting $setting): ?string
     {
-        $messages = $conversation->messages()->oldest()->limit(20)->get();
+        $messages = $conversation->messages()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get()
+            ->reverse()
+            ->values();
+
         $history = $this->buildHistory($messages, $setting);
         $history[] = ['role' => 'user', 'content' => 'اقترح ردًا مناسبًا للوكيل للرسالة الأخيرة من العميل. أجب بالرد فقط دون شرح.'];
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model, $setting->api_key);
+        return $this->callGroq($history, $model);
     }
 
     /**
-     * Summarize a conversation.
+     * Summarize a conversation (capped to the latest 60 messages to avoid token overflow).
      */
     public function summarize(Conversation $conversation, BusinessAiSetting $setting): ?string
     {
-        $messages = $conversation->messages()->oldest()->get();
+        $messages = $conversation->messages()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(60)
+            ->get()
+            ->reverse()
+            ->values();
+
         $history = $this->buildHistory($messages, $setting);
         $history[] = ['role' => 'user', 'content' => 'لخص هذه المحادثة في فقرة قصيرة تشمل المشكلة والحل المقترح.'];
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model, $setting->api_key);
+        return $this->callGroq($history, $model);
     }
 
     /**
-     * Generate an auto-reply for an inbound message.
+     * Generate an auto-reply for an inbound message using the latest 15 messages without duplicating trailing customer messages.
      */
-    public function autoReply(Conversation $conversation, BusinessAiSetting $setting, string $inboundMessage): ?string
+    public function autoReply(Conversation $conversation, BusinessAiSetting $setting, ?string $inboundMessage = null): ?string
     {
-        $messages = $conversation->messages()->oldest()->limit(10)->get();
+        $messages = $conversation->messages()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get()
+            ->reverse()
+            ->values();
+
         $history = $this->buildHistory($messages, $setting);
-        $history[] = ['role' => 'user', 'content' => $inboundMessage];
+
+        $trimmedInbound = trim((string) ($inboundMessage ?? ''));
+        if ($trimmedInbound !== '' && ! $this->trailingMessagesCoverInbound($messages, $trimmedInbound)) {
+            $history[] = ['role' => 'user', 'content' => $trimmedInbound];
+        }
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model, $setting->api_key);
+        return $this->callGroq($history, $model);
+    }
+
+    /**
+     * Transcribe a stored voice note or audio file using Groq Whisper (whisper-large-v3-turbo).
+     */
+    public function transcribeAudio(string $filePath, string $disk = 'local'): ?string
+    {
+        $resolvedKey = $this->resolveCentralGroqKey();
+        if ($resolvedKey === null) {
+            return null;
+        }
+
+        try {
+            $contents = Storage::disk($disk)->exists($filePath)
+                ? Storage::disk($disk)->get($filePath)
+                : (is_file($filePath) ? file_get_contents($filePath) : null);
+
+            if ($contents === null || $contents === false || $contents === '') {
+                Log::warning('Audio transcription skipped: file missing or empty.', ['file_path' => $filePath]);
+
+                return null;
+            }
+
+            $response = Http::withToken($resolvedKey)
+                ->timeout(30)
+                ->attach('file', $contents, basename($filePath) ?: 'voice_note.ogg')
+                ->post(rtrim($this->apiUrl, '/').'/audio/transcriptions', [
+                    'model' => 'whisper-large-v3-turbo',
+                ]);
+
+            if ($response->successful()) {
+                $text = trim((string) $response->json('text', ''));
+
+                return $text !== '' ? $text : null;
+            }
+
+            Log::warning('Groq Whisper transcription error: '.$response->body());
+        } catch (\Throwable $e) {
+            Log::error('Groq Whisper service error: '.$e->getMessage());
+        }
+
+        return null;
     }
 
     /**
@@ -88,25 +157,65 @@ class AiService
         return $this->callGroq($messages, $model);
     }
 
-    protected function buildHistory($messages, BusinessAiSetting $setting): array
+    protected function buildHistory(Collection $messages, BusinessAiSetting $setting): array
     {
         $system = $setting->ai_personality ?: 'أنت مساعد دعم عملاء مفيد ومهذب.';
         if ($setting->ai_instructions) {
             $system .= "\n".$setting->ai_instructions;
         }
+
         $history = [['role' => 'system', 'content' => $system]];
         foreach ($messages as $msg) {
+            $content = (string) $msg->body;
+            $transcript = $msg->metadata['transcript'] ?? null;
+            if ($msg->type === 'audio' && is_string($transcript) && trim($transcript) !== '') {
+                $content = trim($transcript);
+            }
+
             $history[] = [
                 'role' => in_array($msg->sender_type, ['agent', 'bot'], true) ? 'assistant' : 'user',
-                'content' => $msg->body,
+                'content' => $content,
             ];
         }
 
         return $history;
     }
 
+    protected function trailingMessagesCoverInbound(Collection $messages, string $trimmedInbound): bool
+    {
+        if ($messages->isEmpty()) {
+            return false;
+        }
+
+        $trailingTexts = [];
+        for ($i = $messages->count() - 1; $i >= 0; $i--) {
+            $msg = $messages->get($i);
+            if ($msg->sender_type !== 'contact') {
+                break;
+            }
+
+            $text = $msg->type === 'audio' && ! empty($msg->metadata['transcript'])
+                ? trim((string) $msg->metadata['transcript'])
+                : trim((string) $msg->body);
+
+            if ($text !== '') {
+                array_unshift($trailingTexts, $text);
+            }
+        }
+
+        if ($trailingTexts === []) {
+            return false;
+        }
+
+        if (end($trailingTexts) === $trimmedInbound) {
+            return true;
+        }
+
+        return implode("\n", $trailingTexts) === $trimmedInbound;
+    }
+
     /**
-     * Map model identifier to supported Groq model names.
+     * Map legacy/deprecated model identifiers to active Groq models.
      */
     protected function mapModel(string $model): string
     {
@@ -116,36 +225,24 @@ class AiService
             'gpt-4-turbo' => 'llama-3.3-70b-versatile',
             'claude-3-5-sonnet' => 'llama-3.3-70b-versatile',
             'gemini-1.5-flash' => 'llama-3.1-8b-instant',
+            'mixtral-8x7b-32768' => 'llama-3.3-70b-versatile',
+            'gemma2-9b-it' => 'llama-3.1-8b-instant',
         ];
 
         return $map[$model] ?? $model;
     }
 
     /**
-     * Call Groq Cloud API directly.
+     * Call Groq Cloud API directly using the centralized Super Admin configuration.
      */
-    public function callGroq(array $messages, string $model = 'llama-3.3-70b-versatile', ?string $apiKey = null): ?string
+    public function callGroq(array $messages, string $model = 'llama-3.3-70b-versatile'): ?string
     {
-        // 1. Check global master switch
-        if (! (bool) SystemSetting::get('groq_enabled', true)) {
-            Log::info('AI request skipped: Groq AI is disabled globally in Super Admin settings.');
-
+        $resolvedKey = $this->resolveCentralGroqKey();
+        if ($resolvedKey === null) {
             return null;
         }
 
-        // 2. Resolve API key (Centralized Groq key prioritized)
-        $resolvedKey = trim((string) ($apiKey ?? ''));
-        if (empty($resolvedKey)) {
-            $resolvedKey = trim((string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key') ?: env('GROQ_API_KEY', '')));
-        }
-
-        if (empty($resolvedKey)) {
-            Log::warning('AI request blocked: No GROQ API key configured in Super Admin settings.');
-
-            return null;
-        }
-
-        $resolvedModel = $this->mapModel($model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile'));
+        $resolvedModel = $this->mapModel($model ?: (string) SystemSetting::get('groq_model', 'llama-3.3-70b-versatile'));
 
         try {
             $response = Http::withToken($resolvedKey)
@@ -169,11 +266,21 @@ class AiService
         return null;
     }
 
-    /**
-     * Backward compatibility helper.
-     */
-    protected function callOpenAI(array $messages, string $model = 'llama-3.3-70b-versatile'): ?string
+    protected function resolveCentralGroqKey(): ?string
     {
-        return $this->callGroq($messages, $model);
+        if (! filter_var(SystemSetting::get('groq_enabled', true), FILTER_VALIDATE_BOOLEAN)) {
+            Log::info('AI request skipped: Groq AI is disabled globally in Super Admin settings.');
+
+            return null;
+        }
+
+        $resolvedKey = trim((string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key') ?: env('GROQ_API_KEY', '')));
+        if ($resolvedKey === '') {
+            Log::warning('AI request blocked: No GROQ API key configured in Super Admin settings.');
+
+            return null;
+        }
+
+        return $resolvedKey;
     }
 }

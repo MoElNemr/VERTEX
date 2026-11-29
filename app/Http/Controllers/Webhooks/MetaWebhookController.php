@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessInboundWebhookJob;
 use App\Models\Business;
 use App\Models\SystemSetting;
 use App\Services\Channels\MetaChannelService;
@@ -39,7 +40,7 @@ class MetaWebhookController extends Controller
     }
 
     /**
-     * Handle incoming Meta webhook events (POST) for Facebook and Instagram.
+     * Verify Meta webhook signature and dispatch asynchronous processing job immediately.
      */
     public function handle(Request $request, ?Business $business = null): Response|JsonResponse
     {
@@ -67,10 +68,10 @@ class MetaWebhookController extends Controller
             return response('Invalid signature', 403);
         }
 
-        $result = $this->metaService->handleWebhook($business, $request);
+        ProcessInboundWebhookJob::dispatch('meta', $business?->id, $request->all());
 
         if ($request->expectsJson()) {
-            return response()->json($result);
+            return response()->json(['status' => 'success', 'queued' => true]);
         }
 
         return response('EVENT_RECEIVED', 200);

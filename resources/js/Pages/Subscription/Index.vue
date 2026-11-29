@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed } from 'vue';
+import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import {
     Sparkles, Check, Zap, CreditCard, ShieldCheck, Clock,
-    AlertCircle, Copy, ExternalLink, RefreshCw, CheckCircle2, ArrowUpRight
+    AlertCircle, Copy, ExternalLink, RefreshCw, CheckCircle2, ArrowUpRight, X
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -32,6 +33,8 @@ const isCheckingOut = ref(false);
 const activeChargeModal = ref(null);
 const isSimulating = ref(false);
 const copiedCode = ref(false);
+const errorBanner = ref('');
+const successBanner = ref('');
 
 // Check if flash pending charge exists
 if (page.props.flash?.pendingCharge) {
@@ -46,28 +49,22 @@ const selectBillingCycle = (cycle) => {
 
 const initiateCheckout = async (plan) => {
     isCheckingOut.value = true;
+    errorBanner.value = '';
+    successBanner.value = '';
     try {
-        const response = await fetch(route('subscription.checkout'), {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                'Accept': 'application/json',
-            },
-            body: JSON.stringify({
-                plan_id: plan.id,
-                billing_cycle: billingCycle.value,
-            }),
+        const res = await axios.post(route('subscription.checkout'), {
+            plan_id: plan.id,
+            billing_cycle: billingCycle.value,
         });
 
-        const data = await response.json();
+        const data = res.data || {};
         if (data.status === 'success' && data.charge) {
             activeChargeModal.value = data.charge;
         } else {
-            alert(data.message || 'حدث خطأ أثناء تجهيز طلب الدفع.');
+            errorBanner.value = data.message || 'حدث خطأ أثناء تجهيز طلب الدفع.';
         }
     } catch (e) {
-        alert('تعذر الاتصال بخادم الدفع. حاول مرة أخرى.');
+        errorBanner.value = e.response?.data?.message || 'تعذر الاتصال بخادم الدفع. حاول مرة أخرى.';
     } finally {
         isCheckingOut.value = false;
     }
@@ -77,34 +74,28 @@ const copyReferenceCode = () => {
     if (!activeChargeModal.value?.fawry_reference_number) return;
     navigator.clipboard.writeText(activeChargeModal.value.fawry_reference_number);
     copiedCode.value = true;
-    setTimeout(() => { copiedCode.value = false; }, 2000);
+    setTimeout(() => { copiedCode.value = false; }, 2500);
 };
 
 const simulatePayment = async () => {
     if (!activeChargeModal.value?.reference_number) return;
     isSimulating.value = true;
+    errorBanner.value = '';
     try {
-        const response = await fetch(route('subscription.simulate'), {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                'Accept': 'application/json',
-            },
-            body: JSON.stringify({
-                reference_number: activeChargeModal.value.reference_number,
-            }),
+        const res = await axios.post(route('subscription.simulate'), {
+            reference_number: activeChargeModal.value.reference_number,
         });
 
-        const data = await response.json();
+        const data = res.data || {};
         if (data.status === 'success') {
             activeChargeModal.value = null;
-            router.reload({ only: ['activeSubscription', 'recentTransactions'] });
+            successBanner.value = 'تم تفعيل الاشتراك وتأكيد السداد بنجاح!';
+            router.reload({ only: ['activeSubscription', 'recentTransactions', 'subscription_state', 'message_quota', 'has_ai'] });
         } else {
-            alert(data.message || 'فشلت عملية المحاكاة.');
+            errorBanner.value = data.message || 'فشلت عملية المحاكاة.';
         }
     } catch (e) {
-        alert('حدث خطأ أثناء محاكاة السداد.');
+        errorBanner.value = e.response?.data?.message || 'حدث خطأ أثناء محاكاة السداد.';
     } finally {
         isSimulating.value = false;
     }
@@ -116,6 +107,32 @@ const simulatePayment = async () => {
         <Head title="إدارة الاشتراكات وباقات التسعير - Vertex" />
 
         <div class="max-w-6xl mx-auto space-y-6">
+            <!-- Inline Status / Error Feedback Banner -->
+            <div
+                v-if="errorBanner"
+                class="p-4 rounded-2xl bg-red-950/70 border border-red-700/70 text-red-200 text-xs font-semibold flex items-center justify-between gap-3"
+            >
+                <div class="flex items-center gap-2">
+                    <AlertCircle class="w-4 h-4 text-red-400 shrink-0" />
+                    <span>{{ errorBanner }}</span>
+                </div>
+                <button type="button" @click="errorBanner = ''" class="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
+                    <X class="w-4 h-4" />
+                </button>
+            </div>
+            <div
+                v-if="successBanner"
+                class="p-4 rounded-2xl bg-emerald-950/70 border border-emerald-700/70 text-emerald-200 text-xs font-semibold flex items-center justify-between gap-3"
+            >
+                <div class="flex items-center gap-2">
+                    <CheckCircle2 class="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>{{ successBanner }}</span>
+                </div>
+                <button type="button" @click="successBanner = ''" class="p-1 rounded-lg hover:bg-white/10 cursor-pointer">
+                    <X class="w-4 h-4" />
+                </button>
+            </div>
+
             <!-- Header Banner -->
             <div class="p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-blue-950/40 to-slate-900 border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div class="space-y-1">
@@ -135,23 +152,23 @@ const simulatePayment = async () => {
                     <div class="text-sm font-black text-white flex items-center gap-2">
                         <span class="w-2 h-2 rounded-full" :class="activeSubscription?.status === 'active' ? 'bg-emerald-400' : (activeSubscription?.status === 'trial' ? 'bg-blue-400' : 'bg-rose-400')"></span>
                         <span>{{ currentPlan?.name || 'حساب غير مفعل' }}</span>
-                        <span v-if="activeSubscription" class="text-[10px] px-1.5 py-0.2 rounded font-mono" :class="activeSubscription.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-300'">
+                        <span v-if="activeSubscription" class="text-[10px] px-1.5 py-0.5 rounded font-mono" :class="activeSubscription.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-blue-500/20 text-blue-300'">
                             {{ activeSubscription.status === 'active' ? 'نشطة' : 'فترة تجريبية' }}
                         </span>
-                        <span v-else class="text-[10px] px-1.5 py-0.2 rounded font-mono bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                        <span v-else class="text-[10px] px-1.5 py-0.5 rounded font-mono bg-rose-500/20 text-rose-400 border border-rose-500/30">
                             بانتظار السداد والتفعيل
                         </span>
                     </div>
                     <div v-if="activeSubscription" class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3 text-[11px]">
                         <span class="text-slate-400">استهلاك الرسائل:</span>
-                        <span class="font-mono font-bold text-emerald-400">
-                            {{ Number(activeSubscription.messages_used ?? 0).toLocaleString() }} / {{ Number(activeSubscription.messages_limit ?? currentPlan?.monthly_message_quota ?? 1000).toLocaleString() }}
+                        <span class="font-mono font-bold text-emerald-400" dir="ltr">
+                            {{ Number(activeSubscription.messages_used ?? 0).toLocaleString() }} / {{ activeSubscription.messages_limit !== null && activeSubscription.messages_limit !== undefined ? Number(activeSubscription.messages_limit).toLocaleString() : (currentPlan?.monthly_message_quota !== null && currentPlan?.monthly_message_quota !== undefined ? Number(currentPlan.monthly_message_quota).toLocaleString() : '∞') }}
                         </span>
                     </div>
                     <div v-if="activeSubscription" class="mt-1 flex items-center justify-between gap-3 text-[11px]">
                         <span class="text-slate-400">استهلاك الذكاء الاصطناعي:</span>
-                        <span class="font-mono font-bold text-purple-400">
-                            {{ Number(activeSubscription.ai_messages_used ?? 0).toLocaleString() }} / {{ activeSubscription.ai_messages_limit !== null && activeSubscription.ai_messages_limit !== undefined ? Number(activeSubscription.ai_messages_limit).toLocaleString() : 'غير محدود' }}
+                        <span class="font-mono font-bold text-purple-400" dir="ltr">
+                            {{ Number(activeSubscription.ai_messages_used ?? 0).toLocaleString() }} / {{ activeSubscription.ai_messages_limit !== null && activeSubscription.ai_messages_limit !== undefined ? Number(activeSubscription.ai_messages_limit).toLocaleString() : '∞' }}
                         </span>
                     </div>
                     <span v-if="activeSubscription?.ends_at" class="text-[10px] text-slate-400 mt-1 block">
@@ -182,13 +199,16 @@ const simulatePayment = async () => {
                         :class="billingCycle === 'yearly' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'"
                     >
                         <span>دفع سنوي</span>
-                        <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400">وفر شهرين</span>
+                        <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">وفر شهرين</span>
                     </button>
                 </div>
             </div>
 
             <!-- Available Plans Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div
+                class="grid grid-cols-1 gap-5"
+                :class="plans.length === 2 ? 'md:grid-cols-2 max-w-4xl mx-auto' : 'md:grid-cols-3'"
+            >
                 <div
                     v-for="plan in plans"
                     :key="plan.id"
@@ -205,7 +225,7 @@ const simulatePayment = async () => {
                     <div class="space-y-4">
                         <div>
                             <h3 class="font-bold text-base text-white">{{ plan.name }}</h3>
-                            <p class="text-xs text-slate-400 mt-1 line-clamp-2">
+                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
                                 {{ plan.description || 'أتمتة الردود الذكية وتوحيد كافة قنوات التواصل وصندوق وارد موحد' }}
                             </p>
                         </div>
@@ -219,7 +239,9 @@ const simulatePayment = async () => {
                         <ul class="space-y-2 text-xs text-slate-300 pt-2 border-t border-slate-800">
                             <li class="flex items-center gap-2">
                                 <Check class="w-4 h-4 text-emerald-400 shrink-0" />
-                                <span>{{ (plan.monthly_message_quota ?? 1000).toLocaleString() }} رسالة اعتيادية شهرياً</span>
+                                <span>
+                                    {{ plan.monthly_message_quota !== null && plan.monthly_message_quota !== undefined ? Number(plan.monthly_message_quota).toLocaleString() + ' رسالة اعتيادية شهرياً' : 'رسائل اعتيادية غير محدودة' }}
+                                </span>
                             </li>
                             <li class="flex items-center gap-2">
                                 <Sparkles class="w-4 h-4 text-purple-400 shrink-0" />
@@ -264,7 +286,7 @@ const simulatePayment = async () => {
                             class="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/20 transition disabled:opacity-50"
                         >
                             <CreditCard class="w-4 h-4" />
-                            <span>ترقية الباقة عبر فوري (Fawry)</span>
+                            <span>{{ currentPlan && Number(plan.price_monthly) < Number(currentPlan.price_monthly) ? 'التبديل لهذه الباقة عبر فوري (Fawry)' : 'ترقية الباقة عبر فوري (Fawry)' }}</span>
                         </button>
                     </div>
                 </div>

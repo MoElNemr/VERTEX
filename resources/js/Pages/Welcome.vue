@@ -143,7 +143,7 @@ const faqs = [
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 border border-slate-800 text-slate-300 mb-6 shadow-md hover:border-slate-700 transition">
                 <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
                 <span>الجيل الجديد لأتمتة خدمة العملاء والمحادثات الموحدة</span>
-                <span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-blue-500/20 text-blue-400 font-bold">v2.4</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/20 text-blue-400 font-bold">v2.4</span>
             </div>
 
             <!-- Main Headline -->
@@ -169,7 +169,7 @@ const faqs = [
 
                 <Link
                     :href="route('login')"
-                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-850 text-slate-200 border border-slate-800 font-bold text-sm transition"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 font-bold text-sm transition"
                 >
                     <span>دخول أصحاب المتاجر</span>
                 </Link>
@@ -187,7 +187,7 @@ const faqs = [
                 </span>
                 <span class="flex items-center gap-1.5">
                     <CheckCircle2 class="w-4 h-4 text-emerald-400" />
-                    <span>حماية مدمجة ضد حظر الواتساب</span>
+                    <span>5 منصات تواصل موحدة</span>
                 </span>
             </div>
 
@@ -195,42 +195,42 @@ const faqs = [
             <!-- 3. INTERACTIVE HERO DASHBOARD PREVIEW      -->
             <!-- ========================================== -->
             <div class="mt-14 relative max-w-5xl mx-auto rounded-2xl bg-gradient-to-b from-slate-900 to-slate-950 border border-slate-800 p-2 sm:p-4 shadow-2xl shadow-blue-950/40">
-                <div class="rounded-xl bg-slate-950 border border-slate-850 p-4 sm:p-6 space-y-5 text-start">
+                <div class="rounded-xl bg-slate-950 border border-slate-800 p-4 sm:p-6 space-y-5 text-start">
                     <!-- Top Browser Bar -->
-                    <div class="flex items-center justify-between pb-4 border-b border-slate-850">
-                        <div class="flex items-center gap-2">
-                            <span class="w-3 h-3 rounded-full bg-rose-500/80"></span>
-                            <span class="w-3 h-3 rounded-full bg-amber-500/80"></span>
-                            <span class="w-3 h-3 rounded-full bg-emerald-500/80"></span>
-                            <span class="text-[11px] font-mono text-slate-500 ms-2">app.vertex.cloud/dashboard</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-800">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-rose-500/80 shrink-0"></span>
+                            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-amber-500/80 shrink-0"></span>
+                            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500/80 shrink-0"></span>
+                            <span class="text-[10px] sm:text-[11px] font-mono text-slate-500 ms-1.5 truncate">app.vertex.cloud/dashboard</span>
                         </div>
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span class="text-[10px] font-mono font-bold text-emerald-400">All Systems Operational</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+                            <span class="text-[10px] font-mono font-bold text-emerald-400 whitespace-nowrap">All Systems Operational</span>
                         </div>
                     </div>
 
                     <!-- Bento Preview Grid -->
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                         <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                            <span class="text-[11px] text-slate-400 block mb-1">عائد الاستثمار (ROI)</span>
-                            <span class="text-xl font-black text-emerald-400 block">+340%</span>
-                            <span class="text-[10px] text-slate-500 mt-0.5 block">مقارنة بالإعلانات التقليدية</span>
+                            <span class="text-[11px] text-slate-400 block mb-1">سرعة الاستجابة</span>
+                            <span class="text-xl font-black text-emerald-400 block">فورية</span>
+                            <span class="text-[10px] text-slate-500 mt-0.5 block">تحديثات Realtime عبر Reverb</span>
                         </div>
                         <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
                             <span class="text-[11px] text-slate-400 block mb-1">الرسائل الموجهة</span>
                             <span class="text-xl font-black text-white block">14,250</span>
-                            <span class="text-[10px] text-blue-400 mt-0.5 block">نسبة وصول 99.8%</span>
+                            <span class="text-[10px] text-blue-400 mt-0.5 block">صندوق وارد موحد وسريع</span>
                         </div>
                         <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
                             <span class="text-[11px] text-slate-400 block mb-1">القنوات المتصلة</span>
-                            <span class="text-xl font-black text-blue-400 block">4 قنوات</span>
-                            <span class="text-[10px] text-slate-500 mt-0.5 block">WA • TG • FB • IG</span>
+                            <span class="text-xl font-black text-blue-400 block">5 قنوات</span>
+                            <span class="text-[10px] text-slate-500 mt-0.5 block">WA • TG • FB • IG • TT</span>
                         </div>
                         <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                            <span class="text-[11px] text-slate-400 block mb-1">نسبة الحظر</span>
-                            <span class="text-xl font-black text-emerald-400 block">0.0%</span>
-                            <span class="text-[10px] text-slate-500 mt-0.5 block">Anti-Ban Queue Engine</span>
+                            <span class="text-[11px] text-slate-400 block mb-1">محرك الذكاء الاصطناعي</span>
+                            <span class="text-xl font-black text-emerald-400 block">Groq AI</span>
+                            <span class="text-[10px] text-slate-500 mt-0.5 block">ردود ذكية + تلخيص فوري</span>
                         </div>
                     </div>
 
@@ -259,12 +259,12 @@ const faqs = [
         <section id="channels" class="py-16 bg-slate-900/50 border-y border-slate-800/80">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
                 <span class="text-xs font-mono font-bold text-blue-400 uppercase tracking-wider block mb-2">تكامل شامل</span>
-                <h2 class="text-2xl sm:text-3xl font-black text-white">4 منصات رئيسية في شاشة واحدة</h2>
+                <h2 class="text-2xl sm:text-3xl font-black text-white">5 منصات رئيسية في شاشة واحدة</h2>
                 <p class="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto mt-2">
                     تواصل مع عملائك أينما كانوا دون تشتت بين التطبيقات واللوحات المختلفة
                 </p>
 
-                <div class="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                     <!-- WhatsApp -->
                     <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/40 transition text-start space-y-3">
                         <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
@@ -294,7 +294,7 @@ const faqs = [
                         </div>
                         <h3 class="font-bold text-sm text-white">فيسبوك ماسنجر</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            ربط صفحات فيسبوك والرد الفوري على رسائل العملاء، وتوزيع استفسارات الإعلانات الممولة على الوكلاء.
+                            ربط صفحات فيسبوك بضغطة زر عبر Meta OAuth والرد الفوري على الرسائل وتعليقات الإعلانات.
                         </p>
                     </div>
 
@@ -306,6 +306,17 @@ const faqs = [
                         <h3 class="font-bold text-sm text-white">إنستجرام دايركت</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
                             إدارة الرسائل المباشرة والاستفسارات على المنشورات والقصص، وتحويل المتابعين إلى مبيعات مؤكدة.
+                        </p>
+                    </div>
+
+                    <!-- TikTok Business -->
+                    <div class="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/40 transition text-start space-y-3 sm:col-span-2 lg:col-span-1">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
+                            <Zap class="w-5 h-5" />
+                        </div>
+                        <h3 class="font-bold text-sm text-white">تيك توك للأعمال</h3>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            ربط رسمي عبر TikTok OAuth v2 لمتابعة رسائل العملاء والرد التلقائي على تعليقات الفيديوهات.
                         </p>
                     </div>
                 </div>
@@ -334,7 +345,7 @@ const faqs = [
                     </div>
                     <h3 class="text-lg font-bold text-white">صندوق الوارد الموحد (Omnichannel Inbox)</h3>
                     <p class="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-xl">
-                        لا داعي لفتح أربعة تطبيقات ومتابعة الرسائل بشكل مشتت. يجمع لك Vertex كافة المحادثات الواردة من واتساب، تيليجرام، فيسبوك، وإنستجرام في شاشة واحدة منظمة مع تصنيف الحالات، إسناد الوكلاء، وتحديثات Realtime فورية.
+                        لا داعي لفتح خمسة تطبيقات ومتابعة الرسائل بشكل مشتت. يجمع لك Vertex كافة المحادثات الواردة من واتساب، تيليجرام، فيسبوك، إنستجرام، وتيك توك في شاشة واحدة منظمة مع تصنيف الحالات، إسناد الوكلاء، وتحديثات Realtime فورية.
                     </p>
                     <div class="pt-2 flex flex-wrap gap-2 text-[11px] font-semibold text-slate-300">
                         <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800">✓ تصنيف المحادثات (مفتوحة، مغلقة، معلقة)</span>
@@ -343,17 +354,17 @@ const faqs = [
                     </div>
                 </div>
 
-                <!-- Feature 2: Anti-Ban Queue Engine (Col span 1) -->
+                <!-- Feature 2: Queue Engine (Col span 1) -->
                 <div class="p-6 sm:p-8 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4">
                     <div class="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
                         <ShieldCheck class="w-6 h-6" />
                     </div>
-                    <h3 class="text-lg font-bold text-white">حماية حظر الواتساب (Anti-Ban)</h3>
+                    <h3 class="text-lg font-bold text-white">معالجة سريعة وموثوقة للرسائل</h3>
                     <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                        خوارزمية ذكية تعالج الرسائل داخل طوابير مهام (Queue Jobs) مع فترات تأخير عشوائية (Jitter) وتوزيع زمني يحمي خطوطك من أي عقوبات أو حظر من خوادم ميتا.
+                        تنظيم إرسال الرسائل عبر طوابير معالجة متزامنة وتوزيع منضبط لكل جلسة واتساب لضمان استقرار الاتصال وسرعة التسليم.
                     </p>
                     <div class="text-[11px] font-mono text-emerald-400 font-bold">
-                        Delay: 10s (±3s Random Jitter)
+                        Realtime Queue Processing
                     </div>
                 </div>
 
@@ -408,7 +419,7 @@ const faqs = [
                         </div>
                         <h3 class="font-bold text-sm text-white">أنشئ حسابك واربط قنواتك</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            امسح الـ QR Code لربط واتساب وأدخل توكن تيليجرام وميتا في واجهة تحكم موحدة وسهلة.
+                            امسح الـ QR Code لربط واتساب، أدخل توكن تيليجرام، واربط فيسبوك وإنستجرام وتيك توك بضغطة زر عبر OAuth 2.0.
                         </p>
                     </div>
 
@@ -453,7 +464,7 @@ const faqs = [
                         <p class="text-xs text-slate-400 mt-1">للمتاجر الناشئة وأصحاب المشاريع الفردية</p>
                     </div>
                     <div class="text-3xl font-black text-white">
-                        $29 <span class="text-xs font-normal text-slate-400">/ شهرياً</span>
+                        290 <span class="text-xs font-normal text-slate-400">ج.م / شهرياً</span>
                     </div>
                     <ul class="space-y-2.5 text-xs text-slate-300">
                         <li class="flex items-center gap-2">
@@ -475,7 +486,7 @@ const faqs = [
                     </ul>
                     <Link
                         :href="route('register')"
-                        class="block w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-white font-bold text-xs text-center transition"
+                        class="block w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs text-center transition"
                     >
                         ابدأ الآن
                     </Link>
@@ -491,7 +502,7 @@ const faqs = [
                         <p class="text-xs text-slate-400 mt-1">للمتاجر السريعة النمو التي تريد أقصى نتائج</p>
                     </div>
                     <div class="text-3xl font-black text-white">
-                        $79 <span class="text-xs font-normal text-slate-400">/ شهرياً</span>
+                        790 <span class="text-xs font-normal text-slate-400">ج.م / شهرياً</span>
                     </div>
                     <ul class="space-y-2.5 text-xs text-slate-200">
                         <li class="flex items-center gap-2">
@@ -530,7 +541,7 @@ const faqs = [
                         <p class="text-xs text-slate-400 mt-1">للوكالات الإعلانية وكبار التجار والشركات</p>
                     </div>
                     <div class="text-3xl font-black text-white">
-                        $199 <span class="text-xs font-normal text-slate-400">/ شهرياً</span>
+                        1,990 <span class="text-xs font-normal text-slate-400">ج.م / شهرياً</span>
                     </div>
                     <ul class="space-y-2.5 text-xs text-slate-300">
                         <li class="flex items-center gap-2">
@@ -552,7 +563,7 @@ const faqs = [
                     </ul>
                     <Link
                         :href="route('register')"
-                        class="block w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-white font-bold text-xs text-center transition"
+                        class="block w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs text-center transition"
                     >
                         تواصل معنا
                     </Link>

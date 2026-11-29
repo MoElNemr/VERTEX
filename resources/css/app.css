@@ -25,6 +25,15 @@ body {
     background: #475569;
 }
 
+/* Use a single native RTL dropdown arrow instead of stacking @tailwindcss/forms SVG chevron */
+[dir="rtl"] select,
+select {
+    background-image: none !important;
+    appearance: auto !important;
+    -webkit-appearance: menulist !important;
+    padding-inline: 0.75rem !important;
+}
+
 /* Force dark theme inputs and override browser white autofill */
 input:-webkit-autofill,
 input:-webkit-autofill:hover, 

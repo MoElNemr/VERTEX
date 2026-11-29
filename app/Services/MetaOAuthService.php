@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\SystemSetting;
+use App\Models\TeamMember;
+use App\Models\User;
 use Exception;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
@@ -22,13 +24,32 @@ class MetaOAuthService
         'pages_read_engagement',
         'pages_manage_metadata',
         'pages_messaging',
-        'pages_manage_posts',
         'instagram_basic',
         'instagram_manage_messages',
         'instagram_manage_comments',
         'public_profile',
         'email',
     ];
+
+    /**
+     * Build the cache key for temporary discovered Meta pages.
+     */
+    public static function accountsCacheKey(User|TeamMember $actor, int $businessId): string
+    {
+        $actorSegment = $actor instanceof TeamMember ? 'team_'.$actor->id : (string) $actor->id;
+
+        return "meta_oauth_accounts:{$actorSegment}:{$businessId}";
+    }
+
+    /**
+     * Build the cache key for temporary Meta OAuth user metadata.
+     */
+    public static function metaCacheKey(User|TeamMember $actor, int $businessId): string
+    {
+        $actorSegment = $actor instanceof TeamMember ? 'team_'.$actor->id : (string) $actor->id;
+
+        return "meta_oauth_meta:{$actorSegment}:{$businessId}";
+    }
 
     /**
      * Get configured Meta client/app ID.
@@ -84,21 +105,29 @@ class MetaOAuthService
      *
      * @param  array<int, string>|null  $scopes
      */
-    public function getAuthorizationUrl(string $state, ?string $redirectUri = null, ?array $scopes = null): string
-    {
+    public function getAuthorizationUrl(
+        string $state,
+        ?string $redirectUri = null,
+        ?array $scopes = null,
+        bool $rerequest = true
+    ): string {
         $clientId = $this->getClientId();
         $targetRedirectUri = $redirectUri ?: $this->getDefaultRedirectUri();
         $effectiveScopes = $scopes ?? $this->getScopes();
 
-        $query = http_build_query([
+        $params = [
             'client_id' => $clientId,
             'redirect_uri' => $targetRedirectUri,
             'state' => $state,
             'scope' => implode(',', $effectiveScopes),
             'response_type' => 'code',
-        ]);
+        ];
 
-        return 'https://www.facebook.com/'.self::GRAPH_VERSION.'/dialog/oauth?'.$query;
+        if ($rerequest) {
+            $params['auth_type'] = 'rerequest';
+        }
+
+        return 'https://www.facebook.com/'.self::GRAPH_VERSION.'/dialog/oauth?'.http_build_query($params);
     }
 
     /**
@@ -182,10 +211,11 @@ class MetaOAuthService
      */
     public function getUserProfile(string $userAccessToken): array
     {
-        $response = $this->httpClient(10)->get('https://graph.facebook.com/'.self::GRAPH_VERSION.'/me', [
-            'fields' => 'id,name,email,picture.type(large)',
-            'access_token' => $userAccessToken,
-        ]);
+        $response = $this->httpClient(10)
+            ->withToken($userAccessToken)
+            ->get('https://graph.facebook.com/'.self::GRAPH_VERSION.'/me', [
+                'fields' => 'id,name,email,picture.type(large)',
+            ]);
 
         if (! $response->successful()) {
             $errorMsg = $response->json('error.message') ?? 'Failed to retrieve Meta user profile.';
@@ -210,13 +240,14 @@ class MetaOAuthService
         $url = 'https://graph.facebook.com/'.self::GRAPH_VERSION.'/me/accounts';
         $params = [
             'fields' => $fields,
-            'access_token' => $longLivedToken,
             'limit' => 100,
         ];
         $pages = 0;
 
         do {
-            $response = $this->httpClient(15)->get($url, $params);
+            $response = $this->httpClient(15)
+                ->withToken($longLivedToken)
+                ->get($url, $params);
 
             if (! $response->successful()) {
                 $errorMsg = $response->json('error.message') ?? 'Failed to retrieve manageable Meta accounts.';
@@ -242,21 +273,23 @@ class MetaOAuthService
      */
     public function subscribePageWebhook(string $pageId, string $pageAccessToken): bool
     {
-        $response = $this->httpClient(10)->post('https://graph.facebook.com/'.self::GRAPH_VERSION."/{$pageId}/subscribed_apps", [
-            'subscribed_fields' => 'messages,messaging_postbacks,message_reads,message_echoes,feed',
-            'access_token' => $pageAccessToken,
-        ]);
+        $response = $this->httpClient(10)
+            ->withToken($pageAccessToken)
+            ->post('https://graph.facebook.com/'.self::GRAPH_VERSION."/{$pageId}/subscribed_apps", [
+                'subscribed_fields' => 'messages,messaging_postbacks,message_reads,message_echoes,feed',
+            ]);
 
-        if (! $response->successful()) {
+        if (! $response->successful() || $response->json('success') === false) {
             Log::warning("Failed to subscribe webhook for Page {$pageId}", [
                 'status' => $response->status(),
                 'response' => $response->json(),
+                'body' => $response->body(),
             ]);
 
             return false;
         }
 
-        return (bool) ($response->json('success') ?? true);
+        return true;
     }
 
     /**

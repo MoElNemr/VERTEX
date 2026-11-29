@@ -10,6 +10,7 @@ use App\Models\TelegramAccount;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ChannelWebhooksTest extends TestCase
@@ -401,6 +402,13 @@ class ChannelWebhooksTest extends TestCase
 
     public function test_agent_can_reply_to_inbound_conversation(): void
     {
+        Http::fake([
+            '*/api/sessions/*/messages' => Http::response([
+                'status' => 'success',
+                'message_id' => 'WA_OUTBOUND_12345',
+            ], 200),
+        ]);
+
         $member = TeamMember::create([
             'user_id' => $this->business->user_id,
             'name' => 'Agent Member',

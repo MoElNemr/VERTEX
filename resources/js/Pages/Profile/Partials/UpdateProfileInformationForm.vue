@@ -25,26 +25,26 @@ const form = useForm({
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900 dark:text-gray-100">
-                Profile Information
+            <h2 class="text-base font-bold text-white">
+                بيانات الحساب الأساسية
             </h2>
 
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Update your account's profile information and email address.
+            <p class="mt-1 text-xs text-slate-400">
+                تحديث الاسم وعنوان البريد الإلكتروني المرتبط بحسابك.
             </p>
         </header>
 
         <form
             @submit.prevent="form.patch(route('profile.update'))"
-            class="mt-6 space-y-6"
+            class="mt-6 space-y-5"
         >
             <div>
-                <InputLabel for="name" value="Name" />
+                <InputLabel for="name" value="الاسم الكامل" class="!text-slate-300 !text-xs" />
 
                 <TextInput
                     id="name"
                     type="text"
-                    class="mt-1 block w-full"
+                    class="mt-1.5 block w-full !bg-slate-950 !border-slate-800 !text-white rounded-xl text-xs"
                     v-model="form.name"
                     required
                     autofocus
@@ -55,12 +55,13 @@ const form = useForm({
             </div>
 
             <div>
-                <InputLabel for="email" value="Email" />
+                <InputLabel for="email" value="البريد الإلكتروني" class="!text-slate-300 !text-xs" />
 
                 <TextInput
                     id="email"
                     type="email"
-                    class="mt-1 block w-full"
+                    dir="ltr"
+                    class="mt-1.5 block w-full !bg-slate-950 !border-slate-800 !text-white rounded-xl text-xs"
                     v-model="form.email"
                     required
                     autocomplete="username"
@@ -70,28 +71,30 @@ const form = useForm({
             </div>
 
             <div v-if="mustVerifyEmail && user.email_verified_at === null">
-                <p class="mt-2 text-sm text-gray-800 dark:text-gray-200">
-                    Your email address is unverified.
+                <p class="mt-2 text-xs text-amber-300">
+                    بريدك الإلكتروني غير موثق بعد.
                     <Link
                         :href="route('verification.send')"
                         method="post"
                         as="button"
-                        class="rounded-md text-sm text-gray-600 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:text-gray-400 dark:hover:text-gray-100 dark:focus:ring-offset-gray-800"
+                        class="underline text-blue-400 hover:text-blue-300 ms-1"
                     >
-                        Click here to re-send the verification email.
+                        اضغط هنا لإعادة إرسال رابط التفعيل.
                     </Link>
                 </p>
 
                 <div
                     v-show="status === 'verification-link-sent'"
-                    class="mt-2 text-sm font-medium text-green-600 dark:text-green-400"
+                    class="mt-2 text-xs font-medium text-emerald-400"
                 >
-                    A new verification link has been sent to your email address.
+                    تم إرسال رابط تفعيل جديد إلى بريدك الإلكتروني.
                 </div>
             </div>
 
             <div class="flex items-center gap-4">
-                <PrimaryButton :disabled="form.processing">Save</PrimaryButton>
+                <PrimaryButton :disabled="form.processing" class="!bg-blue-600 hover:!bg-blue-500 !rounded-xl !text-xs">
+                    حفظ التغييرات
+                </PrimaryButton>
 
                 <Transition
                     enter-active-class="transition ease-in-out"
@@ -101,9 +104,9 @@ const form = useForm({
                 >
                     <p
                         v-if="form.recentlySuccessful"
-                        class="text-sm text-gray-600 dark:text-gray-400"
+                        class="text-xs text-emerald-400 font-semibold"
                     >
-                        Saved.
+                        تم الحفظ بنجاح.
                     </p>
                 </Transition>
             </div>

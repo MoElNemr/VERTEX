@@ -217,11 +217,11 @@ const platformsList = computed(() => {
         <template #header>
             <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div>
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2.5">
                         <h1 class="text-lg font-bold text-slate-100 tracking-tight font-sans">
                             لوحة مؤشرات التسويق والأداء
                         </h1>
-                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20 whitespace-nowrap shrink-0">
                             <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
                             {{ business.name }}
                         </span>
@@ -232,11 +232,11 @@ const platformsList = computed(() => {
                 </div>
 
                 <!-- Quick Action Buttons -->
-                <div class="flex items-center flex-wrap gap-2">
+                <div class="flex items-center flex-wrap gap-2 shrink-0">
                     <Link
                         v-if="business.id"
                         :href="route('channels.index', business.id)"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700/80 transition"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition whitespace-nowrap"
                     >
                         <Radio class="w-3.5 h-3.5 text-blue-400" />
                         <span>إدارة القنوات</span>
@@ -245,7 +245,7 @@ const platformsList = computed(() => {
                     <Link
                         v-if="business.id"
                         :href="route('channels.index', { business: business.id, tab: 'auto_reply' })"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700/80 transition"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition whitespace-nowrap"
                     >
                         <Sparkles class="w-3.5 h-3.5 text-purple-400" />
                         <span>الردود التلقائية والـ AI</span>
@@ -253,7 +253,7 @@ const platformsList = computed(() => {
 
                     <Link
                         :href="route('inbox.index')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shadow-sm"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition shadow-sm whitespace-nowrap"
                     >
                         <MessageSquare class="w-3.5 h-3.5" />
                         <span>صندوق الوارد</span>
@@ -318,9 +318,9 @@ const platformsList = computed(() => {
                         </span>
                         <span class="text-[11px] text-slate-500">مستهلك هذا الشهر</span>
                     </div>
-                    <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
-                        <span>الحد الشهري: <span class="font-mono text-slate-200 font-semibold">{{ quota.is_unlimited ? 'غير محدود' : (quota.limit || 0).toLocaleString() }}</span></span>
-                        <span>تجديد الباقة: <span class="font-mono text-emerald-400 font-semibold">{{ quota.resets_at || 'نهاية الشهر' }}</span></span>
+                    <div class="mt-3 pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <span class="whitespace-nowrap">الحد الشهري: <span class="font-mono text-slate-200 font-semibold">{{ quota.is_unlimited ? 'غير محدود' : (quota.limit || 0).toLocaleString() }}</span></span>
+                        <span class="whitespace-nowrap">تجديد الباقة: <span class="font-mono text-emerald-400 font-semibold inline-block" dir="ltr">{{ quota.resets_at || 'نهاية الشهر' }}</span></span>
                     </div>
                 </div>
 
@@ -390,7 +390,19 @@ const platformsList = computed(() => {
                         </div>
 
                         <!-- SVG Line Chart with Subtle Electric Blue Gradient -->
-                        <div class="mt-4 relative">
+                        <div class="mt-4 relative" dir="ltr">
+                            <!-- Interactive Hover Tooltip -->
+                            <div
+                                v-if="hoveredIndex !== null && chartPoints.points[hoveredIndex]"
+                                class="pointer-events-none absolute -top-2 z-20 -translate-x-1/2 px-2.5 py-1.5 rounded-lg bg-slate-950/95 border border-blue-500/50 shadow-xl text-[11px] font-mono text-white whitespace-nowrap"
+                                :style="{
+                                    left: `${(chartPoints.points[hoveredIndex].x / 640) * 100}%`,
+                                }"
+                            >
+                                <span class="text-slate-400">{{ chartPoints.points[hoveredIndex].raw?.short }}: </span>
+                                <span class="font-bold text-blue-400">{{ chartPoints.points[hoveredIndex].val }}</span>
+                            </div>
+
                             <!-- SVG Canvas -->
                             <div class="w-full h-44">
                                 <svg
@@ -433,9 +445,9 @@ const platformsList = computed(() => {
                                         <circle
                                             :cx="p.x"
                                             :cy="p.y"
-                                            r="3.5"
+                                            :r="hoveredIndex === i ? 5 : 3.5"
                                             class="transition-all duration-150 cursor-pointer"
-                                            :class="hoveredIndex === i ? 'fill-blue-400 stroke-white stroke-2 r-5' : 'fill-slate-900 stroke-blue-500 stroke-2'"
+                                            :class="hoveredIndex === i ? 'fill-blue-400 stroke-white stroke-2' : 'fill-slate-900 stroke-blue-500 stroke-2'"
                                             @mouseenter="hoveredIndex = i"
                                             @mouseleave="hoveredIndex = null"
                                         />
@@ -443,7 +455,7 @@ const platformsList = computed(() => {
                                 </svg>
                             </div>
 
-                            <!-- Bottom Date Labels -->
+                            <!-- Bottom Date Labels (chronological left-to-right matching SVG coordinates) -->
                             <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-2 px-3">
                                 <span v-for="(item, i) in timeSeries.filter((_, idx) => idx % 2 === 0)" :key="i">
                                     {{ item.short }}
@@ -495,8 +507,8 @@ const platformsList = computed(() => {
                                 <div class="flex items-center justify-between text-xs">
                                     <div class="flex items-center gap-2">
                                         <span class="font-bold text-slate-200">{{ p.name }}</span>
-                                        <span class="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded border" :class="p.badgeBg">
-                                            {{ p.newThisWeek > 0 ? `+${p.newThisWeek} هذا الأسبوع` : 'نشط' }}
+                                        <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border" :class="p.badgeBg">
+                                            {{ p.newThisWeek > 0 ? `+${p.newThisWeek} هذا الأسبوع` : (p.count > 0 ? 'نشط' : 'لا يوجد عملاء') }}
                                         </span>
                                     </div>
                                     <div class="flex items-center gap-2">
@@ -600,7 +612,7 @@ const platformsList = computed(() => {
                         <div class="mt-3.5 space-y-2 text-xs">
                             <div class="flex items-center justify-between py-1 border-b border-slate-800/60 text-slate-400 text-[11px]">
                                 <span>محرك المطابقة:</span>
-                                <span class="font-mono text-purple-300">Exact + Contains + Regex</span>
+                                <span class="font-mono text-purple-300">Exact + Contains + StartsWith</span>
                             </div>
                             <div class="flex items-center justify-between py-1 border-b border-slate-800/60 text-slate-400 text-[11px]">
                                 <span>دعم تعليقات السوشيال:</span>
@@ -608,7 +620,7 @@ const platformsList = computed(() => {
                             </div>
                             <div class="flex items-center justify-between py-1 text-slate-400 text-[11px]">
                                 <span>تفويض الذكاء الاصطناعي:</span>
-                                <span class="font-mono font-bold text-cyan-400">Gemini 2.5 Flash</span>
+                                <span class="font-mono font-bold text-cyan-400">Groq AI (Llama 3.3)</span>
                             </div>
                         </div>
                     </div>
@@ -684,7 +696,7 @@ const platformsList = computed(() => {
                     <div class="mt-4 pt-3 border-t border-slate-800/80 flex justify-end">
                         <Link
                             :href="route('inbox.index')"
-                            class="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-200 border border-slate-700/80 font-bold text-xs transition"
+                            class="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700/80 font-bold text-xs transition"
                         >
                             <span>فتح صندوق الوارد والمحادثات</span>
                             <ChevronRight class="w-3.5 h-3.5" />

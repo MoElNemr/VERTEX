@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\AiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -129,63 +130,57 @@ class PerBusinessAiChannelsTest extends TestCase
         $this->assertEquals('ai', $res->viewData('page')['props']['initialTab']);
     }
 
-    public function test_user_can_save_groq_api_key_and_share_same_key_across_stores_not_unique(): void
+    public function test_ai_setting_update_includes_tiktok_default_and_ignores_per_store_api_key(): void
     {
-        $sameGroqKey = 'gsk_shared_groq_test_api_key_1234567890';
-
         $res = $this->actingAs($this->merchant)
             ->post(route('ai-settings.update', $this->shoesStore->id), [
                 'ai_enabled' => true,
                 'ai_model' => 'llama-3.3-70b-versatile',
-                'api_key' => $sameGroqKey,
-            ])
-            ->assertRedirect();
+                'api_key' => 'gsk_should_be_ignored_per_store',
+            ]);
 
-        // 2. Save EXACT same Groq key on Clothes Store (proving key is not unique)
-        $this->actingAs($this->merchant)
-            ->post(route('ai-settings.update', $this->clothesStore->id), [
-                'ai_enabled' => true,
-                'ai_model' => 'llama-3.1-8b-instant',
-                'api_key' => $sameGroqKey,
-            ])
-            ->assertRedirect();
+        $res->assertRedirect();
 
-        // 3. Verify in database: both stores have the exact same key and provider = groq
         $shoesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->shoesStore->id)->first();
-        $clothesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->clothesStore->id)->first();
 
         $this->assertNotNull($shoesSetting);
-        $this->assertNotNull($clothesSetting);
         $this->assertEquals('groq', $shoesSetting->provider);
-        $this->assertEquals('groq', $clothesSetting->provider);
-        $this->assertEquals($sameGroqKey, $shoesSetting->api_key);
-        $this->assertEquals($sameGroqKey, $clothesSetting->api_key);
+        $this->assertNull($shoesSetting->api_key);
+        $this->assertContains('tiktok', $shoesSetting->auto_reply_platforms ?? []);
     }
 
-    public function test_user_can_apply_one_groq_api_key_to_all_stores_with_single_action(): void
+    public function test_multiple_stores_share_centralized_groq_api_key_from_system_settings(): void
     {
-        $masterKey = 'gsk_master_universal_key_999999999';
+        SystemSetting::set('groq_api_key', 'gsk_centralized_master_key_999', true);
 
         $this->actingAs($this->merchant)
             ->post(route('ai-settings.update', $this->shoesStore->id), [
                 'ai_enabled' => true,
                 'ai_model' => 'llama-3.3-70b-versatile',
-                'api_key' => $masterKey,
-                'apply_to_all_stores' => true,
+                'ai_instructions' => 'تعليمات متجر الأحذية فقط',
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($this->merchant)
+            ->post(route('ai-settings.update', $this->clothesStore->id), [
+                'ai_enabled' => true,
+                'ai_model' => 'llama-3.1-8b-instant',
+                'ai_instructions' => 'تعليمات متجر الملابس فقط',
             ])
             ->assertRedirect();
 
         $shoesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->shoesStore->id)->first();
         $clothesSetting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $this->clothesStore->id)->first();
 
-        $this->assertEquals($masterKey, $shoesSetting->api_key);
-        $this->assertEquals($masterKey, $clothesSetting->api_key);
-        $this->assertEquals('groq', $shoesSetting->provider);
-        $this->assertEquals('groq', $clothesSetting->provider);
+        $this->assertEquals('تعليمات متجر الأحذية فقط', $shoesSetting->ai_instructions);
+        $this->assertEquals('تعليمات متجر الملابس فقط', $clothesSetting->ai_instructions);
+        $this->assertEquals('gsk_centralized_master_key_999', SystemSetting::get('groq_api_key'));
     }
 
-    public function test_ai_service_makes_direct_call_to_groq_api_using_business_key(): void
+    public function test_ai_service_makes_direct_call_to_groq_api_using_centralized_system_key(): void
     {
+        SystemSetting::set('groq_api_key', 'gsk_test_centralized_groq_endpoint_key', true);
+
         Http::fake([
             'https://api.groq.com/openai/v1/chat/completions' => Http::response([
                 'choices' => [
@@ -203,7 +198,6 @@ class PerBusinessAiChannelsTest extends TestCase
             'ai_enabled' => true,
             'provider' => 'groq',
             'ai_model' => 'llama-3.3-70b-versatile',
-            'api_key' => 'gsk_test_groq_direct_endpoint_key',
             'ai_personality' => 'مساعد متجر أحذية محترف',
         ]);
 
@@ -229,7 +223,7 @@ class PerBusinessAiChannelsTest extends TestCase
 
         Http::assertSent(function (Request $request) {
             return $request->url() === 'https://api.groq.com/openai/v1/chat/completions'
-                && $request->hasHeader('Authorization', 'Bearer gsk_test_groq_direct_endpoint_key')
+                && $request->hasHeader('Authorization', 'Bearer gsk_test_centralized_groq_endpoint_key')
                 && $request['model'] === 'llama-3.3-70b-versatile';
         });
     }

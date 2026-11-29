@@ -39,10 +39,14 @@ class MessageSent implements ShouldBroadcastNow
     {
         return [
             'conversation_id' => $this->conversation->id,
-            'message' => $this->message->load('senderAgent:id,name')->toArray(),
+            'message' => $this->message->load(['senderAgent:id,name', 'attachments'])->toArray(),
             'conversation' => [
                 'id' => $this->conversation->id,
                 'status' => $this->conversation->status,
+                'ai_enabled' => $this->conversation->ai_enabled,
+                'ai_paused_until' => $this->conversation->ai_paused_until,
+                'assigned_to' => $this->conversation->assigned_to,
+                'assigned_agent' => $this->conversation->assignedAgent?->only(['id', 'name', 'role']),
                 'last_message_at' => $this->conversation->last_message_at,
                 'unread_count' => $this->conversation->unread_count,
                 'contact' => $this->conversation->contact,

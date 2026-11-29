@@ -195,7 +195,7 @@ watch(
                     >
                         <div
                             v-if="isBusinessDropdownOpen"
-                            class="absolute z-50 mt-1.5 w-full rounded-xl bg-slate-900 border border-slate-750 shadow-2xl p-1.5 start-0 overflow-hidden"
+                            class="absolute z-50 mt-1.5 w-full rounded-xl bg-slate-900 border border-slate-700 shadow-2xl p-1.5 start-0 overflow-hidden"
                         >
                             <div class="px-2 py-1 text-[10px] font-mono font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800">
                                 المتاجر التابعة لك
@@ -282,7 +282,7 @@ watch(
                     </span>
 
                     <Link
-                        v-if="$page.props.currentBusiness"
+                        v-if="$page.props.currentBusiness && $page.props.auth.can_manage_channels"
                         :href="route('channels.index', $page.props.currentBusiness.id)"
                         class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
                         :class="route().current('channels.*') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
@@ -312,7 +312,7 @@ watch(
                     </Link>
 
                     <Link
-                        v-if="$page.props.currentBusiness"
+                        v-if="$page.props.currentBusiness && $page.props.auth.can_manage_channels"
                         :href="route('ai-settings.show', $page.props.currentBusiness.id)"
                         class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition"
                         :class="route().current('ai-settings.*') ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'"
@@ -354,24 +354,41 @@ watch(
                 </button>
             </div>
 
-            <!-- Message Quota Progress Bar -->
-            <div v-if="$page.props.message_quota" class="p-3 border-t border-slate-800/80 bg-slate-950/40 text-[11px]">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-slate-400 font-medium">كوتة الرسائل الشهرية</span>
-                    <span class="font-mono font-bold text-white">
-                        {{ $page.props.message_quota.is_unlimited ? 'غير محدودة' : `${$page.props.message_quota.used} / ${$page.props.message_quota.limit || 0}` }}
-                    </span>
+            <!-- Message & AI Quota Progress Bars -->
+            <div v-if="$page.props.message_quota" class="p-3 border-t border-slate-800/80 bg-slate-950/40 text-[11px] space-y-2.5">
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-slate-400 font-medium">كوتة الرسائل الشهرية</span>
+                        <span class="font-mono font-bold text-white" dir="ltr">
+                            {{ $page.props.message_quota.is_unlimited ? 'غير محدودة' : `${$page.props.message_quota.used} / ${$page.props.message_quota.limit || 0}` }}
+                        </span>
+                    </div>
+                    <div v-if="!$page.props.message_quota.is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div
+                            class="h-full rounded-full transition-all duration-300"
+                            :class="($page.props.message_quota.used / ($page.props.message_quota.limit || 1)) >= 0.9 ? 'bg-rose-500' : 'bg-blue-500'"
+                            :style="{ width: Math.min(100, Math.round(($page.props.message_quota.used / ($page.props.message_quota.limit || 1)) * 100)) + '%' }"
+                        ></div>
+                    </div>
+                    <div v-if="!$page.props.message_quota.is_unlimited && $page.props.message_quota.remaining !== null" class="flex justify-between text-[9px] text-slate-500 mt-1">
+                        <span>متبقي: {{ $page.props.message_quota.remaining }}</span>
+                        <span v-if="$page.props.message_quota.resets_at">تتجدد: {{ $page.props.message_quota.resets_at }}</span>
+                    </div>
                 </div>
-                <div v-if="!$page.props.message_quota.is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                    <div
-                        class="h-full rounded-full transition-all duration-300"
-                        :class="($page.props.message_quota.used / ($page.props.message_quota.limit || 1)) >= 0.9 ? 'bg-rose-500' : 'bg-blue-500'"
-                        :style="{ width: Math.min(100, Math.round(($page.props.message_quota.used / ($page.props.message_quota.limit || 1)) * 100)) + '%' }"
-                    ></div>
-                </div>
-                <div v-if="!$page.props.message_quota.is_unlimited && $page.props.message_quota.remaining !== null" class="flex justify-between text-[9px] text-slate-500 mt-1">
-                    <span>متبقي: {{ $page.props.message_quota.remaining }} رسالة</span>
-                    <span v-if="$page.props.message_quota.resets_at">تتجدد: {{ $page.props.message_quota.resets_at }}</span>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-purple-300 font-medium">كوتة الذكاء الاصطناعي (AI)</span>
+                        <span class="font-mono font-bold text-purple-200" dir="ltr">
+                            {{ $page.props.message_quota.ai_is_unlimited ? 'غير محدودة' : `${$page.props.message_quota.ai_used || 0} / ${$page.props.message_quota.ai_limit || 0}` }}
+                        </span>
+                    </div>
+                    <div v-if="!$page.props.message_quota.ai_is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div
+                            class="h-full rounded-full transition-all duration-300 bg-purple-500"
+                            :style="{ width: Math.min(100, Math.round((($page.props.message_quota.ai_used || 0) / ($page.props.message_quota.ai_limit || 1)) * 100)) + '%' }"
+                        ></div>
+                    </div>
                 </div>
             </div>
 
@@ -400,18 +417,6 @@ watch(
                 </div>
             </div>
         </aside>
-
-        <!-- Floating Button to Re-open Desktop Sidebar When Collapsed -->
-        <button
-            v-if="isSidebarCollapsed"
-            type="button"
-            @click="toggleSidebar"
-            class="hidden md:flex fixed top-3 start-3 z-40 items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/95 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/80 shadow-2xl backdrop-blur-md transition cursor-pointer"
-            title="إظهار القائمة الجانبية"
-        >
-            <PanelRightOpen class="w-4 h-4 text-blue-400" />
-            <span class="text-xs font-bold">القائمة</span>
-        </button>
 
         <!-- ======================================================== -->
         <!-- 2. MOBILE TOP BAR & SLIDE-OVER DRAWER -->
@@ -442,7 +447,7 @@ watch(
         <!-- Mobile Drawer Backdrop & Menu -->
         <div
             v-if="isMobileNavOpen"
-            class="md:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex"
+            class="md:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex"
         >
             <div class="w-72 max-w-[80vw] bg-slate-900 border-e border-slate-800 h-full flex flex-col p-4 space-y-4">
                 <div class="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -500,7 +505,7 @@ watch(
                         جهات الاتصال
                     </Link>
                     <Link
-                        v-if="$page.props.currentBusiness"
+                        v-if="$page.props.currentBusiness && $page.props.auth.can_manage_channels"
                         :href="route('channels.index', $page.props.currentBusiness.id)"
                         @click="isMobileNavOpen = false"
                         class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold"
@@ -524,7 +529,7 @@ watch(
                         فريق العمل
                     </Link>
                     <Link
-                        v-if="$page.props.currentBusiness"
+                        v-if="$page.props.currentBusiness && $page.props.auth.can_manage_channels"
                         :href="route('ai-settings.show', $page.props.currentBusiness.id)"
                         @click="isMobileNavOpen = false"
                         class="block p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 font-bold text-amber-300"
@@ -556,6 +561,39 @@ watch(
                     </Link>
                 </div>
 
+                <!-- Quota Summary in Mobile Drawer -->
+                <div v-if="$page.props.message_quota" class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] space-y-2">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-slate-400">كوتة الرسائل</span>
+                            <span class="font-mono font-bold text-white" dir="ltr">
+                                {{ $page.props.message_quota.is_unlimited ? 'غير محدودة' : `${$page.props.message_quota.used} / ${$page.props.message_quota.limit || 0}` }}
+                            </span>
+                        </div>
+                        <div v-if="!$page.props.message_quota.is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                            <div
+                                class="h-full rounded-full"
+                                :class="($page.props.message_quota.used / ($page.props.message_quota.limit || 1)) >= 0.9 ? 'bg-rose-500' : 'bg-blue-500'"
+                                :style="{ width: Math.min(100, Math.round(($page.props.message_quota.used / ($page.props.message_quota.limit || 1)) * 100)) + '%' }"
+                            ></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-purple-300">كوتة الذكاء (AI)</span>
+                            <span class="font-mono font-bold text-purple-200" dir="ltr">
+                                {{ $page.props.message_quota.ai_is_unlimited ? 'غير محدودة' : `${$page.props.message_quota.ai_used || 0} / ${$page.props.message_quota.ai_limit || 0}` }}
+                            </span>
+                        </div>
+                        <div v-if="!$page.props.message_quota.ai_is_unlimited" class="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                            <div
+                                class="h-full rounded-full bg-purple-500"
+                                :style="{ width: Math.min(100, Math.round((($page.props.message_quota.ai_used || 0) / ($page.props.message_quota.ai_limit || 1)) * 100)) + '%' }"
+                            ></div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="border-t border-slate-800 pt-3">
                     <Link
                         :href="route('logout')"
@@ -577,13 +615,47 @@ watch(
         <div
             class="flex-1 flex flex-col min-w-0"
             :class="[
-                fullHeight ? 'h-full overflow-hidden' : 'min-h-screen',
+                fullHeight ? 'h-[calc(100dvh-3.5rem)] md:h-full overflow-hidden' : 'min-h-screen',
                 'md:mt-0 mt-14'
             ]"
         >
+            <!-- Desktop Collapsed Sidebar Restore Bar (never overlaps page titles) -->
+            <div
+                v-if="isSidebarCollapsed"
+                class="hidden md:flex items-center justify-between px-4 py-2 bg-slate-900/90 border-b border-slate-800/80 shrink-0"
+            >
+                <button
+                    type="button"
+                    @click="toggleSidebar"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition cursor-pointer"
+                    title="إظهار القائمة الجانبية"
+                >
+                    <PanelRightOpen class="w-4 h-4 text-blue-400" />
+                    <span>إظهار القائمة</span>
+                </button>
+                <span class="text-xs font-semibold text-slate-400">
+                    {{ $page.props.currentBusiness?.name || '' }}
+                </span>
+            </div>
+
+            <!-- Read-Only Subscription Banner -->
+            <div
+                v-if="$page.props.subscription_state?.is_read_only"
+                class="shrink-0 bg-amber-950/60 border-b border-amber-700/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-200"
+            >
+                <span>انتهى اشتراكك. حسابك حالياً في وضع القراءة فقط، يرجى تجديد الباقة للمتابعة.</span>
+                <Link
+                    v-if="$page.props.auth.is_owner"
+                    :href="route('subscription.index')"
+                    class="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition shrink-0"
+                >
+                    تجديد الباقة الآن
+                </Link>
+            </div>
+
             <!-- Optional Sub-Header Slot -->
             <header
-                class="shrink-0 bg-slate-900/60 border-b border-slate-800/80 backdrop-blur-xs"
+                class="shrink-0 bg-slate-900/60 border-b border-slate-800/80 backdrop-blur-sm"
                 v-if="$slots.header"
             >
                 <div class="max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:px-8">
@@ -592,7 +664,7 @@ watch(
             </header>
 
             <!-- Floating Toast Notifications -->
-            <div class="fixed bottom-5 end-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+            <div class="fixed bottom-20 md:bottom-5 end-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
                 <Transition
                     enter-active-class="transition ease-out duration-300"
                     enter-from-class="opacity-0 -translate-y-2 scale-95"
@@ -620,7 +692,7 @@ watch(
             <!-- Page Main Content Slot -->
             <main
                 class="flex-1 flex flex-col min-w-0"
-                :class="fullHeight ? 'min-h-0 overflow-hidden' : 'overflow-y-auto pb-16 md:pb-0'"
+                :class="fullHeight ? 'min-h-0 overflow-hidden pb-16 md:pb-0' : 'overflow-y-auto pb-16 md:pb-0'"
             >
                 <slot />
             </main>
@@ -651,7 +723,7 @@ watch(
             </Link>
 
             <Link
-                v-if="$page.props.currentBusiness"
+                v-if="$page.props.currentBusiness && $page.props.auth.can_manage_channels"
                 :href="route('channels.index', $page.props.currentBusiness.id)"
                 class="flex flex-col items-center justify-center gap-1 flex-1 py-1 transition"
                 :class="route().current('channels.*') ? 'text-blue-400 font-bold' : 'text-slate-400 hover:text-slate-200'"

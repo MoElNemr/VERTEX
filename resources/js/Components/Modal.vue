@@ -96,7 +96,7 @@ const maxWidthClass = computed(() => {
                 >
                     <div
                         v-if="show"
-                        class="relative z-10 w-full overflow-hidden rounded-2xl bg-slate-900 border border-slate-800 text-slate-100 shadow-2xl transition-all my-auto"
+                        class="relative z-10 w-full max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-800 text-slate-100 shadow-2xl transition-all my-auto"
                         :class="maxWidthClass"
                         @click.stop
                     >

@@ -9,10 +9,14 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WhatsappAccount;
 use App\Services\Channels\Concerns\HandlesAiAutoReply;
+use App\Services\ConversationRoutingService;
+use App\Services\MediaStorageService;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 class WhatsAppChannelService implements ChannelServiceInterface
 {
@@ -22,7 +26,7 @@ class WhatsAppChannelService implements ChannelServiceInterface
 
     public function __construct()
     {
-        $this->serviceUrl = rtrim(config('services.whatsapp.service_url', 'http://127.0.0.1:3000'), '/');
+        $this->serviceUrl = rtrim((string) config('services.whatsapp.service_url', 'http://127.0.0.1:3000'), '/');
     }
 
     /**
@@ -44,7 +48,7 @@ class WhatsAppChannelService implements ChannelServiceInterface
     }
 
     /**
-     * Send an outbound message to WhatsApp via Baileys microservice.
+     * Send an outbound message (text and/or media) to WhatsApp via Baileys microservice.
      */
     public function sendMessage(Conversation $conversation, Message $message): array
     {
@@ -55,29 +59,46 @@ class WhatsAppChannelService implements ChannelServiceInterface
         if (! $account || $account->status !== 'connected') {
             Log::warning("WhatsApp account not connected for business {$conversation->business_id}");
 
-            return [
-                'status' => 'failed',
-                'error' => 'WhatsApp account is not connected.',
-            ];
+            return $this->markMessageFailed($message, 'حساب واتساب غير متصل لهذا المتجر.');
         }
 
         $recipient = $conversation->contact?->platform_sender_id ?: $conversation->contact?->phone;
 
         if (! $recipient) {
-            return [
-                'status' => 'failed',
-                'error' => 'No recipient found for WhatsApp contact.',
-            ];
+            return $this->markMessageFailed($message, 'رقم أو معرف العميل غير متوفر على واتساب.');
         }
 
-        // Support full JID (@lid, @s.whatsapp.net) or raw phone number
         $targetTo = str_contains($recipient, '@') ? trim($recipient) : preg_replace('/[^0-9]/', '', $recipient);
+        $isMockMode = config('services.channel_mock_mode') === true && app()->environment('local', 'testing');
+
+        $message->loadMissing('attachments');
+        $attachment = $message->attachments->first();
+
+        $payload = [
+            'to' => $targetTo,
+            'text' => (string) $message->body,
+        ];
+
+        if ($attachment && ! $attachment->is_expired && ! empty($attachment->file_path)) {
+            $mediaUrl = null;
+            if (str_starts_with($attachment->file_path, 'http://') || str_starts_with($attachment->file_path, 'https://')) {
+                $mediaUrl = $attachment->file_path;
+            } elseif (Route::has('media.signed')) {
+                $mediaUrl = URL::temporarySignedRoute('media.signed', now()->addMinutes(15), [
+                    'attachment' => $attachment->id,
+                ]);
+            }
+
+            if ($mediaUrl !== null) {
+                $payload['media_url'] = $mediaUrl;
+                $payload['media_type'] = $attachment->file_type ?: $message->type;
+                $payload['caption'] = (string) $message->body;
+                $payload['filename'] = $attachment->file_name;
+            }
+        }
 
         try {
-            $response = $this->httpWithAuth(8)->post("{$this->serviceUrl}/api/sessions/{$account->session_id}/messages", [
-                'to' => $targetTo,
-                'text' => $message->body,
-            ]);
+            $response = $this->httpWithAuth(10)->post("{$this->serviceUrl}/api/sessions/{$account->session_id}/messages", $payload);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -95,36 +116,26 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 ];
             }
 
+            $errorDetail = (string) ($response->json('error') ?: 'WhatsApp microservice rejected outbound message.');
             Log::error('WhatsApp microservice dispatch error', [
                 'status' => $response->status(),
                 'response' => $response->json(),
             ]);
+
+            if ($isMockMode) {
+                return $this->markMessageSimulated($message);
+            }
+
+            return $this->markMessageFailed($message, $errorDetail);
         } catch (\Throwable $e) {
-            Log::info("Baileys microservice unreachable ({$e->getMessage()})");
+            Log::warning("Baileys microservice unreachable ({$e->getMessage()})");
+
+            if ($isMockMode) {
+                return $this->markMessageSimulated($message);
+            }
+
+            return $this->markMessageFailed($message, 'تعذر الاتصال بخادم واتساب أو الجلسة مفصولة.');
         }
-
-        // Fallback simulation mode strictly for local and testing environments (BUG-06)
-        if (app()->environment('local', 'testing')) {
-            $mockMsgId = 'BAE5_'.strtoupper(bin2hex(random_bytes(6)));
-            $message->update([
-                'platform_message_id' => $mockMsgId,
-                'status' => 'delivered',
-                'metadata' => array_merge($message->metadata ?? [], ['simulation_mode' => true]),
-            ]);
-
-            return [
-                'status' => 'delivered',
-                'platform_message_id' => $mockMsgId,
-                'simulated' => true,
-            ];
-        }
-
-        $message->update(['status' => 'failed']);
-
-        return [
-            'status' => 'failed',
-            'error' => 'WhatsApp service unreachable or session disconnected',
-        ];
     }
 
     /**
@@ -190,12 +201,17 @@ class WhatsAppChannelService implements ChannelServiceInterface
         $isFromMe = ! empty($data['is_from_me']);
         $accountPhoneNumber = $data['account_phone_number'] ?? $business->whatsappAccount?->phone_number;
 
-        // Detect media attachments (Zero server disk exhaustion: Direct CDN links only)
-        $rawType = strtolower($data['type'] ?? $data['message_type'] ?? $data['messageType'] ?? '');
+        if (! $fromJid) {
+            return ['status' => 'ignored', 'error' => 'No sender JID.'];
+        }
+
+        $mediaPayload = is_array($data['media'] ?? null) ? $data['media'] : null;
+        $rawType = strtolower((string) ($mediaPayload['type'] ?? $data['type'] ?? $data['message_type'] ?? $data['messageType'] ?? ''));
         $mediaUrl = $data['media_url'] ?? $data['mediaUrl'] ?? $data['url'] ?? null;
+        $hasMedia = $mediaPayload !== null || ! empty($mediaUrl) || in_array($rawType, ['image', 'audio', 'voice', 'ptt', 'video', 'document'], true);
         $msgType = 'text';
 
-        if ($mediaUrl || in_array($rawType, ['image', 'audio', 'voice', 'ptt', 'video', 'document'], true)) {
+        if ($hasMedia) {
             if (str_contains($rawType, 'image')) {
                 $msgType = 'image';
             } elseif (str_contains($rawType, 'audio') || str_contains($rawType, 'voice') || str_contains($rawType, 'ptt')) {
@@ -211,14 +227,10 @@ class WhatsAppChannelService implements ChannelServiceInterface
             'image' => '[صورة]',
             'audio' => '[تسجيل صوتي]',
             'video' => '[مقطع فيديو]',
+            'document' => '[مستند]',
             default => '[رسالة وسائط]',
         };
 
-        if (! $fromJid) {
-            return ['status' => 'ignored', 'error' => 'No sender JID.'];
-        }
-
-        // Clean phone number from JID (e.g. "201012345678@s.whatsapp.net" -> "201012345678")
         $phone = explode('@', $fromJid)[0];
         $name = $pushName ?: ('عميل واتساب +'.$phone);
 
@@ -228,10 +240,10 @@ class WhatsAppChannelService implements ChannelServiceInterface
             $cleanAccountPhone = preg_replace('/[^0-9]/', '', (string) $accountPhoneNumber);
             $sharedBusinessIds = WhatsappAccount::withoutGlobalScopes()
                 ->where('status', 'connected')
-                ->whereHas('business', function ($bQ) use ($business) {
+                ->whereHas('business', function ($bQ) use ($business): void {
                     $bQ->where('user_id', $business->user_id);
                 })
-                ->where(function ($q) use ($accountPhoneNumber, $cleanAccountPhone) {
+                ->where(function ($q) use ($accountPhoneNumber, $cleanAccountPhone): void {
                     $q->where('phone_number', $accountPhoneNumber)
                         ->orWhereRaw("REPLACE(REPLACE(phone_number, '+', ''), ' ', '') = ?", [$cleanAccountPhone]);
                 })
@@ -243,6 +255,8 @@ class WhatsAppChannelService implements ChannelServiceInterface
 
         $primaryConversationId = null;
         $primaryMessageId = null;
+        $mediaStorage = app(MediaStorageService::class);
+        $routingService = app(ConversationRoutingService::class);
 
         foreach ($businessIds as $bizId) {
             $biz = ($bizId === $business->id) ? $business : Business::find($bizId);
@@ -250,10 +264,9 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 continue;
             }
 
-            // 1. Find or create Contact in this business preserving full JID
             $contact = Contact::withoutGlobalScopes()->where('business_id', $biz->id)
                 ->where('platform', 'whatsapp')
-                ->where(function ($q) use ($fromJid, $phone) {
+                ->where(function ($q) use ($fromJid, $phone): void {
                     $q->where('platform_sender_id', $fromJid)
                         ->orWhere('platform_sender_id', $phone)
                         ->orWhere('phone', $phone);
@@ -276,7 +289,6 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 ]);
             }
 
-            // 2. Find or create Conversation in this business
             $conversation = Conversation::withoutGlobalScopes()->firstOrCreate([
                 'business_id' => $biz->id,
                 'contact_id' => $contact->id,
@@ -287,13 +299,34 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 'last_message_at' => now(),
             ]);
 
-            // 3. Deduplication check: check if message already exists by platform_message_id
             $existingMessage = Message::where('conversation_id', $conversation->id)
                 ->where('platform_message_id', $messageId)
                 ->first();
 
             if (! $existingMessage) {
                 $senderType = $isFromMe ? 'agent' : 'contact';
+
+                $storedMedia = null;
+                if ($mediaPayload !== null && ! empty($mediaPayload['base64'])) {
+                    $storedMedia = $mediaStorage->storeFromBase64(
+                        (string) $mediaPayload['base64'],
+                        (string) ($mediaPayload['mimetype'] ?? 'application/octet-stream'),
+                        $biz->id,
+                        $mediaPayload['filename'] ?? null
+                    );
+                } elseif (! empty($mediaUrl)) {
+                    $fallbackExt = match ($msgType) {
+                        'image' => 'jpg',
+                        'audio' => 'ogg',
+                        'video' => 'mp4',
+                        default => 'pdf',
+                    };
+                    $storedMedia = $mediaStorage->storeFromUrl((string) $mediaUrl, $biz->id, [], $fallbackExt);
+                }
+
+                if ($storedMedia !== null) {
+                    $msgType = $storedMedia['file_type'];
+                }
 
                 $message = Message::create([
                     'conversation_id' => $conversation->id,
@@ -303,21 +336,23 @@ class WhatsAppChannelService implements ChannelServiceInterface
                     'body' => $text,
                     'status' => 'delivered',
                     'metadata' => [
-                        'raw_payload' => $data,
+                        'raw_payload' => $this->stripBinaryFromPayload($data),
                         'is_from_me' => $isFromMe,
-                        'media_url' => $mediaUrl,
                     ],
                 ]);
 
-                if ($mediaUrl) {
+                if ($storedMedia !== null) {
                     $message->attachments()->create([
-                        'file_path' => $mediaUrl,
-                        'file_type' => $msgType,
-                        'file_name' => $msgType === 'image' ? 'image.jpg' : ($msgType === 'audio' ? 'voice_note.ogg' : 'attachment'),
+                        'disk' => $storedMedia['disk'],
+                        'file_path' => $storedMedia['file_path'],
+                        'file_type' => $storedMedia['file_type'],
+                        'file_size' => $storedMedia['file_size'],
+                        'file_name' => $storedMedia['file_name'],
+                        'expires_at' => $storedMedia['expires_at'],
+                        'is_expired' => false,
                     ]);
                 }
 
-                // 4. Update Conversation stats
                 if (! $isFromMe) {
                     $conversation->increment('unread_count');
                 }
@@ -325,21 +360,24 @@ class WhatsAppChannelService implements ChannelServiceInterface
                     'last_message_at' => now(),
                 ]);
 
+                if (! $isFromMe) {
+                    $routingService->assignRoundRobin($conversation);
+                    $conversation->refresh();
+                }
+
                 if ($bizId === $business->id) {
                     $primaryConversationId = $conversation->id;
                     $primaryMessageId = $message->id;
                 }
 
-                // 5. Trigger Realtime event
                 try {
                     broadcast(new MessageSent($conversation, $message));
                 } catch (\Throwable $e) {
                     Log::warning('Broadcast failed for WhatsApp message: '.$e->getMessage());
                 }
 
-                // 6. Check AI auto-reply
                 if (! $isFromMe) {
-                    $this->handleAiAutoReply($conversation, $text);
+                    $this->handleAiAutoReply($conversation, $text, $message);
                 }
             } else {
                 if ($bizId === $business->id) {
@@ -380,7 +418,7 @@ class WhatsAppChannelService implements ChannelServiceInterface
                     default => 'connecting',
                 };
 
-                $account = WhatsappAccount::withoutGlobalScopes()->updateOrCreate([
+                WhatsappAccount::withoutGlobalScopes()->updateOrCreate([
                     'business_id' => $business->id,
                 ], [
                     'session_id' => $sessionId,
@@ -391,13 +429,12 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 return $data;
             }
         } catch (\Throwable $e) {
-            Log::info('Baileys microservice offline for QR generation, generating mock QR: '.$e->getMessage());
+            Log::info('Baileys microservice offline for QR generation: '.$e->getMessage());
         }
 
-        // Mock QR code data string for visual testing
         $mockQr = 'https://wa.me/settings/linked_devices?auth=vertex_'.$business->id.'_'.time();
 
-        $account = WhatsappAccount::withoutGlobalScopes()->updateOrCreate([
+        WhatsappAccount::withoutGlobalScopes()->updateOrCreate([
             'business_id' => $business->id,
         ], [
             'session_id' => $sessionId,
@@ -466,5 +503,53 @@ class WhatsAppChannelService implements ChannelServiceInterface
         }
 
         return false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function markMessageFailed(Message $message, string $error): array
+    {
+        $message->update([
+            'status' => 'failed',
+            'metadata' => array_merge($message->metadata ?? [], ['error' => $error]),
+        ]);
+
+        return [
+            'status' => 'failed',
+            'error' => $error,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function markMessageSimulated(Message $message): array
+    {
+        $mockMsgId = 'BAE5_'.strtoupper(bin2hex(random_bytes(6)));
+        $message->update([
+            'platform_message_id' => $mockMsgId,
+            'status' => 'delivered',
+            'metadata' => array_merge($message->metadata ?? [], ['simulation_mode' => true]),
+        ]);
+
+        return [
+            'status' => 'delivered',
+            'platform_message_id' => $mockMsgId,
+            'simulated' => true,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function stripBinaryFromPayload(array $data): array
+    {
+        if (isset($data['media']['base64'])) {
+            $data['media']['base64'] = '[stored]';
+        }
+
+        return $data;
     }
 }

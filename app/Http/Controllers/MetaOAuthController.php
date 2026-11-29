@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -27,6 +28,11 @@ class MetaOAuthController extends Controller
     public function redirectToMeta(Request $request, Business $business): RedirectResponse
     {
         $this->authorizeActor('manageChannels', $business, $request);
+
+        if (empty($this->metaService->getClientId()) || empty($this->metaService->getClientSecret())) {
+            return redirect()->route('channels.index', ['business' => $business->id])
+                ->with('error', 'إعدادات تطبيق ميتا (App ID / App Secret) غير مهيأة حالياً. يرجى إضافتها من لوحة الإدارة العليا أولاً.');
+        }
 
         $state = Str::random(40);
 
@@ -118,14 +124,18 @@ class MetaOAuthController extends Controller
                     ->with('error', 'لم يتم العثور على أي صفحات فيسبوك تملك صلاحيات إدارتها في هذا الحساب.');
             }
 
-            // Store in temporary session memory
-            session([
-                'meta_oauth_accounts' => $accounts,
+            $actor = $this->resolveActor($request);
+            $accountsKey = MetaOAuthService::accountsCacheKey($actor, $business->id);
+            $metaKey = MetaOAuthService::metaCacheKey($actor, $business->id);
+
+            // Store discovered pages in Redis cache (10-minute TTL) instead of session to prevent cookie/session bloat
+            Cache::put($accountsKey, $accounts, now()->addMinutes(10));
+            Cache::put($metaKey, [
                 'meta_user_id' => $metaUserId,
                 'meta_user_name' => $userProfile['name'] ?? null,
                 'meta_token_expires_at' => $tokenExpiresAt->toDateTimeString(),
                 'meta_granted_scopes' => $this->metaService->getScopes(),
-            ]);
+            ], now()->addMinutes(10));
 
             return redirect()->route('channels.index', [
                 'business' => $businessId,
@@ -157,7 +167,11 @@ class MetaOAuthController extends Controller
         $pageId = $validated['page_id'];
         $connectInstagram = (bool) ($validated['connect_instagram'] ?? false);
 
-        $accounts = session('meta_oauth_accounts');
+        $actor = $this->resolveActor($request);
+        $accountsKey = MetaOAuthService::accountsCacheKey($actor, $business->id);
+        $metaKey = MetaOAuthService::metaCacheKey($actor, $business->id);
+
+        $accounts = Cache::get($accountsKey);
         if (! is_array($accounts) || empty($accounts)) {
             return redirect()->route('channels.index', ['business' => $business->id])
                 ->with('error', 'انتهت صلاحية جلسة الاختيار. يرجى تسجيل الدخول بحساب ميتا مجددًا.');
@@ -201,8 +215,9 @@ class MetaOAuthController extends Controller
             }
         }
 
-        $metaUserId = session('meta_user_id');
-        $grantedScopes = session('meta_granted_scopes') ?? MetaOAuthService::SCOPES;
+        $metaInfo = Cache::get($metaKey, []);
+        $metaUserId = $metaInfo['meta_user_id'] ?? session('meta_user_id');
+        $grantedScopes = $metaInfo['meta_granted_scopes'] ?? session('meta_granted_scopes') ?? MetaOAuthService::SCOPES;
 
         $pageAccessToken = $selectedPage['access_token'];
         $pageAvatar = $selectedPage['picture']['data']['url'] ?? null;
@@ -258,18 +273,23 @@ class MetaOAuthController extends Controller
         });
 
         // Auto-subscribe page to webhook events
-        $this->metaService->subscribePageWebhook($selectedPage['id'], $pageAccessToken);
+        $webhookSubscribed = $this->metaService->subscribePageWebhook($selectedPage['id'], $pageAccessToken);
 
-        // Clean up temporary OAuth session data
+        // Clean up temporary OAuth cache and session data
+        Cache::forget($accountsKey);
+        Cache::forget($metaKey);
         session()->forget([
             'meta_oauth_state',
             'meta_oauth_business_id',
-            'meta_oauth_accounts',
-            'meta_user_id',
-            'meta_user_name',
-            'meta_token_expires_at',
-            'meta_granted_scopes',
         ]);
+
+        if (! $webhookSubscribed) {
+            $warningMsg = 'تم ربط الصفحة، لكن فشل الاشتراك التلقائي في الـ Webhook. تحقق من صلاحيات تطبيق Meta.';
+
+            return redirect()->route('channels.index', ['business' => $business->id])
+                ->with('warning', $warningMsg)
+                ->with('error', $warningMsg);
+        }
 
         return redirect()->route('channels.index', ['business' => $business->id])
             ->with('success', 'تم ربط القنوات المختارة عبر ميتا بنجاح!');

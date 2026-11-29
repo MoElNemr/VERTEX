@@ -39,39 +39,35 @@ const closeModal = () => {
 </script>
 
 <template>
-    <section class="space-y-6">
+    <section class="space-y-5">
         <header>
-            <h2 class="text-lg font-medium text-gray-900 dark:text-gray-100">
-                Delete Account
+            <h2 class="text-base font-bold text-rose-400">
+                حذف الحساب نهائياً
             </h2>
 
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                Once your account is deleted, all of its resources and data will
-                be permanently deleted. Before deleting your account, please
-                download any data or information that you wish to retain.
+            <p class="mt-1 text-xs text-slate-400 leading-relaxed">
+                عند حذف حسابك، سيتم حذف جميع المتاجر والمحادثات والبيانات المرتبطة به نهائياً ولا يمكن التراجع عن هذا الإجراء.
             </p>
         </header>
 
-        <DangerButton @click="confirmUserDeletion">Delete Account</DangerButton>
+        <DangerButton @click="confirmUserDeletion" class="!rounded-xl !text-xs">
+            حذف الحساب
+        </DangerButton>
 
         <Modal :show="confirmingUserDeletion" @close="closeModal">
-            <div class="p-6">
-                <h2
-                    class="text-lg font-medium text-gray-900 dark:text-gray-100"
-                >
-                    Are you sure you want to delete your account?
+            <div class="p-6 bg-slate-900 text-slate-100 border border-slate-800 rounded-2xl">
+                <h2 class="text-base font-bold text-white">
+                    هل أنت متأكد من رغبتك في حذف الحساب نهائياً؟
                 </h2>
 
-                <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-                    Once your account is deleted, all of its resources and data
-                    will be permanently deleted. Please enter your password to
-                    confirm you would like to permanently delete your account.
+                <p class="mt-2 text-xs text-slate-400 leading-relaxed">
+                    سيؤدي ذلك إلى إزالة كافة البيانات والمحادثات بشكل دائم. يرجى إدخال كلمة المرور لتأكيد الحذف.
                 </p>
 
-                <div class="mt-6">
+                <div class="mt-5">
                     <InputLabel
                         for="password"
-                        value="Password"
+                        value="كلمة المرور"
                         class="sr-only"
                     />
 
@@ -80,26 +76,26 @@ const closeModal = () => {
                         ref="passwordInput"
                         v-model="form.password"
                         type="password"
-                        class="mt-1 block w-3/4"
-                        placeholder="Password"
+                        class="mt-1 block w-full !bg-slate-950 !border-slate-800 !text-white rounded-xl text-xs"
+                        placeholder="أدخل كلمة المرور للتأكيد"
                         @keyup.enter="deleteUser"
                     />
 
                     <InputError :message="form.errors.password" class="mt-2" />
                 </div>
 
-                <div class="mt-6 flex justify-end">
-                    <SecondaryButton @click="closeModal">
-                        Cancel
+                <div class="mt-6 flex justify-end gap-3">
+                    <SecondaryButton @click="closeModal" class="!bg-slate-800 !text-slate-300 !border-slate-700 !rounded-xl !text-xs">
+                        إلغاء
                     </SecondaryButton>
 
                     <DangerButton
-                        class="ms-3"
                         :class="{ 'opacity-25': form.processing }"
                         :disabled="form.processing"
                         @click="deleteUser"
+                        class="!rounded-xl !text-xs"
                     >
-                        Delete Account
+                        تأكيد حذف الحساب
                     </DangerButton>
                 </div>
             </div>

@@ -7,10 +7,12 @@ use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\TiktokAccount;
 use App\Services\Channels\WhatsAppChannelService;
+use App\Services\MetaOAuthService;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -43,12 +45,18 @@ class ChannelController extends Controller
                 'working_hours_only' => false,
                 'work_start_hour' => 9,
                 'work_end_hour' => 18,
-                'auto_reply_platforms' => ['whatsapp', 'facebook', 'instagram', 'telegram'],
-                'reply_delay_seconds' => 2,
+                'auto_reply_platforms' => ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'],
+                'reply_delay_seconds' => 6,
             ]
         );
 
-        $safeMetaAccounts = collect(session('meta_oauth_accounts', []))->map(function ($acc) {
+        $actor = $this->resolveActor($request);
+        $cachedAccounts = Cache::get(MetaOAuthService::accountsCacheKey($actor, $business->id), []);
+        if (! is_array($cachedAccounts)) {
+            $cachedAccounts = [];
+        }
+
+        $safeMetaAccounts = collect($cachedAccounts)->map(function ($acc) {
             return [
                 'id' => $acc['id'] ?? null,
                 'name' => $acc['name'] ?? null,
@@ -74,7 +82,7 @@ class ChannelController extends Controller
             'aiSetting' => $aiSetting,
             'sharedApiKey' => null,
             'metaAccounts' => $safeMetaAccounts,
-            'showMetaModal' => (bool) ($request->boolean('select_meta_asset') && session()->has('meta_oauth_accounts')),
+            'showMetaModal' => (bool) ($request->boolean('select_meta_asset') && ! empty($cachedAccounts)),
             'initialTab' => $request->query('tab', 'channels'),
         ]);
     }
@@ -123,103 +131,6 @@ class ChannelController extends Controller
             return back()->with('success', 'تم ربط بوت تيليجرام بنجاح!');
         } catch (\Exception $e) {
             return back()->withErrors(['bot_token' => 'تعذر الاتصال بخوادم تيليجرام: '.$e->getMessage()]);
-        }
-    }
-
-    /**
-     * Save / Connect Facebook Page.
-     */
-    public function connectFacebook(Request $request, Business $business): RedirectResponse
-    {
-        $this->authorizeActor('manageChannels', $business, $request);
-
-        $validated = $request->validate([
-            'page_id' => ['required', 'string'],
-            'page_access_token' => ['required', 'string'],
-        ]);
-
-        $pageId = trim($validated['page_id']);
-        $token = trim($validated['page_access_token']);
-
-        // التحقق من صحة التوكن وجلب اسم الصفحة عبر Meta Graph API
-        try {
-            $response = Http::timeout(10)->get("https://graph.facebook.com/v21.0/{$pageId}", [
-                'fields' => 'name,id',
-                'access_token' => $token,
-            ]);
-
-            if (! $response->successful()) {
-                $errorMsg = $response->json('error.message') ?? 'معرف الصفحة أو التوكن غير صحيح.';
-
-                return back()->withErrors(['page_access_token' => $errorMsg]);
-            }
-
-            $pageData = $response->json();
-
-            // الاشتراك في الـ Webhooks للصفحة تلقائياً
-            Http::timeout(10)->post("https://graph.facebook.com/v21.0/{$pageId}/subscribed_apps", [
-                'subscribed_fields' => 'messages,messaging_postbacks,message_reads,feed',
-                'access_token' => $token,
-            ]);
-
-            $business->facebookAccount()->updateOrCreate(
-                ['business_id' => $business->id],
-                [
-                    'page_id' => $pageData['id'],
-                    'page_name' => $pageData['name'] ?? 'Facebook Page',
-                    'page_access_token' => $token,
-                    'status' => 'connected',
-                ]
-            );
-
-            return back()->with('success', 'تم ربط صفحة فيسبوك بنجاح!');
-        } catch (\Exception $e) {
-            return back()->withErrors(['page_access_token' => 'خطأ أثناء الاتصال بميتا: '.$e->getMessage()]);
-        }
-    }
-
-    /**
-     * Save / Connect Instagram Business Account.
-     */
-    public function connectInstagram(Request $request, Business $business): RedirectResponse
-    {
-        $this->authorizeActor('manageChannels', $business, $request);
-
-        $validated = $request->validate([
-            'instagram_business_id' => ['required', 'string'],
-            'access_token' => ['required', 'string'],
-        ]);
-
-        $igId = trim($validated['instagram_business_id']);
-        $token = trim($validated['access_token']);
-
-        try {
-            $response = Http::timeout(10)->get("https://graph.facebook.com/v21.0/{$igId}", [
-                'fields' => 'username,name,id',
-                'access_token' => $token,
-            ]);
-
-            if (! $response->successful()) {
-                $errorMsg = $response->json('error.message') ?? 'معرف إنستجرام أو التوكن غير صحيح.';
-
-                return back()->withErrors(['access_token' => $errorMsg]);
-            }
-
-            $igData = $response->json();
-
-            $business->instagramAccount()->updateOrCreate(
-                ['business_id' => $business->id],
-                [
-                    'instagram_business_id' => $igData['id'],
-                    'username' => $igData['username'] ?? null,
-                    'access_token' => $token,
-                    'status' => 'connected',
-                ]
-            );
-
-            return back()->with('success', 'تم ربط حساب إنستجرام بنجاح!');
-        } catch (\Exception $e) {
-            return back()->withErrors(['access_token' => 'خطأ أثناء الاتصال بإنستجرام: '.$e->getMessage()]);
         }
     }
 

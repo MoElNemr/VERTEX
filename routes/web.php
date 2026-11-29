@@ -8,6 +8,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\InboxController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MetaOAuthController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SubscriptionController;
@@ -72,8 +73,6 @@ Route::middleware(['auth:web,team', 'active_subscription'])->group(function () {
     // Channels (Write - requires active subscription)
     Route::middleware('writable_subscription')->group(function () {
         Route::post('/businesses/{business}/channels/telegram', [ChannelController::class, 'connectTelegram'])->name('channels.telegram.connect');
-        Route::post('/businesses/{business}/channels/facebook', [ChannelController::class, 'connectFacebook'])->name('channels.facebook.connect');
-        Route::post('/businesses/{business}/channels/instagram', [ChannelController::class, 'connectInstagram'])->name('channels.instagram.connect');
         Route::post('/businesses/{business}/channels/whatsapp/qr', [ChannelController::class, 'generateWhatsAppQr'])->name('channels.whatsapp.qr');
         Route::post('/businesses/{business}/channels/whatsapp/pairing-code', [ChannelController::class, 'requestWhatsAppPairingCode'])->name('channels.whatsapp.pairing-code');
         Route::post('/businesses/{business}/channels/comment-settings', [ChannelController::class, 'updateCommentSettings'])->name('channels.comment-settings.update');
@@ -95,9 +94,13 @@ Route::middleware(['auth:web,team', 'active_subscription'])->group(function () {
     Route::post('/inbox/{conversation}/transfer', [InboxController::class, 'transfer'])->name('inbox.transfer');
     Route::middleware('writable_subscription')->group(function () {
         Route::post('/inbox/{conversation}/messages', [InboxController::class, 'sendMessage'])->name('inbox.send');
+        Route::patch('/inbox/{conversation}/ai-toggle', [InboxController::class, 'toggleAi'])->name('inbox.ai-toggle');
         Route::post('/inbox/{conversation}/ai-suggest', [InboxController::class, 'suggestReply'])->name('inbox.ai-suggest');
         Route::post('/inbox/{conversation}/summarize', [InboxController::class, 'summarize'])->name('inbox.summarize');
     });
+
+    // Private Chat Media Proxy
+    Route::get('/media/attachments/{attachment}', [MediaController::class, 'show'])->name('media.show');
 
     // AI Settings
     Route::get('/businesses/{business}/ai-settings', [AiSettingController::class, 'show'])->name('ai-settings.show');
@@ -171,6 +174,11 @@ Route::middleware(['super_admin'])->prefix('admin')->name('superadmin.')->group(
     // System Cache & Optimizations
     Route::post('/system/optimize', [SuperAdminController::class, 'clearSystemCache'])->name('system.optimize');
 });
+
+// Signed Public Media Delivery (15-min TTL for external channel APIs)
+Route::get('/media/signed/{attachment}', [MediaController::class, 'signed'])
+    ->middleware('signed')
+    ->name('media.signed');
 
 // Subscription Public Return Callback
 Route::get('/subscription/callback', [FawryWebhookController::class, 'callback'])->name('subscription.callback');

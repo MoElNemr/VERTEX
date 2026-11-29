@@ -3,14 +3,23 @@
 namespace Tests\Feature;
 
 use App\Models\Business;
+use App\Models\Contact;
+use App\Models\Conversation;
 use App\Models\FacebookAccount;
 use App\Models\InstagramAccount;
+use App\Models\Message;
+use App\Models\MessageAttachment;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\Channels\MetaChannelService;
 use App\Services\MetaOAuthService;
 use App\Services\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -85,8 +94,10 @@ class MetaOAuthSystemTest extends TestCase
 
         $this->assertStringContainsString('https://www.facebook.com/v21.0/dialog/oauth', $targetUrl);
         $this->assertStringContainsString('client_id=test_app_id_999', $targetUrl);
+        $this->assertStringContainsString('auth_type=rerequest', $targetUrl);
         $this->assertStringContainsString('pages_messaging', $targetUrl);
         $this->assertStringContainsString('instagram_manage_messages', $targetUrl);
+        $this->assertStringNotContainsString('pages_manage_posts', $targetUrl);
 
         $this->assertNotEmpty(session('meta_oauth_state'));
         $this->assertEquals($this->business->id, session('meta_oauth_business_id'));
@@ -98,6 +109,18 @@ class MetaOAuthSystemTest extends TestCase
             ->get(route('meta.redirect', $this->business->id));
 
         $response->assertStatus(403);
+    }
+
+    public function test_redirect_to_meta_missing_credentials_redirects_back_with_error(): void
+    {
+        Config::set('services.meta.app_id', null);
+        Config::set('services.meta.client_id', null);
+
+        $response = $this->actingAs($this->owner)
+            ->get(route('meta.redirect', $this->business->id));
+
+        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
+        $response->assertSessionHas('error');
     }
 
     public function test_callback_fails_when_state_mismatch(): void
@@ -211,10 +234,17 @@ class MetaOAuthSystemTest extends TestCase
             'select_meta_asset' => 1,
         ]));
 
-        $this->assertEquals('admin_user_444', session('meta_user_id'));
-        $this->assertNotEmpty(session('meta_oauth_accounts'));
-        $this->assertEquals('page_777', session('meta_oauth_accounts')[0]['id']);
-        $this->assertEquals('permanent_page_token_777', session('meta_oauth_accounts')[0]['access_token']);
+        $accountsKey = MetaOAuthService::accountsCacheKey($this->owner, $this->business->id);
+        $metaKey = MetaOAuthService::metaCacheKey($this->owner, $this->business->id);
+
+        $cachedAccounts = Cache::get($accountsKey);
+        $cachedMeta = Cache::get($metaKey);
+
+        $this->assertNull(session('meta_oauth_accounts'));
+        $this->assertEquals('admin_user_444', $cachedMeta['meta_user_id']);
+        $this->assertNotEmpty($cachedAccounts);
+        $this->assertEquals('page_777', $cachedAccounts[0]['id']);
+        $this->assertEquals('permanent_page_token_777', $cachedAccounts[0]['access_token']);
     }
 
     public function test_callback_when_no_accounts_found_redirects_with_warning(): void
@@ -269,7 +299,7 @@ class MetaOAuthSystemTest extends TestCase
 
     public function test_persist_asset_session_expired_redirects_with_error(): void
     {
-        session()->forget('meta_oauth_accounts');
+        Cache::forget(MetaOAuthService::accountsCacheKey($this->owner, $this->business->id));
 
         $response = $this->actingAs($this->owner)
             ->post(route('meta.persist-asset', $this->business->id), [
@@ -282,12 +312,12 @@ class MetaOAuthSystemTest extends TestCase
 
     public function test_persist_asset_selected_page_not_in_session_returns_error(): void
     {
-        session([
-            'meta_oauth_accounts' => [
-                ['id' => 'other_page_555', 'name' => 'Other', 'access_token' => 'tok'],
-            ],
+        Cache::put(MetaOAuthService::accountsCacheKey($this->owner, $this->business->id), [
+            ['id' => 'other_page_555', 'name' => 'Other', 'access_token' => 'tok'],
+        ], now()->addMinutes(10));
+        Cache::put(MetaOAuthService::metaCacheKey($this->owner, $this->business->id), [
             'meta_user_id' => 'admin_123',
-        ]);
+        ], now()->addMinutes(10));
 
         $response = $this->actingAs($this->owner)
             ->post(route('meta.persist-asset', $this->business->id), [
@@ -300,27 +330,30 @@ class MetaOAuthSystemTest extends TestCase
 
     public function test_persist_asset_facebook_only(): void
     {
-        session([
-            'meta_oauth_accounts' => [
-                [
-                    'id' => 'page_100',
-                    'name' => 'Alpha Motors',
-                    'access_token' => 'permanent_page_token_alpha',
-                    'picture' => [
-                        'data' => [
-                            'url' => 'https://facebook.com/avatar_alpha.jpg',
-                        ],
-                    ],
-                    'instagram_business_account' => [
-                        'id' => 'ig_alpha',
-                        'username' => 'alpha_motors_ig',
+        $accountsKey = MetaOAuthService::accountsCacheKey($this->owner, $this->business->id);
+        $metaKey = MetaOAuthService::metaCacheKey($this->owner, $this->business->id);
+
+        Cache::put($accountsKey, [
+            [
+                'id' => 'page_100',
+                'name' => 'Alpha Motors',
+                'access_token' => 'permanent_page_token_alpha',
+                'picture' => [
+                    'data' => [
+                        'url' => 'https://facebook.com/avatar_alpha.jpg',
                     ],
                 ],
+                'instagram_business_account' => [
+                    'id' => 'ig_alpha',
+                    'username' => 'alpha_motors_ig',
+                ],
             ],
+        ], now()->addMinutes(10));
+        Cache::put($metaKey, [
             'meta_user_id' => 'meta_admin_alpha',
             'meta_token_expires_at' => now()->addDays(60)->toDateTimeString(),
             'meta_granted_scopes' => MetaOAuthService::SCOPES,
-        ]);
+        ], now()->addMinutes(10));
 
         Http::fake([
             'https://graph.facebook.com/v21.0/page_100/subscribed_apps' => Http::response([
@@ -353,35 +386,38 @@ class MetaOAuthSystemTest extends TestCase
             'business_id' => $this->business->id,
         ]);
 
-        // Temporary session data cleared
-        $this->assertNull(session('meta_oauth_accounts'));
-        $this->assertNull(session('meta_user_id'));
+        // Temporary cache data cleared
+        $this->assertNull(Cache::get($accountsKey));
+        $this->assertNull(Cache::get($metaKey));
     }
 
     public function test_persist_asset_facebook_and_instagram_connected(): void
     {
-        session([
-            'meta_oauth_accounts' => [
-                [
-                    'id' => 'page_200',
-                    'name' => 'Omega Watches',
-                    'access_token' => 'permanent_token_omega',
-                    'picture' => [
-                        'data' => [
-                            'url' => 'https://facebook.com/omega_page.jpg',
-                        ],
-                    ],
-                    'instagram_business_account' => [
-                        'id' => 'ig_omega_watch',
-                        'username' => 'omega_official',
-                        'profile_picture_url' => 'https://instagram.com/omega_ig.jpg',
+        $accountsKey = MetaOAuthService::accountsCacheKey($this->owner, $this->business->id);
+        $metaKey = MetaOAuthService::metaCacheKey($this->owner, $this->business->id);
+
+        Cache::put($accountsKey, [
+            [
+                'id' => 'page_200',
+                'name' => 'Omega Watches',
+                'access_token' => 'permanent_token_omega',
+                'picture' => [
+                    'data' => [
+                        'url' => 'https://facebook.com/omega_page.jpg',
                     ],
                 ],
+                'instagram_business_account' => [
+                    'id' => 'ig_omega_watch',
+                    'username' => 'omega_official',
+                    'profile_picture_url' => 'https://instagram.com/omega_ig.jpg',
+                ],
             ],
+        ], now()->addMinutes(10));
+        Cache::put($metaKey, [
             'meta_user_id' => 'meta_admin_omega',
             'meta_token_expires_at' => now()->addDays(60)->toDateTimeString(),
             'meta_granted_scopes' => MetaOAuthService::SCOPES,
-        ]);
+        ], now()->addMinutes(10));
 
         Http::fake([
             'https://graph.facebook.com/v21.0/page_200/subscribed_apps' => Http::response([
@@ -641,5 +677,185 @@ class MetaOAuthSystemTest extends TestCase
         session(['current_business_id' => $this->otherBusiness->id]);
         $scopedAccount2 = FacebookAccount::first();
         $this->assertEquals('page_tenant_2', $scopedAccount2->page_id);
+    }
+
+    public function test_persist_asset_flashes_warning_when_webhook_subscription_fails(): void
+    {
+        $accountsKey = MetaOAuthService::accountsCacheKey($this->owner, $this->business->id);
+        $metaKey = MetaOAuthService::metaCacheKey($this->owner, $this->business->id);
+
+        Cache::put($accountsKey, [
+            [
+                'id' => 'page_warn_300',
+                'name' => 'Warn Page',
+                'access_token' => 'perm_token_warn',
+            ],
+        ], now()->addMinutes(10));
+        Cache::put($metaKey, [
+            'meta_user_id' => 'meta_warn_user',
+        ], now()->addMinutes(10));
+
+        Http::fake([
+            'https://graph.facebook.com/v21.0/page_warn_300/subscribed_apps' => Http::response([
+                'error' => ['message' => 'Missing pages_manage_metadata permission'],
+            ], 403),
+        ]);
+
+        $response = $this->actingAs($this->owner)
+            ->post(route('meta.persist-asset', $this->business->id), [
+                'page_id' => 'page_warn_300',
+                'connect_instagram' => false,
+            ]);
+
+        $response->assertRedirect(route('channels.index', ['business' => $this->business->id]));
+        $response->assertSessionHas('warning', 'تم ربط الصفحة، لكن فشل الاشتراك التلقائي في الـ Webhook. تحقق من صلاحيات تطبيق Meta.');
+
+        $this->assertDatabaseHas('facebook_accounts', [
+            'business_id' => $this->business->id,
+            'page_id' => 'page_warn_300',
+            'status' => 'connected',
+        ]);
+    }
+
+    public function test_instagram_outbound_uses_linked_page_id_bearer_token_and_handles_24h_window_error(): void
+    {
+        InstagramAccount::create([
+            'business_id' => $this->business->id,
+            'instagram_business_id' => 'ig_900',
+            'username' => 'ig_store',
+            'linked_facebook_page_id' => 'fb_page_900',
+            'access_token' => 'secret_ig_bearer_token',
+            'status' => 'connected',
+        ]);
+
+        $contact = Contact::create([
+            'business_id' => $this->business->id,
+            'platform' => 'instagram',
+            'platform_sender_id' => 'igsid_555',
+            'name' => 'IG Customer',
+        ]);
+
+        $conversation = Conversation::create([
+            'business_id' => $this->business->id,
+            'contact_id' => $contact->id,
+            'platform' => 'instagram',
+            'status' => 'open',
+            'last_message_at' => now(),
+        ]);
+
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_type' => 'agent',
+            'type' => 'text',
+            'body' => 'مرحباً بك في متجرنا',
+            'status' => 'pending',
+        ]);
+
+        Http::fake([
+            'https://graph.facebook.com/v21.0/fb_page_900/messages' => Http::response([
+                'error' => [
+                    'message' => 'This message is sent outside of allowed window.',
+                    'code' => 10,
+                    'error_subcode' => 2018278,
+                ],
+            ], 400),
+        ]);
+
+        $result = app(MetaChannelService::class)->sendMessage($conversation, $message);
+
+        $this->assertEquals('failed', $result['status']);
+        $this->assertStringContainsString('24 ساعة', $result['error']);
+
+        $message->refresh();
+        $this->assertEquals('failed', $message->status);
+        $this->assertStringContainsString('24 ساعة', $message->metadata['error']);
+
+        Http::assertSent(function (HttpClientRequest $req) {
+            return $req->url() === 'https://graph.facebook.com/v21.0/fb_page_900/messages'
+                && $req->hasHeader('Authorization', 'Bearer secret_ig_bearer_token')
+                && ! str_contains($req->url(), 'access_token=');
+        });
+    }
+
+    public function test_facebook_outbound_supports_media_attachment_and_bearer_auth(): void
+    {
+        FacebookAccount::create([
+            'business_id' => $this->business->id,
+            'page_id' => 'fb_page_media_1',
+            'page_name' => 'Media Page',
+            'page_access_token' => 'secret_fb_bearer_token',
+            'status' => 'connected',
+        ]);
+
+        $contact = Contact::create([
+            'business_id' => $this->business->id,
+            'platform' => 'facebook',
+            'platform_sender_id' => 'psid_media_1',
+            'name' => 'FB Customer',
+        ]);
+
+        $conversation = Conversation::create([
+            'business_id' => $this->business->id,
+            'contact_id' => $contact->id,
+            'platform' => 'facebook',
+            'status' => 'open',
+            'last_message_at' => now(),
+        ]);
+
+        $message = Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_type' => 'agent',
+            'type' => 'image',
+            'body' => '[صورة]',
+            'status' => 'pending',
+        ]);
+
+        MessageAttachment::create([
+            'message_id' => $message->id,
+            'file_path' => 'https://cdn.vertex.test/product.jpg',
+            'file_type' => 'image',
+            'file_name' => 'product.jpg',
+        ]);
+
+        Http::fake([
+            'https://graph.facebook.com/v21.0/me/messages' => Http::response([
+                'message_id' => 'mid.out_media_1',
+            ], 200),
+        ]);
+
+        $result = app(MetaChannelService::class)->sendMessage($conversation, $message);
+
+        $this->assertEquals('delivered', $result['status']);
+        $this->assertEquals('mid.out_media_1', $result['platform_message_id']);
+
+        Http::assertSent(function (HttpClientRequest $req) {
+            return $req->url() === 'https://graph.facebook.com/v21.0/me/messages'
+                && $req->hasHeader('Authorization', 'Bearer secret_fb_bearer_token')
+                && data_get($req->data(), 'message.attachment.type') === 'image'
+                && data_get($req->data(), 'message.attachment.payload.url') === 'https://cdn.vertex.test/product.jpg';
+        });
+    }
+
+    public function test_verify_webhook_uses_system_setting_and_fails_when_unconfigured(): void
+    {
+        $service = app(MetaChannelService::class);
+        Config::set('services.meta.verify_token', null);
+        Config::set('services.meta.webhook_verify_token', null);
+
+        $reqMissing = Request::create('/webhooks/meta', 'GET', [
+            'hub_mode' => 'subscribe',
+            'hub_verify_token' => 'any_token',
+            'hub_challenge' => 'challenge_123',
+        ]);
+        $this->assertNull($service->verifyWebhook(null, $reqMissing));
+
+        SystemSetting::set('meta_webhook_verify_token', 'configured_global_verify_tok', 'meta');
+
+        $reqValid = Request::create('/webhooks/meta', 'GET', [
+            'hub_mode' => 'subscribe',
+            'hub_verify_token' => 'configured_global_verify_tok',
+            'hub_challenge' => 'challenge_999',
+        ]);
+        $this->assertEquals('challenge_999', $service->verifyWebhook(null, $reqValid));
     }
 }

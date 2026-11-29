@@ -10,14 +10,26 @@ use App\Services\Channels\MetaChannelService;
 use App\Services\Channels\WhatsAppChannelService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class MediaMessageDeliveryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_incoming_meta_webhook_with_image_saves_direct_cdn_url_without_server_download(): void
+    public function test_incoming_meta_webhook_with_image_downloads_to_local_storage_with_three_day_ttl(): void
     {
+        Storage::fake('local');
+
+        Http::fake([
+            'https://cdn.facebook.com/v21.0/image_direct_link.jpg' => Http::response(
+                "\xFF\xD8\xFF\xE0fake_jpeg_binary_content",
+                200,
+                ['Content-Type' => 'image/jpeg']
+            ),
+        ]);
+
         $user = User::factory()->create();
         $business = Business::create(['name' => 'متجر الأحذية', 'user_id' => $user->id]);
 
@@ -64,13 +76,36 @@ class MediaMessageDeliveryTest extends TestCase
         $message = Message::where('platform_message_id', 'mid_img_99999')->first();
         $this->assertNotNull($message);
         $this->assertEquals('image', $message->type);
-        $this->assertEquals('https://cdn.facebook.com/v21.0/image_direct_link.jpg', $message->metadata['media_url']);
         $this->assertCount(1, $message->attachments);
-        $this->assertEquals('https://cdn.facebook.com/v21.0/image_direct_link.jpg', $message->attachments->first()->file_path);
+
+        $attachment = $message->attachments->first();
+        $this->assertEquals('local', $attachment->disk);
+        $this->assertStringStartsWith("chat-media/{$business->id}/", $attachment->file_path);
+        $this->assertFalse($attachment->is_expired);
+        $this->assertNotNull($attachment->expires_at);
+        $this->assertTrue($attachment->expires_at->isAfter(now()->addDays(2)));
+        Storage::disk('local')->assertExists($attachment->file_path);
+        $this->assertEquals(route('media.show', $attachment->id), $attachment->url);
+
+        // Authorized owner can stream via MediaController::show; outsider receives 403
+        $this->actingAs($user)->get(route('media.show', $attachment->id))->assertOk();
+
+        $outsider = User::factory()->create();
+        $this->actingAs($outsider)->get(route('media.show', $attachment->id))->assertForbidden();
     }
 
-    public function test_incoming_meta_webhook_with_audio_voice_note_saves_direct_cdn_url(): void
+    public function test_incoming_meta_webhook_with_audio_voice_note_downloads_to_local_storage(): void
     {
+        Storage::fake('local');
+
+        Http::fake([
+            'https://cdn.facebook.com/v21.0/voice_note_direct.mp3' => Http::response(
+                'ID3fake_mp3_audio_bytes',
+                200,
+                ['Content-Type' => 'audio/mpeg']
+            ),
+        ]);
+
         $user = User::factory()->create();
         $business = Business::create(['name' => 'متجر الأحذية', 'user_id' => $user->id]);
 
@@ -96,7 +131,7 @@ class MediaMessageDeliveryTest extends TestCase
                                     [
                                         'type' => 'audio',
                                         'payload' => [
-                                            'url' => 'https://cdn.facebook.com/v21.0/voice_note_direct.m4a',
+                                            'url' => 'https://cdn.facebook.com/v21.0/voice_note_direct.mp3',
                                         ],
                                     ],
                                 ],
@@ -108,17 +143,21 @@ class MediaMessageDeliveryTest extends TestCase
         ];
 
         $request = Request::create('/webhooks/meta', 'POST', [], [], [], ['CONTENT_TYPE' => 'application/json'], json_encode($payload));
-        $metaService = app(MetaChannelService::class);
-        $metaService->handleIncomingWebhook($request, $business);
+        app(MetaChannelService::class)->handleIncomingWebhook($request, $business);
 
         $message = Message::where('platform_message_id', 'mid_audio_88888')->first();
         $this->assertNotNull($message);
         $this->assertEquals('audio', $message->type);
-        $this->assertEquals('https://cdn.facebook.com/v21.0/voice_note_direct.m4a', $message->metadata['media_url']);
+        $attachment = $message->attachments->first();
+        $this->assertNotNull($attachment);
+        $this->assertEquals('audio', $attachment->file_type);
+        Storage::disk('local')->assertExists($attachment->file_path);
     }
 
-    public function test_incoming_whatsapp_media_message_saves_direct_url(): void
+    public function test_incoming_whatsapp_media_message_stores_base64_on_local_disk(): void
     {
+        Storage::fake('local');
+
         $user = User::factory()->create();
         $business = Business::create(['name' => 'متجر تجريبي', 'user_id' => $user->id]);
 
@@ -128,17 +167,24 @@ class MediaMessageDeliveryTest extends TestCase
                 'from' => '201011112222@s.whatsapp.net',
                 'message_id' => 'WA_IMG_55555',
                 'type' => 'image',
-                'media_url' => 'https://whatsapp-media-cdn.net/sample_photo.jpg',
+                'media' => [
+                    'type' => 'image',
+                    'mimetype' => 'image/png',
+                    'filename' => 'photo.png',
+                    'base64' => base64_encode('fake_png_bytes'),
+                ],
             ],
         ];
 
         $request = Request::create('/webhooks/whatsapp', 'POST', $payload);
-        $waService = app(WhatsAppChannelService::class);
-        $waService->handleWebhook($business, $request);
+        app(WhatsAppChannelService::class)->handleWebhook($business, $request);
 
         $message = Message::where('platform_message_id', 'WA_IMG_55555')->first();
         $this->assertNotNull($message);
         $this->assertEquals('image', $message->type);
-        $this->assertEquals('https://whatsapp-media-cdn.net/sample_photo.jpg', $message->metadata['media_url']);
+        $attachment = $message->attachments->first();
+        $this->assertNotNull($attachment);
+        $this->assertEquals('local', $attachment->disk);
+        Storage::disk('local')->assertExists($attachment->file_path);
     }
 }

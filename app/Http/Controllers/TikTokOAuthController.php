@@ -25,13 +25,22 @@ class TikTokOAuthController extends Controller
     {
         $this->authorizeActor('manageChannels', $business, $request);
 
+        if (empty($this->tiktokService->getClientKey()) || empty($this->tiktokService->getClientSecret())) {
+            return redirect()->route('channels.index', ['business' => $business->id])
+                ->with('error', 'إعدادات تطبيق تيك توك (Client Key / Secret) غير مهيأة حالياً. يرجى إضافتها من لوحة الإدارة العليا أولاً.');
+        }
+
         $state = Str::random(40);
+        $codeVerifier = $this->tiktokService->generateCodeVerifier();
+        $codeChallenge = $this->tiktokService->generateCodeChallenge($codeVerifier);
+
         session([
             'tiktok_oauth_state' => $state,
             'tiktok_oauth_business_id' => $business->id,
+            'tiktok_oauth_code_verifier' => $codeVerifier,
         ]);
 
-        return redirect()->away($this->tiktokService->getAuthorizationUrl($state));
+        return redirect()->away($this->tiktokService->getAuthorizationUrl($state, null, $codeChallenge));
     }
 
     /**
@@ -78,7 +87,8 @@ class TikTokOAuthController extends Controller
         }
 
         try {
-            $tokenData = $this->tiktokService->exchangeCodeForToken($code);
+            $codeVerifier = session()->pull('tiktok_oauth_code_verifier');
+            $tokenData = $this->tiktokService->exchangeCodeForToken($code, null, $codeVerifier);
             $accessToken = $tokenData['access_token'];
             $refreshToken = $tokenData['refresh_token'] ?? null;
             $openId = (string) ($tokenData['open_id'] ?? '');
@@ -88,7 +98,8 @@ class TikTokOAuthController extends Controller
             // Fetch profile info
             $userInfo = $this->tiktokService->getUserInfo($accessToken);
             $openId = $openId ?: (string) ($userInfo['open_id'] ?? '');
-            $unionId = (string) ($tokenData['union_id'] ?? $userInfo['union_id'] ?? null);
+            $rawUnionId = $tokenData['union_id'] ?? $userInfo['union_id'] ?? null;
+            $unionId = ($rawUnionId !== null && $rawUnionId !== '') ? (string) $rawUnionId : null;
             $displayName = $userInfo['display_name'] ?? null;
             $username = $userInfo['username'] ?? null;
             $avatarUrl = $userInfo['avatar_url'] ?? null;

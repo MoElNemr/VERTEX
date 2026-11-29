@@ -142,16 +142,16 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="إنشاء حساب واختيار الباقة والدفع - Vertex" />
+        <Head title="إنشاء حساب وبدء التجربة المجانية - Vertex" />
 
         <!-- Header -->
         <div class="mb-6 text-center">
-            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 mb-2">
-                <Sparkles class="w-3.5 h-3.5 text-blue-400" />
-                <span>تسجيل حساب جديد باشتراك مدفوع عبر فوري</span>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mb-2">
+                <Sparkles class="w-3.5 h-3.5 text-emerald-400" />
+                <span>تجربة مجانية 14 يوماً بدون بطاقة ائتمان</span>
             </div>
             <h2 class="text-2xl font-black text-white tracking-tight">إنشاء حساب متجر جديد</h2>
-            <p class="text-xs text-slate-400 mt-1">سجل بياناتك واختر باقتك لإتمام الدفع وتفعيل المنصة فوراً</p>
+            <p class="text-xs text-slate-400 mt-1">سجل بياناتك وابدأ تجربتك المجانية لمدة 14 يوماً فوراً</p>
         </div>
 
         <!-- 2-STEP PROGRESS STEPPER -->
@@ -191,7 +191,7 @@ const submit = () => {
                 >
                     <span>2</span>
                 </div>
-                <span>اختيار الباقة والدفع</span>
+                <span>اختيار الباقة التجريبية</span>
             </button>
         </div>
 
@@ -356,7 +356,7 @@ const submit = () => {
                     @click="goToStep2"
                     class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/20 transition cursor-pointer"
                 >
-                    <span>التالي: اختيار الباقة وتأكيد الدفع</span>
+                    <span>التالي: اختيار الباقة والتجربة المجانية</span>
                     <ArrowLeft class="w-4 h-4" />
                 </button>
             </div>
@@ -380,7 +380,7 @@ const submit = () => {
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <h3 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                             <Zap class="w-4 h-4 text-amber-400" />
-                            <span>اختر باقة الاشتراك (الدفع إلزامي لتفعيل الحساب)</span>
+                            <span>اختر الباقة المفضلة بعد انتهاء التجربة المجانية</span>
                         </h3>
 
                         <!-- Billing Cycle Toggle -->
@@ -400,7 +400,7 @@ const submit = () => {
                                 :class="billingCycle === 'yearly' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white'"
                             >
                                 <span>سنوياً</span>
-                                <span class="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-400">وفر شهرين</span>
+                                <span class="text-[9px] px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-400">وفر شهرين</span>
                             </button>
                         </div>
                     </div>
@@ -427,7 +427,7 @@ const submit = () => {
 
                             <div class="text-xs font-bold text-white flex items-center gap-1.5 mb-1">
                                 <span>{{ plan.name }}</span>
-                                <span v-if="plan.type === 'premium'" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400">
+                                <span v-if="plan.type === 'premium'" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">
                                     الأكثر شعبية
                                 </span>
                             </div>
@@ -437,14 +437,16 @@ const submit = () => {
                                 <span class="text-[10px] font-normal text-slate-400">ج.م / {{ billingCycle === 'yearly' ? 'سنة' : 'شهر' }}</span>
                             </div>
 
-                            <p class="text-[11px] text-slate-400 line-clamp-2 mb-2">
+                            <p class="text-[11px] text-slate-400 leading-relaxed mb-2">
                                 {{ plan.description || 'تشمل خدمات الرد الآلي والمحادثات الموحدة وتصدير بيانات العملاء لكافة القنوات' }}
                             </p>
 
                             <ul class="text-[10px] text-slate-300 space-y-1">
                                 <li class="flex items-center gap-1">
                                     <Check class="w-3 h-3 text-emerald-400 shrink-0" />
-                                    <span>{{ (plan.monthly_message_quota ?? 1000).toLocaleString() }} رسالة شهرية (5 قنوات)</span>
+                                    <span>
+                                        {{ plan.monthly_message_quota !== null && plan.monthly_message_quota !== undefined ? Number(plan.monthly_message_quota).toLocaleString() + ' رسالة شهرية (5 قنوات)' : 'رسائل غير محدودة (5 قنوات)' }}
+                                    </span>
                                 </li>
                                 <li class="flex items-center gap-1">
                                     <Check class="w-3 h-3 text-emerald-400 shrink-0" />
@@ -474,19 +476,19 @@ const submit = () => {
                             <span class="font-bold text-white">{{ selectedPlan.name }} ({{ billingCycle === 'yearly' ? 'سنوي' : 'شهري' }})</span>
                         </div>
                         <div class="flex items-center justify-between text-xs pt-1.5 border-t border-slate-800">
-                            <span class="text-slate-300 font-bold">إجمالي المبلغ المستحق للدفع:</span>
-                            <span class="text-base font-black text-emerald-400">{{ selectedPrice }} ج.م</span>
+                            <span class="text-slate-300 font-bold">المستحق الآن (فترة تجريبية 14 يوماً):</span>
+                            <span class="text-base font-black text-emerald-400">0 ج.م (تجربة مجانية)</span>
                         </div>
                     </div>
 
-                    <!-- Enforced Payment Notice -->
-                    <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 space-y-1">
+                    <!-- Free Trial Notice -->
+                    <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300 space-y-1">
                         <div class="flex items-center gap-2 font-bold">
-                            <ShieldCheck class="w-4 h-4 shrink-0 text-amber-400" />
-                            <span>السداد إلزامي لإتمام التسجيل وتفعيل الحساب عبر فوري (Fawry)</span>
+                            <ShieldCheck class="w-4 h-4 shrink-0 text-emerald-400" />
+                            <span>ابدأ مجاناً لمدة 14 يوماً دون الحاجة للدفع الآن</span>
                         </div>
-                        <p class="text-[10px] text-amber-300/80 ps-6">
-                            بمجرد الضغط على تأكيد التسجيل، سيتم إنشاء رقم مرجعي للدفع عبر فوري فوراً. لا يمكن استخدام ميزات المنصة قبل إتمام السداد.
+                        <p class="text-[10px] text-emerald-300/80 ps-6">
+                            سيتم إنشاء متجرك وتفعيل الفترة التجريبية فوراً بعد التسجيل، ويمكنك الترقية والسداد عبر فوري في أي وقت لاحقاً.
                         </p>
                     </div>
                 </div>
@@ -498,9 +500,9 @@ const submit = () => {
                     class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/20 transition disabled:opacity-50 cursor-pointer"
                 >
                     <Loader2 v-if="form.processing" class="w-4 h-4 animate-spin" />
-                    <CreditCard v-else class="w-4 h-4" />
+                    <Sparkles v-else class="w-4 h-4" />
                     <span>
-                        {{ form.processing ? 'جاري إنشاء الحساب وإعداد كود الدفع...' : `تأكيد الحساب والانتقال للسداد عبر فوري (${selectedPrice} ج.م)` }}
+                        {{ form.processing ? 'جاري إنشاء الحساب وتجهيز متجرك...' : 'إنشاء الحساب وبدء التجربة المجانية (14 يوماً)' }}
                     </span>
                 </button>
             </div>

@@ -74,7 +74,7 @@ const sections = [
         <div class="max-w-6xl mx-auto space-y-6">
 
             <!-- Mobile & Desktop Navigation Pills -->
-            <div class="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none border-b border-slate-800">
+            <div class="flex flex-wrap items-center gap-2 pb-2 border-b border-slate-800">
                 <button
                     v-for="sec in sections"
                     :key="sec.id"

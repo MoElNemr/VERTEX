@@ -40,10 +40,15 @@ const props = defineProps({
 const searchQuery = ref(props.filters?.search || '');
 const roleFilter = ref(props.filters?.role || '');
 const businessFilter = ref(props.filters?.business_id || '');
+let searchDebounceTimer = null;
 
 const showModal = ref(false);
 const isEditing = ref(false);
 const editingMemberId = ref(null);
+const confirmDeleteModal = ref({ open: false, member: null });
+
+// Per-store role mapping: { [businessId]: 'admin' | 'supervisor' | 'agent' }
+const storeRoles = ref({});
 
 const form = useForm({
     name: '',
@@ -61,7 +66,13 @@ const openCreateModal = () => {
     form.clearErrors();
     form.role = 'agent';
     form.is_active = true;
-    form.business_ids = props.businesses.length === 1 ? [props.businesses[0].id] : [];
+    const defaultIds = props.businesses.length === 1 ? [props.businesses[0].id] : [];
+    form.business_ids = defaultIds;
+    const rolesMap = {};
+    props.businesses.forEach((b) => {
+        rolesMap[b.id] = 'agent';
+    });
+    storeRoles.value = rolesMap;
     showModal.value = true;
 };
 
@@ -72,9 +83,15 @@ const openEditModal = (member) => {
     form.name = member.name;
     form.email = member.email;
     form.password = '';
-    form.role = member.role;
+    form.role = member.businesses?.[0]?.pivot?.role || member.role || 'agent';
     form.is_active = Boolean(member.is_active);
     form.business_ids = member.businesses ? member.businesses.map(b => b.id) : [];
+    const rolesMap = {};
+    props.businesses.forEach((b) => {
+        const assigned = member.businesses?.find(mb => mb.id === b.id);
+        rolesMap[b.id] = assigned?.pivot?.role || form.role || 'agent';
+    });
+    storeRoles.value = rolesMap;
     showModal.value = true;
 };
 
@@ -84,13 +101,28 @@ const closeModal = () => {
     form.clearErrors();
 };
 
+const applyDefaultRoleToSelected = (newRole) => {
+    form.role = newRole;
+    form.business_ids.forEach((bId) => {
+        storeRoles.value[bId] = newRole;
+    });
+};
+
 const submitForm = () => {
+    const transformed = form.transform((data) => ({
+        ...data,
+        assignments: data.business_ids.map((id) => ({
+            business_id: id,
+            role: storeRoles.value[id] || data.role || 'agent',
+        })),
+    }));
+
     if (isEditing.value) {
-        form.put(route('team.update', editingMemberId.value), {
+        transformed.put(route('team.update', editingMemberId.value), {
             onSuccess: () => closeModal(),
         });
     } else {
-        form.post(route('team.store'), {
+        transformed.post(route('team.store'), {
             onSuccess: () => closeModal(),
         });
     }
@@ -101,13 +133,24 @@ const toggleMemberStatus = (member) => {
 };
 
 const deleteMember = (member) => {
-    if (confirm(`هل أنت متأكد من حذف حساب "${member.name}" من فريق العمل؟`)) {
+    confirmDeleteModal.value = { open: true, member };
+};
+
+const confirmDeleteMember = () => {
+    const member = confirmDeleteModal.value.member;
+    confirmDeleteModal.value = { open: false, member: null };
+    if (member) {
         router.delete(route('team.destroy', member.id), { preserveScroll: true });
     }
 };
 
 const selectAllBusinesses = () => {
     form.business_ids = props.businesses.map(b => b.id);
+    props.businesses.forEach((b) => {
+        if (!storeRoles.value[b.id]) {
+            storeRoles.value[b.id] = form.role || 'agent';
+        }
+    });
 };
 
 const deselectAllBusinesses = () => {
@@ -118,6 +161,9 @@ const toggleBusiness = (businessId) => {
     const index = form.business_ids.indexOf(businessId);
     if (index === -1) {
         form.business_ids.push(businessId);
+        if (!storeRoles.value[businessId]) {
+            storeRoles.value[businessId] = form.role || 'agent';
+        }
     } else {
         form.business_ids.splice(index, 1);
     }
@@ -126,6 +172,13 @@ const toggleBusiness = (businessId) => {
 const setRoleFilter = (role) => {
     roleFilter.value = role;
     applyFilters();
+};
+
+const onSearchInput = () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+        applyFilters();
+    }, 350);
 };
 
 const applyFilters = () => {
@@ -141,6 +194,7 @@ const applyFilters = () => {
 };
 
 const clearSearch = () => {
+    clearTimeout(searchDebounceTimer);
     searchQuery.value = '';
     applyFilters();
 };
@@ -285,7 +339,7 @@ const getRoleBadge = (role) => {
                         <input
                             type="text"
                             v-model="searchQuery"
-                            @input="applyFilters"
+                            @input="onSearchInput"
                             placeholder="ابحث بالاسم أو البريد الإلكتروني..."
                             class="w-full pr-10 pl-9 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                         />
@@ -381,14 +435,14 @@ const getRoleBadge = (role) => {
                     v-for="member in members"
                     :key="member.id"
                     class="bg-slate-900/90 border rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition hover:border-slate-700 shadow-md relative"
-                    :class="member.is_active ? 'border-slate-800' : 'border-rose-950/70 bg-slate-925/60 opacity-80'"
+                    :class="member.is_active ? 'border-slate-800' : 'border-rose-950/70 bg-slate-900/60 opacity-80'"
                 >
                     <div class="space-y-4">
                         <!-- Top Header: Role badge & Status Pill -->
                         <div class="flex items-center justify-between gap-2">
                             <!-- Role Badge -->
                             <span
-                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border shadow-xs"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border shadow-sm"
                                 :class="getRoleBadge(member.role).class"
                             >
                                 <component :is="getRoleBadge(member.role).icon" class="w-3.5 h-3.5" />
@@ -411,7 +465,7 @@ const getRoleBadge = (role) => {
 
                         <!-- Member Info Block -->
                         <div class="flex items-center gap-3">
-                            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-750 border border-slate-700 flex items-center justify-center text-white font-black text-sm shrink-0 uppercase shadow-md shadow-slate-950">
+                            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-700 border border-slate-700 flex items-center justify-center text-white font-black text-sm shrink-0 uppercase shadow-md shadow-slate-950">
                                 {{ member.name.charAt(0) }}
                             </div>
                             <div class="min-w-0 flex-1">
@@ -439,7 +493,13 @@ const getRoleBadge = (role) => {
                                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/90 text-[11px] font-medium text-slate-200 border border-slate-700/60"
                                 >
                                     <Building2 class="w-3 h-3 text-slate-400 shrink-0" />
-                                    <span class="truncate max-w-[140px]">{{ b.name }}</span>
+                                    <span class="truncate max-w-[110px]">{{ b.name }}</span>
+                                    <span
+                                        v-if="b.pivot?.role"
+                                        class="text-[9px] px-1 py-0.5 rounded bg-slate-900/90 text-slate-400 font-bold shrink-0"
+                                    >
+                                        {{ b.pivot.role === 'admin' ? 'مسؤول' : b.pivot.role === 'supervisor' ? 'مشرف' : 'وكيل' }}
+                                    </span>
                                 </span>
                                 <span
                                     v-if="!member.businesses || member.businesses.length === 0"
@@ -455,7 +515,7 @@ const getRoleBadge = (role) => {
                     <div class="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
                         <button
                             @click="openEditModal(member)"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-slate-200 hover:text-white text-xs font-semibold border border-slate-700 transition cursor-pointer"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-semibold border border-slate-700 transition cursor-pointer"
                         >
                             <Edit2 class="w-3.5 h-3.5 text-blue-400" />
                             <span>تعديل الصلاحيات</span>
@@ -549,13 +609,13 @@ const getRoleBadge = (role) => {
                         <InputError class="mt-1 text-xs text-rose-400" :message="form.errors.password" />
                     </div>
 
-                    <!-- Role Selection Cards -->
+                    <!-- Role Selection Cards (Default Role Template) -->
                     <div>
-                        <InputLabel value="الدور والصلاحيات في النظام" class="text-slate-300 text-xs font-semibold mb-1.5" />
+                        <InputLabel value="الدور الافتراضي (يمكنك تخصيص الدور لكل متجر أدناه)" class="text-slate-300 text-xs font-semibold mb-1.5" />
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <!-- Admin -->
                             <div
-                                @click="form.role = 'admin'"
+                                @click="applyDefaultRoleToSelected('admin')"
                                 class="p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between"
                                 :class="form.role === 'admin'
                                     ? 'bg-purple-950/60 border-purple-500 text-white shadow-sm ring-1 ring-purple-500/50'
@@ -575,7 +635,7 @@ const getRoleBadge = (role) => {
 
                             <!-- Supervisor -->
                             <div
-                                @click="form.role = 'supervisor'"
+                                @click="applyDefaultRoleToSelected('supervisor')"
                                 class="p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between"
                                 :class="form.role === 'supervisor'
                                     ? 'bg-amber-950/60 border-amber-500 text-white shadow-sm ring-1 ring-amber-500/50'
@@ -595,7 +655,7 @@ const getRoleBadge = (role) => {
 
                             <!-- Agent -->
                             <div
-                                @click="form.role = 'agent'"
+                                @click="applyDefaultRoleToSelected('agent')"
                                 class="p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between"
                                 :class="form.role === 'agent'
                                     ? 'bg-emerald-950/60 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/50'
@@ -616,10 +676,10 @@ const getRoleBadge = (role) => {
                         <InputError class="mt-1 text-xs text-rose-400" :message="form.errors.role" />
                     </div>
 
-                    <!-- Business Assignments Checklist -->
+                    <!-- Business Assignments Checklist with Per-Store Roles -->
                     <div class="pt-1">
                         <div class="flex items-center justify-between mb-2">
-                            <InputLabel value="المتاجر المصرح بها للعضو (عزل المستأجرين)" class="text-slate-300 text-xs font-semibold" />
+                            <InputLabel value="المتاجر المصرح بها ودور العضو في كل متجر" class="text-slate-300 text-xs font-semibold" />
                             <div class="flex items-center gap-2 text-[11px]">
                                 <button
                                     type="button"
@@ -639,29 +699,41 @@ const getRoleBadge = (role) => {
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800">
+                        <div class="space-y-2 max-h-48 overflow-y-auto p-2 bg-slate-950 rounded-xl border border-slate-800">
                             <div
                                 v-for="b in businesses"
                                 :key="b.id"
-                                @click="toggleBusiness(b.id)"
-                                class="flex items-center justify-between p-2.5 rounded-lg border cursor-pointer transition select-none"
+                                class="flex items-center justify-between gap-2 p-2.5 rounded-lg border transition select-none"
                                 :class="form.business_ids.includes(b.id)
                                     ? 'bg-blue-950/50 border-blue-600 text-white'
                                     : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700'"
                             >
-                                <div class="flex items-center gap-2 truncate">
+                                <div
+                                    @click="toggleBusiness(b.id)"
+                                    class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer"
+                                >
+                                    <div
+                                        class="w-4 h-4 rounded border flex items-center justify-center shrink-0"
+                                        :class="form.business_ids.includes(b.id) ? 'bg-blue-600 border-blue-500 text-white' : 'border-slate-700'"
+                                    >
+                                        <Check v-if="form.business_ids.includes(b.id)" class="w-3 h-3 stroke-[3]" />
+                                    </div>
                                     <Building2 class="w-4 h-4 text-blue-400 shrink-0" />
                                     <span class="text-xs font-semibold truncate">{{ b.name }}</span>
                                 </div>
-                                <div
-                                    class="w-4 h-4 rounded border flex items-center justify-center shrink-0"
-                                    :class="form.business_ids.includes(b.id) ? 'bg-blue-600 border-blue-500 text-white' : 'border-slate-700'"
+
+                                <select
+                                    v-if="form.business_ids.includes(b.id)"
+                                    v-model="storeRoles[b.id]"
+                                    class="bg-slate-900 border border-slate-700 text-slate-100 text-[11px] font-semibold rounded-lg px-2 py-1 focus:border-blue-500 focus:outline-none cursor-pointer shrink-0"
                                 >
-                                    <Check v-if="form.business_ids.includes(b.id)" class="w-3 h-3 stroke-[3]" />
-                                </div>
+                                    <option value="agent">وكيل</option>
+                                    <option value="supervisor">مشرف</option>
+                                    <option value="admin">مسؤول</option>
+                                </select>
                             </div>
                         </div>
-                        <InputError class="mt-1 text-xs text-rose-400" :message="form.errors.business_ids" />
+                        <InputError class="mt-1 text-xs text-rose-400" :message="form.errors.business_ids || form.errors.assignments" />
                     </div>
 
                     <!-- Modal Actions -->
@@ -678,6 +750,33 @@ const getRoleBadge = (role) => {
                         </PrimaryButton>
                     </div>
                 </form>
+            </div>
+        </Modal>
+
+        <!-- Delete Member Confirmation Modal -->
+        <Modal :show="confirmDeleteModal.open" @close="confirmDeleteModal = { open: false, member: null }" maxWidth="sm">
+            <div class="p-6 bg-slate-900 text-slate-100 border border-slate-800 rounded-2xl space-y-4">
+                <div class="flex items-center gap-3 pb-3 border-b border-slate-800">
+                    <div class="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400">
+                        <AlertCircle class="w-5 h-5" />
+                    </div>
+                    <h3 class="text-sm font-bold text-white">تأكيد حذف العضو</h3>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">
+                    هل أنت متأكد من حذف حساب "{{ confirmDeleteModal.member?.name }}" من فريق العمل؟
+                </p>
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                    <SecondaryButton @click="confirmDeleteModal = { open: false, member: null }" class="border-slate-700 text-slate-300 hover:bg-slate-800 text-xs">
+                        إلغاء
+                    </SecondaryButton>
+                    <button
+                        type="button"
+                        @click="confirmDeleteMember"
+                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                        تأكيد الحذف
+                    </button>
+                </div>
             </div>
         </Modal>
     </AuthenticatedLayout>

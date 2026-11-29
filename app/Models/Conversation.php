@@ -35,6 +35,11 @@ class Conversation extends Model
         'first_response_at' => 'datetime',
     ];
 
+    public function isAiPaused(): bool
+    {
+        return $this->ai_paused_until !== null && $this->ai_paused_until->isFuture();
+    }
+
     public function contact()
     {
         return $this->belongsTo(Contact::class);

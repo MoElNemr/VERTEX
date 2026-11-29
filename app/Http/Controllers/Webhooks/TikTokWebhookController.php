@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Webhooks;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ProcessInboundWebhookJob;
 use App\Models\Business;
 use App\Services\Channels\TikTokChannelService;
 use Illuminate\Http\JsonResponse;
@@ -15,16 +16,24 @@ class TikTokWebhookController extends Controller
     ) {}
 
     /**
-     * Handle incoming TikTok webhooks.
+     * Verify TikTok HMAC signature, answer verification challenges, and queue event processing.
      */
     public function handle(Request $request, ?Business $business = null): JsonResponse
     {
-        $result = $this->tiktokService->handleWebhook($business, $request);
-
-        if (($result['status'] ?? '') === 'error') {
-            return response()->json($result, 401);
+        if (! $this->tiktokService->verifySignature($request)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid TikTok webhook signature.',
+            ], 401);
         }
 
-        return response()->json($result);
+        $challenge = $request->input('challenge') ?? $request->input('data.challenge');
+        if ($challenge !== null && $challenge !== '') {
+            return response()->json(['challenge' => (string) $challenge]);
+        }
+
+        ProcessInboundWebhookJob::dispatch('tiktok', $business?->id, $request->all());
+
+        return response()->json(['status' => 'success', 'queued' => true]);
     }
 }

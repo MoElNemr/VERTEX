@@ -274,14 +274,37 @@ const submitUserForm = () => {
     }
 };
 
+const confirmModal = ref({
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'تأكيد الحذف',
+    onConfirm: null,
+});
+
+const openConfirmModal = (title, message, onConfirm, confirmLabel = 'تأكيد الحذف') => {
+    confirmModal.value = { open: true, title, message, confirmLabel, onConfirm };
+};
+
+const executeConfirmModal = () => {
+    const fn = confirmModal.value.onConfirm;
+    confirmModal.value.open = false;
+    confirmModal.value.onConfirm = null;
+    if (typeof fn === 'function') fn();
+};
+
 const deleteUser = (u) => {
-    if (confirm(`هل أنت متأكد من حذف المستخدم "${u.name}" نهائياً من النظام؟`)) {
-        router.delete(route('superadmin.users.destroy', u.id), {
-            preserveScroll: true,
-            onSuccess: () => showNotice('تم حذف المستخدم بنجاح'),
-            onError: (err) => showNotice(err.error || 'فشل حذف المستخدم', 'error')
-        });
-    }
+    openConfirmModal(
+        'تأكيد حذف المستخدم',
+        `هل أنت متأكد من حذف المستخدم "${u.name}" نهائياً من النظام؟`,
+        () => {
+            router.delete(route('superadmin.users.destroy', u.id), {
+                preserveScroll: true,
+                onSuccess: () => showNotice('تم حذف المستخدم بنجاح'),
+                onError: (err) => showNotice(err.error || 'فشل حذف المستخدم', 'error'),
+            });
+        }
+    );
 };
 
 // User Plan Assignment Modal
@@ -364,12 +387,16 @@ const submitBusinessForm = () => {
 };
 
 const deleteBusiness = (b) => {
-    if (confirm(`تحذير: هل أنت متأكد من حذف المتجر "${b.name}" وجميع رسائله وقنواته نهائياً؟`)) {
-        router.delete(route('superadmin.businesses.destroy', b.id), {
-            preserveScroll: true,
-            onSuccess: () => showNotice('تم حذف المتجر وجميع بياناته بنجاح'),
-        });
-    }
+    openConfirmModal(
+        'تأكيد حذف المتجر',
+        `تحذير: هل أنت متأكد من حذف المتجر "${b.name}" وجميع رسائله وقنواته نهائياً؟`,
+        () => {
+            router.delete(route('superadmin.businesses.destroy', b.id), {
+                preserveScroll: true,
+                onSuccess: () => showNotice('تم حذف المتجر وجميع بياناته بنجاح'),
+            });
+        }
+    );
 };
 
 const impersonateBusiness = (businessId) => {
@@ -391,6 +418,8 @@ const planForm = useForm({
     max_businesses: 1,
     monthly_message_quota: '',
     monthly_ai_quota: '',
+    daily_summarize_limit: 20,
+    is_trial_default: false,
     is_active: true,
 });
 
@@ -402,6 +431,8 @@ const openCreatePlanModal = () => {
     planForm.type = 'standard';
     planForm.monthly_message_quota = '';
     planForm.monthly_ai_quota = '';
+    planForm.daily_summarize_limit = 20;
+    planForm.is_trial_default = false;
     planForm.is_active = true;
     planModalOpen.value = true;
 };
@@ -417,6 +448,8 @@ const openEditPlanModal = (p) => {
     planForm.max_businesses = p.max_businesses ?? '';
     planForm.monthly_message_quota = p.monthly_message_quota ?? '';
     planForm.monthly_ai_quota = p.monthly_ai_quota ?? '';
+    planForm.daily_summarize_limit = p.daily_summarize_limit ?? '';
+    planForm.is_trial_default = Boolean(p.is_trial_default);
     planForm.is_active = !!p.is_active;
     planModalOpen.value = true;
 };
@@ -451,13 +484,17 @@ const togglePlanActive = (plan) => {
 };
 
 const deletePlan = (plan) => {
-    if (confirm(`هل أنت متأكد من حذف باقة "${plan.name}"؟`)) {
-        router.delete(route('superadmin.plans.destroy', plan.id), {
-            preserveScroll: true,
-            onSuccess: () => showNotice('تم حذف باقة التسعير بنجاح'),
-            onError: (err) => showNotice(err.error || 'لا يمكن حذف باقة تحتوي على مشتركين', 'error')
-        });
-    }
+    openConfirmModal(
+        'تأكيد حذف الباقة',
+        `هل أنت متأكد من حذف باقة "${plan.name}"؟`,
+        () => {
+            router.delete(route('superadmin.plans.destroy', plan.id), {
+                preserveScroll: true,
+                onSuccess: () => showNotice('تم حذف باقة التسعير بنجاح'),
+                onError: (err) => showNotice(err.error || 'لا يمكن حذف باقة تحتوي على مشتركين', 'error'),
+            });
+        }
+    );
 };
 
 // ==========================================
@@ -529,8 +566,8 @@ const restartSession = async (sessionId) => {
                         <Crown class="w-6 h-6 animate-pulse" />
                     </div>
                     <div>
-                        <div class="flex items-center gap-2">
-                            <h1 class="text-xl font-extrabold tracking-tight text-white">مركز القيادة والتحكم (Super Admin)</h1>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="text-xl font-extrabold tracking-tight text-white">مركز القيادة والتحكم <span dir="ltr" class="text-purple-300">(Super Admin)</span></h1>
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                                 مالك المنصة
                             </span>
@@ -672,7 +709,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Key class="w-3.5 h-3.5 text-amber-400" />
                     <span>تطبيقات المنصات والربط (APPs)</span>
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300">5</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" :class="activeTab === 'apps' ? 'bg-white/20 text-white' : 'bg-amber-500/20 text-amber-300'">5</span>
                 </button>
                 <button
                     type="button"
@@ -682,7 +719,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Store class="w-3.5 h-3.5" />
                     <span>المتاجر والأنشطة</span>
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-800">{{ businesses.total || businesses.data.length }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" :class="activeTab === 'businesses' ? 'bg-white/20 text-white' : 'bg-slate-800'">{{ businesses.total || businesses.data.length }}</span>
                 </button>
                 <button
                     type="button"
@@ -692,7 +729,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Users class="w-3.5 h-3.5" />
                     <span>المستخدمين والحسابات</span>
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-slate-800">{{ users.total || users.data.length }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" :class="activeTab === 'users' ? 'bg-white/20 text-white' : 'bg-slate-800'">{{ users.total || users.data.length }}</span>
                 </button>
                 <button
                     type="button"
@@ -702,7 +739,7 @@ const restartSession = async (sessionId) => {
                 >
                     <CreditCard class="w-3.5 h-3.5" />
                     <span>باقات الاشتراك</span>
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300">{{ plans.length }}</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" :class="activeTab === 'plans' ? 'bg-white/20 text-white' : 'bg-amber-500/20 text-amber-300'">{{ plans.length }}</span>
                 </button>
                 <button
                     type="button"
@@ -712,7 +749,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Clock class="w-3.5 h-3.5" />
                     <span>المعاملات المالية</span>
-                    <span v-if="paymentTransactions.length > 0" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
+                    <span v-if="paymentTransactions.length > 0" class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" :class="activeTab === 'transactions' ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'">
                         {{ paymentTransactions.length }}
                     </span>
                 </button>
@@ -724,7 +761,7 @@ const restartSession = async (sessionId) => {
                 >
                     <Radio class="w-3.5 h-3.5" />
                     <span>جلسات واتساب</span>
-                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300">
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono" :class="activeTab === 'sessions' ? 'bg-white/20 text-white' : 'bg-emerald-500/20 text-emerald-300'">
                         {{ Object.keys(health.live_sessions || {}).length }}
                     </span>
                 </button>
@@ -880,7 +917,7 @@ const restartSession = async (sessionId) => {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-800/60">
-                                <tr v-for="b in businesses.data.slice(0, 5)" :key="b.id" class="hover:bg-slate-850/50 transition">
+                                <tr v-for="b in businesses.data.slice(0, 5)" :key="b.id" class="hover:bg-slate-800/50 transition">
                                     <td class="py-3 px-3 font-bold text-slate-200">
                                         {{ b.name }}
                                     </td>
@@ -1416,7 +1453,6 @@ const restartSession = async (sessionId) => {
                                 >
                                     <option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile (الأفضل للأعمال واللغة العربية)</option>
                                     <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (فائق السرعة)</option>
-                                    <option value="gemma2-9b-it">Google Gemma 2 9B IT</option>
                                 </select>
                             </div>
                         </div>
@@ -1484,7 +1520,7 @@ const restartSession = async (sessionId) => {
                                         {{ t.plan?.name || t.type }}
                                     </span>
                                 </td>
-                                <td class="py-2.5 font-bold text-white">{{ t.amount }} {{ t.currency }}</td>
+                                <td class="py-2.5 font-bold text-white">{{ t.amount }} {{ t.currency === 'EGP' ? 'ج.م' : t.currency }}</td>
                                 <td class="py-2.5">
                                     <span
                                         class="px-2 py-0.5 rounded text-[10px] font-mono font-bold"
@@ -1549,7 +1585,7 @@ const restartSession = async (sessionId) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-800/60">
-                            <tr v-for="b in filteredBusinesses" :key="b.id" class="hover:bg-slate-850/50 transition">
+                            <tr v-for="b in filteredBusinesses" :key="b.id" class="hover:bg-slate-800/50 transition">
                                 <td class="py-3 px-3 font-mono text-slate-500">{{ b.id }}</td>
                                 <td class="py-3 px-3 font-bold text-slate-200">
                                     {{ b.name }}
@@ -1658,7 +1694,7 @@ const restartSession = async (sessionId) => {
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-800/60">
-                            <tr v-for="u in filteredUsers" :key="u.id" class="hover:bg-slate-850/50 transition">
+                            <tr v-for="u in filteredUsers" :key="u.id" class="hover:bg-slate-800/50 transition">
                                 <td class="py-3 px-3 font-mono text-slate-500">{{ u.id }}</td>
                                 <td class="py-3 px-3 font-bold text-white flex items-center gap-2">
                                     <span>{{ u.name }}</span>
@@ -1695,7 +1731,7 @@ const restartSession = async (sessionId) => {
                                         <button
                                             type="button"
                                             @click="openEditUserModal(u)"
-                                            class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-300 hover:text-white transition"
+                                            class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
                                             title="تعديل المستخدم"
                                         >
                                             <Pencil class="w-3.5 h-3.5" />
@@ -1782,7 +1818,7 @@ const restartSession = async (sessionId) => {
                         </div>
 
                         <!-- Limits & Features -->
-                        <div class="space-y-2 py-2 border-y border-slate-850 text-xs text-slate-300">
+                        <div class="space-y-2 py-2 border-y border-slate-800 text-xs text-slate-300">
                             <div class="flex justify-between">
                                 <span class="text-slate-400">الحد الأقصى للمتاجر:</span>
                                 <span class="font-bold font-mono">{{ p.max_businesses ? p.max_businesses + ' متجر' : 'غير محدود' }}</span>
@@ -1853,7 +1889,7 @@ const restartSession = async (sessionId) => {
                     <button
                         type="button"
                         @click="router.reload({ only: ['health'] })"
-                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-semibold transition"
+                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
                     >
                         <RefreshCw class="w-3.5 h-3.5" />
                         <span>تحديث الحالة</span>
@@ -1891,7 +1927,7 @@ const restartSession = async (sessionId) => {
                             </div>
                         </div>
 
-                        <div class="pt-2 border-t border-slate-850 flex items-center justify-between">
+                        <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
                             <span class="text-[10px] text-slate-500">منفذ الاستماع: 3000</span>
                             <button
                                 type="button"
@@ -1970,7 +2006,7 @@ const restartSession = async (sessionId) => {
                         >
                             <option value="">بدون خطة حالياً</option>
                             <option v-for="p in plans" :key="p.id" :value="p.id">
-                                {{ p.name }} (${{ p.price_monthly }}/شهر)
+                                {{ p.name }} ({{ p.price_monthly }} ج.م/شهر)
                             </option>
                         </select>
                     </div>
@@ -2018,7 +2054,7 @@ const restartSession = async (sessionId) => {
                             class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-amber-500 focus:ring-0"
                         >
                             <option v-for="p in plans" :key="p.id" :value="p.id">
-                                {{ p.name }} - ${{ p.price_monthly }}/شهر ({{ p.type }})
+                                {{ p.name }} - {{ p.price_monthly }} ج.م/شهر ({{ p.type }})
                             </option>
                         </select>
                     </div>
@@ -2210,20 +2246,45 @@ const restartSession = async (sessionId) => {
                             type="number"
                             min="0"
                             class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0 font-mono"
-                            placeholder="مثال: 200 (أو اتركه فارغاً لغير المحدود، أو 0 لتعطيل الـ AI)"
+                            placeholder="مثال: 200 (فارغ = غير محدود، 0 = معطل)"
                         />
                     </div>
 
-                    <div class="flex items-center gap-2 pt-2">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-300 mb-1">الحد اليومي لتلخيص المحادثات (Summarize / يوم)</label>
                         <input
-                            id="is_active_plan"
-                            v-model="planForm.is_active"
-                            type="checkbox"
-                            class="w-4 h-4 rounded bg-slate-950 border-slate-800 text-amber-600 focus:ring-amber-500 focus:ring-offset-slate-900"
+                            v-model="planForm.daily_summarize_limit"
+                            type="number"
+                            min="0"
+                            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:border-purple-500 focus:ring-0 font-mono"
+                            placeholder="مثال: 20 (فارغ = غير محدود)"
                         />
-                        <label for="is_active_plan" class="text-xs text-slate-300 font-medium">
-                            الباقة مفعلة ومتاحة للاشتراك
-                        </label>
+                    </div>
+
+                    <div class="space-y-2 pt-2">
+                        <div class="flex items-center gap-2">
+                            <input
+                                id="is_trial_default_plan"
+                                v-model="planForm.is_trial_default"
+                                type="checkbox"
+                                class="w-4 h-4 rounded bg-slate-950 border-slate-800 text-purple-600 focus:ring-purple-500 focus:ring-offset-slate-900"
+                            />
+                            <label for="is_trial_default_plan" class="text-xs text-slate-300 font-medium">
+                                تعيين كباقة افتراضية للتجربة المجانية (14 يوم)
+                            </label>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <input
+                                id="is_active_plan"
+                                v-model="planForm.is_active"
+                                type="checkbox"
+                                class="w-4 h-4 rounded bg-slate-950 border-slate-800 text-amber-600 focus:ring-amber-500 focus:ring-offset-slate-900"
+                            />
+                            <label for="is_active_plan" class="text-xs text-slate-300 font-medium">
+                                الباقة مفعلة ومتاحة للاشتراك
+                            </label>
+                        </div>
                     </div>
 
                     <div class="pt-4 flex items-center justify-end gap-2">
@@ -2243,6 +2304,39 @@ const restartSession = async (sessionId) => {
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- Dark RTL Confirmation Modal -->
+        <div
+            v-if="confirmModal.open"
+            class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            @click.self="confirmModal.open = false"
+        >
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+                <div class="flex items-center gap-3 pb-3 border-b border-slate-800">
+                    <div class="p-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400">
+                        <AlertTriangle class="w-5 h-5" />
+                    </div>
+                    <h3 class="text-sm font-bold text-white">{{ confirmModal.title }}</h3>
+                </div>
+                <p class="text-xs text-slate-300 leading-relaxed">{{ confirmModal.message }}</p>
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                    <button
+                        type="button"
+                        @click="confirmModal.open = false"
+                        class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition cursor-pointer"
+                    >
+                        إلغاء
+                    </button>
+                    <button
+                        type="button"
+                        @click="executeConfirmModal"
+                        class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                        {{ confirmModal.confirmLabel }}
+                    </button>
+                </div>
             </div>
         </div>
     </AdminLayout>

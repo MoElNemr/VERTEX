@@ -7,18 +7,22 @@ use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\MessageAttachment;
 use App\Models\TelegramAccount;
 use App\Services\Channels\Concerns\HandlesAiAutoReply;
+use App\Services\ConversationRoutingService;
+use App\Services\MediaStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class TelegramChannelService implements ChannelServiceInterface
 {
     use HandlesAiAutoReply;
 
     /**
-     * Send an outbound message to Telegram.
+     * Send an outbound text or media message to Telegram.
      */
     public function sendMessage(Conversation $conversation, Message $message): array
     {
@@ -29,26 +33,27 @@ class TelegramChannelService implements ChannelServiceInterface
         if (! $account || ! $account->bot_token || $account->status !== 'connected') {
             Log::warning("Telegram account not connected for business {$conversation->business_id}");
 
-            return [
-                'status' => 'failed',
-                'error' => 'Telegram account is not connected.',
-            ];
+            return $this->markMessageFailed($message, 'حساب تيليجرام غير متصل لهذا المتجر.');
         }
 
         $chatId = $conversation->contact?->platform_sender_id;
 
         if (! $chatId) {
-            return [
-                'status' => 'failed',
-                'error' => 'No platform sender ID found for contact.',
-            ];
+            return $this->markMessageFailed($message, 'معرف محادثة تيليجرام غير متوفر للعميل.');
         }
 
+        $message->loadMissing('attachments');
+        $attachment = $message->attachments->first();
+
         try {
-            $response = Http::timeout(10)->post("https://api.telegram.org/bot{$account->bot_token}/sendMessage", [
-                'chat_id' => $chatId,
-                'text' => $message->body,
-            ]);
+            if ($attachment && ! $attachment->is_expired && ! empty($attachment->file_path)) {
+                $response = $this->sendAttachmentToTelegram($account->bot_token, (string) $chatId, $message, $attachment);
+            } else {
+                $response = Http::timeout(10)->post("https://api.telegram.org/bot{$account->bot_token}/sendMessage", [
+                    'chat_id' => $chatId,
+                    'text' => (string) $message->body,
+                ]);
+            }
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -66,26 +71,18 @@ class TelegramChannelService implements ChannelServiceInterface
                 ];
             }
 
+            $errorDesc = (string) ($response->json('description') ?: 'Unknown Telegram API error');
             Log::error('Telegram outbound API error', [
                 'business_id' => $conversation->business_id,
-                'response' => $response->json(),
+                'status' => $response->status(),
+                'description' => $errorDesc,
             ]);
 
-            $message->update(['status' => 'failed']);
-
-            return [
-                'status' => 'failed',
-                'error' => $response->json('description', 'Unknown Telegram API error'),
-            ];
+            return $this->markMessageFailed($message, $errorDesc);
         } catch (\Throwable $e) {
             Log::error('Telegram sendMessage exception: '.$e->getMessage());
 
-            $message->update(['status' => 'failed']);
-
-            return [
-                'status' => 'failed',
-                'error' => $e->getMessage(),
-            ];
+            return $this->markMessageFailed($message, $e->getMessage());
         }
     }
 
@@ -95,8 +92,6 @@ class TelegramChannelService implements ChannelServiceInterface
     public function handleWebhook(Business $business, Request $request): array
     {
         $data = $request->all();
-
-        // Check for regular message or edited message
         $telegramMessage = $data['message'] ?? $data['edited_message'] ?? null;
 
         if (! $telegramMessage) {
@@ -117,36 +112,45 @@ class TelegramChannelService implements ChannelServiceInterface
             ];
         }
 
-        // Construct contact name
         $name = trim(($from['first_name'] ?? '').' '.($from['last_name'] ?? ''));
-        if (empty($name)) {
+        if ($name === '') {
             $name = $from['username'] ?? 'عميل تيليجرام '.substr($fromId, -4);
         }
 
-        // Detect media attachments (Zero server disk exhaustion: Direct CDN links only)
-        $msgType = 'text';
-        $mediaUrl = null;
+        $mediaStorage = app(MediaStorageService::class);
         $botToken = $business->telegramAccount?->bot_token;
+        $msgType = 'text';
+        $storedMedia = null;
+        $fallbackName = null;
 
         if (! empty($telegramMessage['photo']) && is_array($telegramMessage['photo'])) {
             $msgType = 'image';
             $highestPhoto = end($telegramMessage['photo']);
             $fileId = $highestPhoto['file_id'] ?? null;
             if ($fileId && $botToken) {
-                $mediaUrl = $this->resolveTelegramFileUrl($botToken, $fileId);
+                $storedMedia = $this->downloadTelegramMedia($mediaStorage, $botToken, (string) $fileId, $business->id, 'jpg');
             }
         } elseif (! empty($telegramMessage['voice']) || ! empty($telegramMessage['audio'])) {
             $msgType = 'audio';
             $voiceObj = $telegramMessage['voice'] ?? $telegramMessage['audio'];
             $fileId = $voiceObj['file_id'] ?? null;
+            $ext = ! empty($telegramMessage['voice']) ? 'ogg' : 'mp3';
             if ($fileId && $botToken) {
-                $mediaUrl = $this->resolveTelegramFileUrl($botToken, $fileId);
+                $storedMedia = $this->downloadTelegramMedia($mediaStorage, $botToken, (string) $fileId, $business->id, $ext);
             }
         } elseif (! empty($telegramMessage['video'])) {
             $msgType = 'video';
             $fileId = $telegramMessage['video']['file_id'] ?? null;
             if ($fileId && $botToken) {
-                $mediaUrl = $this->resolveTelegramFileUrl($botToken, $fileId);
+                $storedMedia = $this->downloadTelegramMedia($mediaStorage, $botToken, (string) $fileId, $business->id, 'mp4');
+            }
+        } elseif (! empty($telegramMessage['document'])) {
+            $msgType = 'document';
+            $fileId = $telegramMessage['document']['file_id'] ?? null;
+            $fallbackName = $telegramMessage['document']['file_name'] ?? null;
+            $ext = $fallbackName ? pathinfo($fallbackName, PATHINFO_EXTENSION) : 'pdf';
+            if ($fileId && $botToken) {
+                $storedMedia = $this->downloadTelegramMedia($mediaStorage, $botToken, (string) $fileId, $business->id, $ext ?: 'pdf');
             }
         }
 
@@ -154,11 +158,11 @@ class TelegramChannelService implements ChannelServiceInterface
             'image' => '[صورة]',
             'audio' => '[تسجيل صوتي]',
             'video' => '[مقطع فيديو]',
+            'document' => '[مستند]',
             default => '[مرفق بدون نص]',
         };
         $telegramMsgId = (string) ($telegramMessage['message_id'] ?? '');
 
-        // 1. Find or create Contact
         $contact = Contact::withoutGlobalScopes()->firstOrCreate([
             'business_id' => $business->id,
             'platform' => 'telegram',
@@ -167,7 +171,6 @@ class TelegramChannelService implements ChannelServiceInterface
             'name' => $name,
         ]);
 
-        // 2. Find or create Conversation
         $conversation = Conversation::withoutGlobalScopes()->firstOrCreate([
             'business_id' => $business->id,
             'contact_id' => $contact->id,
@@ -178,8 +181,7 @@ class TelegramChannelService implements ChannelServiceInterface
             'last_message_at' => now(),
         ]);
 
-        // Deduplicate incoming message by platform_message_id (BUG-10)
-        if (! empty($telegramMsgId)) {
+        if ($telegramMsgId !== '') {
             $existingMessage = Message::where('conversation_id', $conversation->id)
                 ->where('platform_message_id', $telegramMsgId)
                 ->first();
@@ -191,7 +193,7 @@ class TelegramChannelService implements ChannelServiceInterface
             }
         }
 
-        // 3. Create incoming customer Message
+        // Never store Telegram download URLs containing bot_token in metadata or attachments
         $message = Message::create([
             'conversation_id' => $conversation->id,
             'sender_type' => 'contact',
@@ -202,30 +204,32 @@ class TelegramChannelService implements ChannelServiceInterface
             'metadata' => [
                 'telegram_update_id' => $data['update_id'] ?? null,
                 'raw_payload' => $telegramMessage,
-                'media_url' => $mediaUrl,
             ],
         ]);
 
-        if ($mediaUrl) {
+        if ($storedMedia !== null) {
             $message->attachments()->create([
-                'file_path' => $mediaUrl,
-                'file_type' => $msgType,
-                'file_name' => $msgType === 'image' ? 'photo.jpg' : ($msgType === 'audio' ? 'voice_note.ogg' : 'attachment'),
+                'disk' => $storedMedia['disk'],
+                'file_path' => $storedMedia['file_path'],
+                'file_type' => $storedMedia['file_type'],
+                'file_size' => $storedMedia['file_size'],
+                'file_name' => $fallbackName ?: $storedMedia['file_name'],
+                'expires_at' => $storedMedia['expires_at'],
+                'is_expired' => false,
             ]);
         }
 
-        // 4. Update Conversation meta
         $conversation->increment('unread_count');
         $conversation->update([
             'status' => 'open',
             'last_message_at' => now(),
         ]);
 
-        // 5. Trigger Realtime event
-        $this->dispatchRealtimeEvent($message);
+        app(ConversationRoutingService::class)->assignRoundRobin($conversation);
+        $conversation->refresh();
 
-        // 6. Check AI auto-reply
-        $this->handleAiAutoReply($conversation, $text);
+        $this->dispatchRealtimeEvent($message);
+        $this->handleAiAutoReply($conversation, $text, $message);
 
         return [
             'status' => 'success',
@@ -274,26 +278,91 @@ class TelegramChannelService implements ChannelServiceInterface
     }
 
     /**
-     * Resolve direct Telegram file CDN URL (Zero server disk exhaustion).
+     * Download Telegram media server-side to private local storage without persisting bot_token URLs.
+     *
+     * @return array<string, mixed>|null
      */
-    protected function resolveTelegramFileUrl(string $botToken, string $fileId): ?string
-    {
+    protected function downloadTelegramMedia(
+        MediaStorageService $mediaStorage,
+        string $botToken,
+        string $fileId,
+        int $businessId,
+        string $fallbackExt
+    ): ?array {
         try {
-            $response = Http::timeout(5)->get("https://api.telegram.org/bot{$botToken}/getFile", [
+            $response = Http::timeout(8)->get("https://api.telegram.org/bot{$botToken}/getFile", [
                 'file_id' => $fileId,
             ]);
 
             if ($response->successful() && $response->json('ok')) {
                 $filePath = $response->json('result.file_path');
                 if (! empty($filePath)) {
-                    return "https://api.telegram.org/file/bot{$botToken}/{$filePath}";
+                    $tempUrl = "https://api.telegram.org/file/bot{$botToken}/{$filePath}";
+
+                    return $mediaStorage->storeFromUrl($tempUrl, $businessId, [], $fallbackExt);
                 }
             }
         } catch (\Throwable $e) {
-            Log::warning('Telegram getFile resolution error: '.$e->getMessage());
+            Log::warning('Telegram media resolution error: '.$e->getMessage());
         }
 
         return null;
+    }
+
+    protected function sendAttachmentToTelegram(
+        string $botToken,
+        string $chatId,
+        Message $message,
+        MessageAttachment $attachment
+    ) {
+        $type = strtolower((string) ($attachment->file_type ?: $message->type));
+        $ext = strtolower(pathinfo((string) ($attachment->file_name ?: $attachment->file_path), PATHINFO_EXTENSION));
+
+        [$endpoint, $field] = match ($type) {
+            'image' => ['sendPhoto', 'photo'],
+            'audio' => ($ext === 'ogg' || $ext === 'oga' || $ext === 'opus') ? ['sendVoice', 'voice'] : ['sendAudio', 'audio'],
+            'video' => ['sendVideo', 'video'],
+            default => ['sendDocument', 'document'],
+        };
+
+        $caption = trim((string) $message->body);
+        $isPlaceholder = in_array($caption, ['[صورة]', '[تسجيل صوتي]', '[مقطع فيديو]', '[مستند]', '[مرفق]'], true);
+        $payload = ['chat_id' => $chatId];
+        if ($caption !== '' && ! $isPlaceholder) {
+            $payload['caption'] = $caption;
+        }
+
+        $url = "https://api.telegram.org/bot{$botToken}/{$endpoint}";
+
+        if (str_starts_with($attachment->file_path, 'http://') || str_starts_with($attachment->file_path, 'https://')) {
+            return Http::timeout(15)->post($url, array_merge($payload, [
+                $field => $attachment->file_path,
+            ]));
+        }
+
+        $disk = $attachment->disk ?: 'local';
+        $contents = Storage::disk($disk)->get($attachment->file_path);
+        $filename = $attachment->file_name ?: basename($attachment->file_path);
+
+        return Http::timeout(20)
+            ->attach($field, $contents, $filename)
+            ->post($url, $payload);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function markMessageFailed(Message $message, string $error): array
+    {
+        $message->update([
+            'status' => 'failed',
+            'metadata' => array_merge($message->metadata ?? [], ['error' => $error]),
+        ]);
+
+        return [
+            'status' => 'failed',
+            'error' => $error,
+        ];
     }
 
     /**

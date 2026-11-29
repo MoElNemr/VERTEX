@@ -51,8 +51,16 @@ class ChannelManager
 
         // For non-campaign outbound messages (inbox manual reply or auto-reply), verify quota upfront
         if (! $isCampaign && $owner && ! $this->quotaService->canSend($owner, 1, $isAi)) {
-            $message->update(['status' => 'failed']);
-            throw new \RuntimeException($isAi ? 'كوتة رسائل الذكاء الاصطناعي نفدت. يرجى ترقية الباقة.' : 'كوتة الرسائل الاعتيادية نفدت. يرجى ترقية الباقة.');
+            $error = $isAi
+                ? 'كوتة رسائل الذكاء الاصطناعي نفدت. يرجى ترقية الباقة.'
+                : 'كوتة الرسائل الاعتيادية نفدت. يرجى ترقية الباقة.';
+
+            $message->update([
+                'status' => 'failed',
+                'metadata' => array_merge($message->metadata ?? [], ['error' => $error]),
+            ]);
+
+            throw new \RuntimeException($error);
         }
 
         $result = $this->driver($conversation->platform)->sendMessage($conversation, $message);

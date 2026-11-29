@@ -9,13 +9,17 @@ use App\Models\Conversation;
 use App\Models\FacebookAccount;
 use App\Models\InstagramAccount;
 use App\Models\Message;
+use App\Models\MessageAttachment;
 use App\Models\SystemSetting;
 use App\Services\AutoReplyService;
 use App\Services\Channels\Concerns\HandlesAiAutoReply;
-use App\Services\MessageQuotaService;
+use App\Services\ConversationRoutingService;
+use App\Services\MediaStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 class MetaChannelService implements ChannelServiceInterface
 {
@@ -52,75 +56,39 @@ class MetaChannelService implements ChannelServiceInterface
         if (! $account || ! $account->page_access_token || $account->status !== 'connected') {
             Log::warning("Facebook account not connected for business {$conversation->business_id}");
 
-            return [
-                'status' => 'failed',
-                'error' => 'Facebook page is not connected or missing access token.',
-            ];
+            return $this->markMessageFailed($message, 'Facebook page is not connected or missing access token.');
         }
 
         $recipientId = $conversation->contact?->platform_sender_id;
 
         if (! $recipientId) {
-            return ['status' => 'failed', 'error' => 'No PSID found for contact.'];
+            return $this->markMessageFailed($message, 'No PSID found for contact.');
         }
 
-        try {
-            $payload = [
+        $payload = [
+            'recipient' => ['id' => $recipientId],
+            'message' => $this->buildOutboundMessagePayload($message),
+            'messaging_type' => 'RESPONSE',
+        ];
+
+        $result = $this->dispatchGraphMessage(
+            $message,
+            'https://graph.facebook.com/v21.0/me/messages',
+            $account->page_access_token,
+            $payload,
+            $conversation->business_id,
+            'Facebook'
+        );
+
+        if (($result['status'] ?? '') === 'delivered' && isset($payload['message']['attachment']) && $this->hasMeaningfulCaption($message->body)) {
+            Http::withToken($account->page_access_token)->timeout(10)->post('https://graph.facebook.com/v21.0/me/messages', [
                 'recipient' => ['id' => $recipientId],
-                'message' => ['text' => $message->body],
+                'message' => ['text' => (string) $message->body],
                 'messaging_type' => 'RESPONSE',
-            ];
-
-            $response = Http::timeout(10)->post("https://graph.facebook.com/v21.0/me/messages?access_token={$account->page_access_token}", $payload);
-
-            if (! $response->successful()) {
-                $errCode = $response->json('error.code');
-                $errSubcode = $response->json('error.error_subcode');
-                $errMsg = $response->json('error.message', '');
-
-                if ($errCode === 10 || $errSubcode === 2018278 || str_contains($errMsg, 'window')) {
-                    $message->update(['status' => 'failed']);
-
-                    return [
-                        'status' => 'failed',
-                        'error' => 'انتهت نافذة الـ 24 ساعة المسموحة من ميتا للرد على هذا العميل.',
-                    ];
-                }
-            }
-
-            if ($response->successful()) {
-                $data = $response->json();
-                $metaMsgId = $data['message_id'] ?? null;
-
-                $message->update([
-                    'platform_message_id' => (string) $metaMsgId,
-                    'status' => 'delivered',
-                    'metadata' => array_merge($message->metadata ?? [], ['meta_response' => $data]),
-                ]);
-
-                return [
-                    'status' => 'delivered',
-                    'platform_message_id' => $metaMsgId,
-                ];
-            }
-
-            Log::error('Facebook outbound API error', [
-                'business_id' => $conversation->business_id,
-                'response' => $response->json(),
             ]);
-
-            $message->update(['status' => 'failed']);
-
-            return [
-                'status' => 'failed',
-                'error' => $response->json('error.message', 'Facebook Graph API error'),
-            ];
-        } catch (\Throwable $e) {
-            Log::error('Facebook sendFacebookMessage exception: '.$e->getMessage());
-            $message->update(['status' => 'failed']);
-
-            return ['status' => 'failed', 'error' => $e->getMessage()];
         }
+
+        return $result;
     }
 
     /**
@@ -135,23 +103,126 @@ class MetaChannelService implements ChannelServiceInterface
         if (! $account || ! $account->access_token || $account->status !== 'connected') {
             Log::warning("Instagram account not connected for business {$conversation->business_id}");
 
-            return [
-                'status' => 'failed',
-                'error' => 'Instagram account is not connected or missing access token.',
-            ];
+            return $this->markMessageFailed($message, 'Instagram account is not connected or missing access token.');
         }
 
         $recipientId = $conversation->contact?->platform_sender_id;
 
         if (! $recipientId) {
-            return ['status' => 'failed', 'error' => 'No IGSID found for contact.'];
+            return $this->markMessageFailed($message, 'No IGSID found for contact.');
         }
 
-        try {
-            $response = Http::timeout(10)->post("https://graph.facebook.com/v21.0/me/messages?access_token={$account->access_token}", [
+        $pageId = $account->linked_facebook_page_id ?: 'me';
+
+        $payload = [
+            'recipient' => ['id' => $recipientId],
+            'message' => $this->buildOutboundMessagePayload($message),
+        ];
+
+        $result = $this->dispatchGraphMessage(
+            $message,
+            "https://graph.facebook.com/v21.0/{$pageId}/messages",
+            $account->access_token,
+            $payload,
+            $conversation->business_id,
+            'Instagram'
+        );
+
+        if (($result['status'] ?? '') === 'delivered' && isset($payload['message']['attachment']) && $this->hasMeaningfulCaption($message->body)) {
+            Http::withToken($account->access_token)->timeout(10)->post("https://graph.facebook.com/v21.0/{$pageId}/messages", [
                 'recipient' => ['id' => $recipientId],
-                'message' => ['text' => $message->body],
+                'message' => ['text' => (string) $message->body],
             ]);
+        }
+
+        return $result;
+    }
+
+    protected function hasMeaningfulCaption(?string $body): bool
+    {
+        $trimmed = trim((string) $body);
+        if ($trimmed === '') {
+            return false;
+        }
+
+        return ! in_array($trimmed, ['[صورة]', '[تسجيل صوتي]', '[مقطع فيديو]', '[مستند]', '[مرفق]', '[مرفق وسائط]'], true);
+    }
+
+    /**
+     * Build the Meta Graph API message payload (text or media attachment).
+     *
+     * @return array<string, mixed>
+     */
+    protected function buildOutboundMessagePayload(Message $message): array
+    {
+        $message->loadMissing('attachments');
+        $attachment = $message->attachments->first();
+        $mediaUrl = $this->resolveOutboundAttachmentUrl($attachment, $message);
+
+        if ($mediaUrl !== null) {
+            $rawType = strtolower((string) ($attachment?->file_type ?: $message->type));
+            $metaType = match ($rawType) {
+                'image' => 'image',
+                'audio' => 'audio',
+                'video' => 'video',
+                default => 'file',
+            };
+
+            return [
+                'attachment' => [
+                    'type' => $metaType,
+                    'payload' => [
+                        'url' => $mediaUrl,
+                        'is_reusable' => true,
+                    ],
+                ],
+            ];
+        }
+
+        return ['text' => (string) $message->body];
+    }
+
+    /**
+     * Resolve a public or temporary signed URL for an outbound attachment.
+     */
+    protected function resolveOutboundAttachmentUrl(?MessageAttachment $attachment, Message $message): ?string
+    {
+        if ($attachment && ! $attachment->is_expired && ! empty($attachment->file_path)) {
+            if (str_starts_with($attachment->file_path, 'http://') || str_starts_with($attachment->file_path, 'https://')) {
+                return $attachment->file_path;
+            }
+
+            if (Route::has('media.signed')) {
+                return URL::temporarySignedRoute('media.signed', now()->addMinutes(15), [
+                    'attachment' => $attachment->id,
+                ]);
+            }
+        }
+
+        $fallbackUrl = $message->metadata['media_url'] ?? null;
+        if (is_string($fallbackUrl) && (str_starts_with($fallbackUrl, 'http://') || str_starts_with($fallbackUrl, 'https://'))) {
+            return $fallbackUrl;
+        }
+
+        return null;
+    }
+
+    /**
+     * Execute the Graph API outbound send request and update message state uniformly.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    protected function dispatchGraphMessage(
+        Message $message,
+        string $url,
+        string $token,
+        array $payload,
+        int $businessId,
+        string $platformLabel
+    ): array {
+        try {
+            $response = Http::withToken($token)->timeout(10)->post($url, $payload);
 
             if ($response->successful()) {
                 $data = $response->json();
@@ -169,23 +240,60 @@ class MetaChannelService implements ChannelServiceInterface
                 ];
             }
 
-            Log::error('Instagram outbound API error', [
-                'business_id' => $conversation->business_id,
+            $errCode = $response->json('error.code');
+            $errSubcode = $response->json('error.error_subcode');
+            $errMsg = (string) $response->json('error.message', '');
+
+            if ($errCode === 10 || $errSubcode === 2018278 || str_contains(strtolower($errMsg), 'window')) {
+                return $this->markMessageFailed(
+                    $message,
+                    'انتهت نافذة الـ 24 ساعة المسموحة من ميتا للرد على هذا العميل.',
+                    $response->json('error')
+                );
+            }
+
+            Log::error("{$platformLabel} outbound API error", [
+                'business_id' => $businessId,
+                'status' => $response->status(),
                 'response' => $response->json(),
             ]);
 
-            $message->update(['status' => 'failed']);
-
-            return [
-                'status' => 'failed',
-                'error' => $response->json('error.message', 'Instagram Graph API error'),
-            ];
+            return $this->markMessageFailed(
+                $message,
+                $errMsg !== '' ? $errMsg : "{$platformLabel} Graph API error",
+                $response->json('error')
+            );
         } catch (\Throwable $e) {
-            Log::error('Instagram sendInstagramMessage exception: '.$e->getMessage());
-            $message->update(['status' => 'failed']);
+            Log::error("{$platformLabel} sendMessage exception: ".$e->getMessage(), [
+                'business_id' => $businessId,
+            ]);
 
-            return ['status' => 'failed', 'error' => $e->getMessage()];
+            return $this->markMessageFailed($message, $e->getMessage());
         }
+    }
+
+    /**
+     * Persist failed delivery state and error details on the message record.
+     *
+     * @param  array<string, mixed>|null  $metaError
+     * @return array<string, mixed>
+     */
+    protected function markMessageFailed(Message $message, string $error, ?array $metaError = null): array
+    {
+        $metadata = array_merge($message->metadata ?? [], ['error' => $error]);
+        if ($metaError !== null) {
+            $metadata['meta_error'] = $metaError;
+        }
+
+        $message->update([
+            'status' => 'failed',
+            'metadata' => $metadata,
+        ]);
+
+        return [
+            'status' => 'failed',
+            'error' => $error,
+        ];
     }
 
     /**
@@ -197,14 +305,20 @@ class MetaChannelService implements ChannelServiceInterface
         $token = $request->query('hub_verify_token');
         $challenge = $request->query('hub_challenge');
 
+        $globalVerifyToken = SystemSetting::get('meta_webhook_verify_token')
+            ?: config('services.meta.verify_token')
+            ?: config('services.meta.webhook_verify_token');
+
+        if (empty($globalVerifyToken)) {
+            Log::warning('Meta webhook verify token is not configured in SystemSetting or services.meta.verify_token.');
+        }
+
         $expectedTokens = array_filter([
-            SystemSetting::get('meta_webhook_verify_token'),
-            config('services.meta.verify_token'),
-            config('services.meta.webhook_verify_token'),
+            $globalVerifyToken,
             $business ? 'vertex_meta_token_'.$business->id : null,
         ]);
 
-        if ($mode === 'subscribe' && in_array($token, $expectedTokens, true)) {
+        if (! empty($expectedTokens) && $mode === 'subscribe' && in_array($token, $expectedTokens, true)) {
             Log::info('Meta webhook verified successfully'.($business ? " for business {$business->id}" : ' globally'));
 
             return (string) $challenge;
@@ -212,7 +326,7 @@ class MetaChannelService implements ChannelServiceInterface
 
         Log::warning('Meta webhook verification failed'.($business ? " for business {$business->id}" : ' globally'), [
             'mode' => $mode,
-            'token' => $token,
+            'has_token' => ! empty($token),
         ]);
 
         return null;
@@ -281,7 +395,7 @@ class MetaChannelService implements ChannelServiceInterface
                 $mid = (string) ($messageData['mid'] ?? '');
                 $platform = ($object === 'instagram') ? 'instagram' : 'facebook';
 
-                // Detect media attachments (Zero server disk exhaustion: Direct CDN links only)
+                // Detect and download media attachments into private 3-day storage
                 $msgType = 'text';
                 $mediaUrl = null;
                 $attachments = $messageData['attachments'] ?? [];
@@ -301,11 +415,26 @@ class MetaChannelService implements ChannelServiceInterface
                     }
                 }
 
+                $storedMedia = null;
+                if ($mediaUrl) {
+                    $fallbackExt = match ($msgType) {
+                        'image' => 'jpg',
+                        'audio' => 'm4a',
+                        'video' => 'mp4',
+                        default => 'pdf',
+                    };
+                    $storedMedia = app(MediaStorageService::class)->storeFromUrl((string) $mediaUrl, $targetBusiness->id, [], $fallbackExt);
+                    if ($storedMedia !== null) {
+                        $msgType = $storedMedia['file_type'];
+                    }
+                }
+
                 if (empty($text)) {
                     $text = match ($msgType) {
                         'image' => '[صورة]',
                         'audio' => '[تسجيل صوتي]',
                         'video' => '[مقطع فيديو]',
+                        'document' => '[مستند]',
                         default => '[مرفق وسائط]',
                     };
                 }
@@ -332,7 +461,7 @@ class MetaChannelService implements ChannelServiceInterface
                     'last_message_at' => now(),
                 ]);
 
-                // Deduplicate incoming message by platform_message_id (BUG-10)
+                // Deduplicate incoming message by platform_message_id
                 if (! empty($mid)) {
                     $existingMessage = Message::where('conversation_id', $conversation->id)
                         ->where('platform_message_id', $mid)
@@ -352,15 +481,18 @@ class MetaChannelService implements ChannelServiceInterface
                     'metadata' => [
                         'meta_entry_id' => $entry['id'] ?? null,
                         'raw_event' => $event,
-                        'media_url' => $mediaUrl,
                     ],
                 ]);
 
-                if ($mediaUrl) {
+                if ($storedMedia !== null) {
                     $message->attachments()->create([
-                        'file_path' => $mediaUrl,
-                        'file_type' => $msgType,
-                        'file_name' => $msgType === 'image' ? 'image.jpg' : ($msgType === 'audio' ? 'voice_note.m4a' : 'attachment'),
+                        'disk' => $storedMedia['disk'],
+                        'file_path' => $storedMedia['file_path'],
+                        'file_type' => $storedMedia['file_type'],
+                        'file_size' => $storedMedia['file_size'],
+                        'file_name' => $storedMedia['file_name'],
+                        'expires_at' => $storedMedia['expires_at'],
+                        'is_expired' => false,
                     ]);
                 }
 
@@ -370,13 +502,16 @@ class MetaChannelService implements ChannelServiceInterface
                     'last_message_at' => now(),
                 ]);
 
+                app(ConversationRoutingService::class)->assignRoundRobin($conversation);
+                $conversation->refresh();
+
                 try {
                     broadcast(new MessageSent($conversation, $message));
                 } catch (\Throwable $e) {
                     Log::warning('Broadcast failed in Meta message: '.$e->getMessage());
                 }
 
-                $this->handleAiAutoReply($conversation, $text);
+                $this->handleAiAutoReply($conversation, $text, $message);
 
                 $processedMessages[] = $message->id;
             }
@@ -514,24 +649,33 @@ class MetaChannelService implements ChannelServiceInterface
         $conversation->increment('unread_count');
         $conversation->update(['last_message_at' => now()]);
 
-        // Broadcast incoming comment to live inbox (BUG-08)
+        app(ConversationRoutingService::class)->assignRoundRobin($conversation);
+        $conversation->refresh();
+
+        // Broadcast incoming comment to live inbox
         try {
             broadcast(new MessageSent($conversation, $commentMessage));
         } catch (\Throwable $e) {
             Log::warning('Broadcast failed in Facebook comment: '.$e->getMessage());
         }
 
-        // 1. Try unified AutoReplyService first (evaluates custom AutoReplyRule with trigger_type === 'comment')
-        $publicReplySender = function (string $text) use ($account, $commentId): bool {
+        $replySent = false;
+        $dmSent = false;
+
+        // Delegate to unified AutoReplyService (handles rules, settings, keywords, AI mode & idempotency)
+        $publicReplySender = function (string $text) use ($account, $commentId, &$replySent): bool {
             if (! $account->page_access_token) {
                 return false;
             }
             try {
-                $replyRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/{$commentId}/comments?access_token={$account->page_access_token}", [
-                    'message' => $text,
-                ]);
+                $replyRes = Http::withToken($account->page_access_token)->timeout(10)
+                    ->post("https://graph.facebook.com/v21.0/{$commentId}/comments", [
+                        'message' => $text,
+                    ]);
 
-                return $replyRes->successful();
+                $replySent = $replyRes->successful();
+
+                return $replySent;
             } catch (\Throwable $e) {
                 Log::error('Facebook public comment reply failed: '.$e->getMessage());
 
@@ -539,17 +683,19 @@ class MetaChannelService implements ChannelServiceInterface
             }
         };
 
-        $privateDmSender = function (string $text) use ($account, $commentId, $conversation): bool {
+        $privateDmSender = function (string $text) use ($account, $commentId, $conversation, &$dmSent): bool {
             if (! $account->page_access_token) {
                 return false;
             }
             try {
-                $dmRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/me/messages?access_token={$account->page_access_token}", [
-                    'recipient' => ['comment_id' => $commentId],
-                    'message' => ['text' => $text],
-                ]);
+                $dmRes = Http::withToken($account->page_access_token)->timeout(10)
+                    ->post('https://graph.facebook.com/v21.0/me/messages', [
+                        'recipient' => ['comment_id' => $commentId],
+                        'message' => ['text' => $text],
+                    ]);
 
                 if ($dmRes->successful()) {
+                    $dmSent = true;
                     $botMsg = Message::create([
                         'conversation_id' => $conversation->id,
                         'sender_type' => 'bot',
@@ -577,7 +723,7 @@ class MetaChannelService implements ChannelServiceInterface
             return false;
         };
 
-        $handledByRule = app(AutoReplyService::class)->handleInboundComment(
+        app(AutoReplyService::class)->handleInboundComment(
             $business,
             'facebook',
             $commentId,
@@ -587,113 +733,6 @@ class MetaChannelService implements ChannelServiceInterface
             $publicReplySender,
             $privateDmSender
         );
-
-        if ($handledByRule) {
-            return [
-                'platform' => 'facebook',
-                'comment_id' => $commentId,
-                'sender_id' => $senderId,
-                'sender_name' => $senderName,
-                'comment_message_id' => $commentMessage->id,
-                'reply_sent' => true,
-                'dm_sent' => true,
-            ];
-        }
-
-        $replySent = false;
-        $dmSent = false;
-
-        // 2. Fallback to channel-level comment settings if enabled
-        if ($account->comment_reply_enabled) {
-            $quotaService = app(MessageQuotaService::class);
-            if (! $quotaService->canSend($business->user, 1)) {
-                Log::info("Facebook comment reply skipped: quota exhausted for business {$business->id}");
-
-                return null;
-            }
-
-            // Keyword match check (if configured)
-            $matchesKeyword = true;
-            if (! empty($account->comment_keywords) && is_array($account->comment_keywords)) {
-                $matchesKeyword = false;
-                foreach ($account->comment_keywords as $kw) {
-                    if (mb_stripos($commentText, trim($kw)) !== false) {
-                        $matchesKeyword = true;
-                        break;
-                    }
-                }
-            }
-
-            if ($matchesKeyword) {
-                // 1. Send public reply on comment
-                if (! empty($account->comment_reply_text) && $account->page_access_token) {
-                    $replyBody = str_replace(
-                        ['{name}', '{sender_name}'],
-                        [$senderName, $senderName],
-                        $account->comment_reply_text
-                    );
-
-                    try {
-                        $replyRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/{$commentId}/comments?access_token={$account->page_access_token}", [
-                            'message' => $replyBody,
-                        ]);
-                        $replySent = $replyRes->successful();
-                    } catch (\Throwable $e) {
-                        Log::error('Facebook public comment reply failed: '.$e->getMessage());
-                    }
-                }
-
-                // 2. Send private DM to commenter (strictly via comment_id, never unsolicited cold DM)
-                if (! empty($account->dm_message_text) && $account->page_access_token) {
-                    $dmBody = str_replace(
-                        ['{name}', '{sender_name}'],
-                        [$senderName, $senderName],
-                        $account->dm_message_text
-                    );
-
-                    try {
-                        $dmRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/me/messages?access_token={$account->page_access_token}", [
-                            'recipient' => ['comment_id' => $commentId],
-                            'message' => ['text' => $dmBody],
-                        ]);
-
-                        $dmSent = $dmRes->successful();
-
-                        if ($dmSent) {
-                            $botMsg = Message::create([
-                                'conversation_id' => $conversation->id,
-                                'sender_type' => 'bot',
-                                'type' => 'text',
-                                'body' => $dmBody,
-                                'status' => 'delivered',
-                                'metadata' => [
-                                    'triggered_by_comment_id' => $commentId,
-                                    'api_response' => $dmRes->json(),
-                                ],
-                            ]);
-
-                            try {
-                                broadcast(new MessageSent($conversation, $botMsg));
-                            } catch (\Throwable $e) {
-                                Log::warning('Broadcast failed for Facebook bot DM: '.$e->getMessage());
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                        Log::error('Facebook comment private DM failed: '.$e->getMessage());
-                    }
-                }
-
-                if ($replySent || $dmSent) {
-                    $quotaService->consumeQuota(
-                        $business->user,
-                        $business->id,
-                        'facebook',
-                        1,
-                        "الرد على تعليق فيسبوك من {$senderName}"
-                    );
-                }
-            }
-        }
 
         return [
             'platform' => 'facebook',
@@ -750,7 +789,7 @@ class MetaChannelService implements ChannelServiceInterface
             'last_message_at' => now(),
         ]);
 
-        // Check deduplication for incoming comment (BUG-10)
+        // Check deduplication for incoming comment
         if (! empty($commentId)) {
             $existingComment = Message::where('conversation_id', $conversation->id)
                 ->where('platform_message_id', $commentId)
@@ -777,24 +816,33 @@ class MetaChannelService implements ChannelServiceInterface
         $conversation->increment('unread_count');
         $conversation->update(['last_message_at' => now()]);
 
-        // Broadcast incoming comment to live inbox (BUG-08)
+        app(ConversationRoutingService::class)->assignRoundRobin($conversation);
+        $conversation->refresh();
+
+        // Broadcast incoming comment to live inbox
         try {
             broadcast(new MessageSent($conversation, $commentMessage));
         } catch (\Throwable $e) {
             Log::warning('Broadcast failed in Instagram comment: '.$e->getMessage());
         }
 
-        // 1. Try unified AutoReplyService first (evaluates custom AutoReplyRule with trigger_type === 'comment')
-        $publicReplySender = function (string $text) use ($account, $commentId): bool {
+        $replySent = false;
+        $dmSent = false;
+
+        // Delegate to unified AutoReplyService
+        $publicReplySender = function (string $text) use ($account, $commentId, &$replySent): bool {
             if (! $account->access_token) {
                 return false;
             }
             try {
-                $replyRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/{$commentId}/replies?access_token={$account->access_token}", [
-                    'message' => $text,
-                ]);
+                $replyRes = Http::withToken($account->access_token)->timeout(10)
+                    ->post("https://graph.facebook.com/v21.0/{$commentId}/replies", [
+                        'message' => $text,
+                    ]);
 
-                return $replyRes->successful();
+                $replySent = $replyRes->successful();
+
+                return $replySent;
             } catch (\Throwable $e) {
                 Log::error('Instagram public comment reply failed: '.$e->getMessage());
 
@@ -802,17 +850,20 @@ class MetaChannelService implements ChannelServiceInterface
             }
         };
 
-        $privateDmSender = function (string $text) use ($account, $commentId, $conversation): bool {
+        $privateDmSender = function (string $text) use ($account, $commentId, $conversation, &$dmSent): bool {
             if (! $account->access_token) {
                 return false;
             }
             try {
-                $dmRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/me/messages?access_token={$account->access_token}", [
-                    'recipient' => ['comment_id' => $commentId],
-                    'message' => ['text' => $text],
-                ]);
+                $pageId = $account->linked_facebook_page_id ?: 'me';
+                $dmRes = Http::withToken($account->access_token)->timeout(10)
+                    ->post("https://graph.facebook.com/v21.0/{$pageId}/messages", [
+                        'recipient' => ['comment_id' => $commentId],
+                        'message' => ['text' => $text],
+                    ]);
 
                 if ($dmRes->successful()) {
+                    $dmSent = true;
                     $botMsg = Message::create([
                         'conversation_id' => $conversation->id,
                         'sender_type' => 'bot',
@@ -840,7 +891,7 @@ class MetaChannelService implements ChannelServiceInterface
             return false;
         };
 
-        $handledByRule = app(AutoReplyService::class)->handleInboundComment(
+        app(AutoReplyService::class)->handleInboundComment(
             $business,
             'instagram',
             $commentId,
@@ -850,113 +901,6 @@ class MetaChannelService implements ChannelServiceInterface
             $publicReplySender,
             $privateDmSender
         );
-
-        if ($handledByRule) {
-            return [
-                'platform' => 'instagram',
-                'comment_id' => $commentId,
-                'sender_id' => $senderId,
-                'sender_username' => $senderUsername,
-                'comment_message_id' => $commentMessage->id,
-                'reply_sent' => true,
-                'dm_sent' => true,
-            ];
-        }
-
-        $replySent = false;
-        $dmSent = false;
-
-        // 2. Fallback to channel-level comment settings if enabled
-        if ($account->comment_reply_enabled) {
-            $quotaService = app(MessageQuotaService::class);
-            if (! $quotaService->canSend($business->user, 1)) {
-                Log::info("Instagram comment reply skipped: quota exhausted for business {$business->id}");
-
-                return null;
-            }
-
-            // Keyword filter check
-            $matchesKeyword = true;
-            if (! empty($account->comment_keywords) && is_array($account->comment_keywords)) {
-                $matchesKeyword = false;
-                foreach ($account->comment_keywords as $kw) {
-                    if (mb_stripos($commentText, trim($kw)) !== false) {
-                        $matchesKeyword = true;
-                        break;
-                    }
-                }
-            }
-
-            if ($matchesKeyword) {
-                // 1. Send public reply on Instagram comment
-                if (! empty($account->comment_reply_text) && $account->access_token) {
-                    $replyBody = str_replace(
-                        ['{name}', '{username}'],
-                        ['@'.$senderUsername, '@'.$senderUsername],
-                        $account->comment_reply_text
-                    );
-
-                    try {
-                        $replyRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/{$commentId}/replies?access_token={$account->access_token}", [
-                            'message' => $replyBody,
-                        ]);
-                        $replySent = $replyRes->successful();
-                    } catch (\Throwable $e) {
-                        Log::error('Instagram public comment reply failed: '.$e->getMessage());
-                    }
-                }
-
-                // 2. Send private DM to commenter (strictly via comment_id, never unsolicited cold DM)
-                if (! empty($account->dm_message_text) && $account->access_token) {
-                    $dmBody = str_replace(
-                        ['{name}', '{username}'],
-                        ['@'.$senderUsername, '@'.$senderUsername],
-                        $account->dm_message_text
-                    );
-
-                    try {
-                        $dmRes = Http::timeout(10)->post("https://graph.facebook.com/v21.0/me/messages?access_token={$account->access_token}", [
-                            'recipient' => ['comment_id' => $commentId],
-                            'message' => ['text' => $dmBody],
-                        ]);
-
-                        $dmSent = $dmRes->successful();
-
-                        if ($dmSent) {
-                            $botMsg = Message::create([
-                                'conversation_id' => $conversation->id,
-                                'sender_type' => 'bot',
-                                'type' => 'text',
-                                'body' => $dmBody,
-                                'status' => 'delivered',
-                                'metadata' => [
-                                    'triggered_by_comment_id' => $commentId,
-                                    'api_response' => $dmRes->json(),
-                                ],
-                            ]);
-
-                            try {
-                                broadcast(new MessageSent($conversation, $botMsg));
-                            } catch (\Throwable $e) {
-                                Log::warning('Broadcast failed for Instagram bot DM: '.$e->getMessage());
-                            }
-                        }
-                    } catch (\Throwable $e) {
-                        Log::error('Instagram comment private DM failed: '.$e->getMessage());
-                    }
-                }
-
-                if ($replySent || $dmSent) {
-                    $quotaService->consumeQuota(
-                        $business->user,
-                        $business->id,
-                        'instagram',
-                        1,
-                        "الرد على تعليق إنستجرام من {$senderUsername}"
-                    );
-                }
-            }
-        }
 
         return [
             'platform' => 'instagram',
