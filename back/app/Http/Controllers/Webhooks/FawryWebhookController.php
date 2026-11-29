@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Webhooks;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentTransaction;
 use App\Services\FawryService;
+use App\Services\OAuthHandoffService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\Log;
 class FawryWebhookController extends Controller
 {
     public function __construct(
-        protected FawryService $fawryService
+        protected FawryService $fawryService,
+        protected OAuthHandoffService $handoffService
     ) {}
 
     /**
@@ -102,14 +104,30 @@ class FawryWebhookController extends Controller
     public function callback(Request $request): RedirectResponse
     {
         $merchantRefNum = $request->query('ref');
+        $client = $request->query('client');
+        $message = 'تم تسجيل طلب الدفع عبر فوري بنجاح. سيتم تفعيل الباقة فور اكتمال السداد.';
+        $status = 'pending';
 
         if ($merchantRefNum) {
             $transaction = PaymentTransaction::where('reference_number', $merchantRefNum)->first();
             if ($transaction && $transaction->status === 'paid') {
-                return redirect()->route('dashboard')->with('success', 'تم تأكيد دفع الاشتراك وتفعيل باقتك بنجاح!');
+                $status = 'paid';
+                $message = 'تم تأكيد دفع الاشتراك وتفعيل باقتك بنجاح!';
             }
         }
 
-        return redirect()->route('dashboard')->with('success', 'تم تسجيل طلب الدفع عبر فوري بنجاح. سيتم تفعيل الباقة فور اكتمال السداد.');
+        if ($client === 'mobile' || $client === 'web') {
+            $code = $this->handoffService->createHandoff([
+                'flow' => 'fawry',
+                'status' => 'success',
+                'payment_status' => $status,
+                'ref' => $merchantRefNum,
+                'message' => $message,
+            ]);
+
+            return redirect()->away($this->handoffService->buildRedirectUrl((string) $client, $code));
+        }
+
+        return redirect()->route('dashboard')->with('success', $message);
     }
 }

@@ -1,0 +1,576 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Business;
+use App\Models\Plan;
+use App\Models\SystemSetting;
+use App\Models\User;
+use App\Services\BootstrapService;
+use App\Services\SuperAdminService;
+use App\Services\TenantContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+
+class SuperAdminController extends Controller
+{
+    public function __construct(
+        protected SuperAdminService $superAdminService,
+        protected BootstrapService $bootstrapService
+    ) {}
+
+    /**
+     * Return Super Admin command center overview, metrics, health checks, paginated businesses/users, and masked settings.
+     */
+    public function overview(Request $request): JsonResponse
+    {
+        $businessesSearch = trim((string) $request->query('businesses_search', ''));
+        $usersSearch = trim((string) $request->query('users_search', ''));
+
+        return response()->json([
+            'data' => $this->superAdminService->getOverviewData($businessesSearch, $usersSearch),
+        ]);
+    }
+
+    /**
+     * Switch tenant context into any business for Super Admin impersonation.
+     */
+    public function impersonateBusiness(Request $request, Business $business): JsonResponse
+    {
+        app(TenantContext::class)->set((int) $business->id);
+        $admin = $request->user();
+
+        return response()->json([
+            'data' => [
+                'business' => $business->only(['id', 'name', 'logo']),
+                'bootstrap' => $this->bootstrapService->build($admin, (int) $business->id),
+            ],
+            'message' => "تم الدخول بنجاح لإدارة متجر: {$business->name}",
+        ]);
+    }
+
+    /**
+     * Restart a WhatsApp instance on Node microservice.
+     */
+    public function restartWhatsAppSession(string $sessionId): JsonResponse
+    {
+        if (! preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $sessionId)) {
+            return response()->json([
+                'message' => 'معرف الجلسة غير صالح.',
+            ], 422);
+        }
+
+        try {
+            $serviceUrl = rtrim((string) config('services.whatsapp.service_url', 'http://127.0.0.1:3000'), '/');
+            $apiKey = config('services.whatsapp.api_key');
+            $req = Http::timeout(8);
+            if (! empty($apiKey)) {
+                $req = $req->withHeaders(['x-api-key' => $apiKey, 'Authorization' => 'Bearer '.$apiKey]);
+            }
+            $response = $req->post("{$serviceUrl}/api/sessions/{$sessionId}/restart");
+
+            if ($response->successful()) {
+                return response()->json([
+                    'data' => $response->json(),
+                    'message' => "تمت إعادة تشغيل الجلسة {$sessionId} بنجاح.",
+                ]);
+            }
+
+            return response()->json([
+                'message' => "تعذر إعادة تشغيل الجلسة {$sessionId}.",
+            ], 400);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Store a new merchant user (never allows creating super admins via API).
+     */
+    public function storeUser(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:6'],
+            'plan_id' => ['nullable', 'exists:plans,id'],
+        ]);
+
+        $user = DB::transaction(function () use ($validated): User {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => Hash::make($validated['password']),
+                'is_super_admin' => false,
+                'email_verified_at' => now(),
+            ]);
+
+            if (! empty($validated['plan_id'])) {
+                $plan = Plan::findOrFail((int) $validated['plan_id']);
+                $this->superAdminService->activateSubscriptionForUser($user, $plan, 12);
+            }
+
+            return $user;
+        });
+
+        return response()->json([
+            'data' => ['user' => $user->load('activeSubscription.plan')->loadCount('businesses')],
+            'message' => "تم إنشاء المستخدم {$user->name} بنجاح.",
+        ], 201);
+    }
+
+    /**
+     * Update a user (never modifies is_super_admin).
+     */
+    public function updateUser(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            'password' => ['nullable', 'string', 'min:6'],
+            'plan_id' => ['nullable', 'exists:plans,id'],
+        ]);
+
+        DB::transaction(function () use ($validated, $user): void {
+            $updateData = [
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+            ];
+
+            if (! empty($validated['password'])) {
+                $updateData['password'] = Hash::make($validated['password']);
+            }
+
+            $user->update($updateData);
+
+            if (! empty($validated['plan_id'])) {
+                $planId = (int) $validated['plan_id'];
+                $currentActive = $user->activeSubscription()->first();
+
+                if (! $currentActive || (int) $currentActive->plan_id !== $planId || $currentActive->status !== 'active') {
+                    $plan = Plan::findOrFail($planId);
+                    $this->superAdminService->activateSubscriptionForUser($user, $plan, 12);
+                }
+            }
+        });
+
+        return response()->json([
+            'data' => ['user' => $user->fresh('activeSubscription.plan')->loadCount('businesses')],
+            'message' => "تم تحديث بيانات المستخدم {$user->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Delete a user with protection for self and last super admin.
+     */
+    public function destroyUser(Request $request, User $user): JsonResponse
+    {
+        $currentAdmin = $request->user();
+
+        if ($currentAdmin->id === $user->id) {
+            return response()->json([
+                'message' => 'لا يمكنك حذف حسابك الشخصي الحالي.',
+            ], 422);
+        }
+
+        if ($user->is_super_admin) {
+            $otherAdminsCount = User::where('is_super_admin', true)->where('id', '!=', $user->id)->count();
+            if ($otherAdminsCount === 0) {
+                return response()->json([
+                    'message' => 'لا يمكنك حذف الأدمن الوحيد للنظام.',
+                ], 422);
+            }
+        }
+
+        $userName = $user->name;
+        $user->tokens()->delete();
+        $user->delete();
+
+        return response()->json([
+            'data' => null,
+            'message' => "تم حذف المستخدم {$userName} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Assign or switch a user's active subscription plan cleanly.
+     */
+    public function assignUserPlan(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'plan_id' => ['required', 'exists:plans,id'],
+            'duration_months' => ['nullable', 'integer', 'min:1', 'max:120'],
+        ]);
+
+        $months = (int) ($validated['duration_months'] ?? 12);
+        $plan = Plan::findOrFail((int) $validated['plan_id']);
+
+        $subscription = $this->superAdminService->activateSubscriptionForUser($user, $plan, $months);
+
+        return response()->json([
+            'data' => ['subscription' => $subscription->load('plan')],
+            'message' => "تم تعيين الباقة للمستخدم {$user->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Store a business from Super Admin.
+     */
+    public function storeBusiness(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'user_id' => ['required', 'exists:users,id'],
+        ]);
+
+        $business = Business::create([
+            'name' => $validated['name'],
+            'user_id' => $validated['user_id'],
+        ]);
+
+        return response()->json([
+            'data' => ['business' => $business->load('user:id,name,email')->loadCount(['contacts', 'conversations'])],
+            'message' => "تم إنشاء المتجر {$business->name} بنجاح.",
+        ], 201);
+    }
+
+    /**
+     * Update a business from Super Admin.
+     */
+    public function updateBusiness(Request $request, Business $business): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'user_id' => ['required', 'exists:users,id'],
+        ]);
+
+        $business->update([
+            'name' => $validated['name'],
+            'user_id' => $validated['user_id'],
+        ]);
+
+        return response()->json([
+            'data' => ['business' => $business->fresh('user:id,name,email')->loadCount(['contacts', 'conversations'])],
+            'message' => "تم تحديث بيانات المتجر {$business->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Delete a business from Super Admin.
+     */
+    public function destroyBusiness(Business $business): JsonResponse
+    {
+        $name = $business->name;
+        $business->delete();
+
+        return response()->json([
+            'data' => null,
+            'message' => "تم حذف المتجر {$name} وجميع بياناته المرتبطة.",
+        ]);
+    }
+
+    /**
+     * Store a pricing plan (preserving 0 vs null quotas).
+     */
+    public function storePlan(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'in:standard,premium'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'max_businesses' => ['nullable', 'integer', 'min:1'],
+            'monthly_message_quota' => ['nullable', 'integer', 'min:0'],
+            'monthly_ai_quota' => ['nullable', 'integer', 'min:0'],
+            'daily_summarize_limit' => ['nullable', 'integer', 'min:0'],
+            'price_monthly' => ['required', 'numeric', 'min:0'],
+            'price_yearly' => ['required', 'numeric', 'min:0'],
+            'features' => ['nullable', 'array'],
+            'is_active' => ['nullable', 'boolean'],
+            'is_trial_default' => ['nullable', 'boolean'],
+        ]);
+
+        $isTrialDefault = (bool) ($validated['is_trial_default'] ?? false);
+        $dailySummarizeLimit = array_key_exists('daily_summarize_limit', $validated)
+            ? $this->superAdminService->nullableInt($validated['daily_summarize_limit'])
+            : 20;
+
+        $plan = DB::transaction(function () use ($validated, $isTrialDefault, $dailySummarizeLimit): Plan {
+            $plan = Plan::create([
+                'name' => $validated['name'],
+                'type' => $validated['type'],
+                'description' => $validated['description'] ?? null,
+                'max_businesses' => $this->superAdminService->nullableInt($validated['max_businesses'] ?? null),
+                'monthly_message_quota' => $this->superAdminService->nullableInt($validated['monthly_message_quota'] ?? null),
+                'monthly_ai_quota' => $this->superAdminService->nullableInt($validated['monthly_ai_quota'] ?? null),
+                'daily_summarize_limit' => $dailySummarizeLimit,
+                'price_monthly' => $validated['price_monthly'],
+                'price_yearly' => $validated['price_yearly'],
+                'features' => $validated['features'] ?? [],
+                'is_active' => (bool) ($validated['is_active'] ?? true),
+                'is_trial_default' => $isTrialDefault,
+            ]);
+
+            if ($isTrialDefault) {
+                Plan::where('id', '!=', $plan->id)
+                    ->where('is_trial_default', true)
+                    ->update(['is_trial_default' => false]);
+            }
+
+            return $plan;
+        });
+
+        return response()->json([
+            'data' => ['plan' => $plan->loadCount('subscriptions')],
+            'message' => "تمت إضافة باقة التسعير {$plan->name} بنجاح.",
+        ], 201);
+    }
+
+    /**
+     * Update a pricing plan.
+     */
+    public function updatePlan(Request $request, Plan $plan): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'type' => ['required', 'in:standard,premium'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'max_businesses' => ['nullable', 'integer', 'min:1'],
+            'monthly_message_quota' => ['nullable', 'integer', 'min:0'],
+            'monthly_ai_quota' => ['nullable', 'integer', 'min:0'],
+            'daily_summarize_limit' => ['nullable', 'integer', 'min:0'],
+            'price_monthly' => ['required', 'numeric', 'min:0'],
+            'price_yearly' => ['required', 'numeric', 'min:0'],
+            'features' => ['nullable', 'array'],
+            'is_active' => ['nullable', 'boolean'],
+            'is_trial_default' => ['nullable', 'boolean'],
+        ]);
+
+        $isTrialDefault = array_key_exists('is_trial_default', $validated)
+            ? (bool) $validated['is_trial_default']
+            : (bool) $plan->is_trial_default;
+
+        $dailySummarizeLimit = array_key_exists('daily_summarize_limit', $validated)
+            ? $this->superAdminService->nullableInt($validated['daily_summarize_limit'])
+            : $plan->daily_summarize_limit;
+
+        DB::transaction(function () use ($validated, $plan, $isTrialDefault, $dailySummarizeLimit): void {
+            $plan->update([
+                'name' => $validated['name'],
+                'type' => $validated['type'],
+                'description' => $validated['description'] ?? null,
+                'max_businesses' => $this->superAdminService->nullableInt($validated['max_businesses'] ?? null),
+                'monthly_message_quota' => $this->superAdminService->nullableInt($validated['monthly_message_quota'] ?? null),
+                'monthly_ai_quota' => $this->superAdminService->nullableInt($validated['monthly_ai_quota'] ?? null),
+                'daily_summarize_limit' => $dailySummarizeLimit,
+                'price_monthly' => $validated['price_monthly'],
+                'price_yearly' => $validated['price_yearly'],
+                'features' => $validated['features'] ?? [],
+                'is_active' => (bool) ($validated['is_active'] ?? true),
+                'is_trial_default' => $isTrialDefault,
+            ]);
+
+            if ($isTrialDefault) {
+                Plan::where('id', '!=', $plan->id)
+                    ->where('is_trial_default', true)
+                    ->update(['is_trial_default' => false]);
+            }
+        });
+
+        return response()->json([
+            'data' => ['plan' => $plan->fresh()->loadCount('subscriptions')],
+            'message' => "تم تحديث باقة التسعير {$plan->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Delete a pricing plan.
+     */
+    public function destroyPlan(Plan $plan): JsonResponse
+    {
+        if ($plan->subscriptions()->exists()) {
+            return response()->json([
+                'message' => 'لا يمكن حذف باقة مرتبطة بمشتركين فعليين. يمكنك تعطيلها بدلاً من ذلك.',
+            ], 422);
+        }
+
+        $name = $plan->name;
+        $plan->delete();
+
+        return response()->json([
+            'data' => null,
+            'message' => "تم حذف الباقة {$name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Toggle Plan active status.
+     */
+    public function togglePlanActive(Plan $plan): JsonResponse
+    {
+        $plan->is_active = ! $plan->is_active;
+        $plan->save();
+
+        $status = $plan->is_active ? 'تفعيل' : 'تعطيل';
+
+        return response()->json([
+            'data' => ['plan' => $plan->fresh()->loadCount('subscriptions')],
+            'message' => "تم {$status} الباقة {$plan->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Update Meta App settings (only overwrite non-empty secret).
+     */
+    public function updateMetaSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'app_id' => ['nullable', 'string', 'max:255'],
+            'app_secret' => ['nullable', 'string', 'max:255'],
+            'verify_token' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        SystemSetting::set('meta_app_id', trim((string) ($validated['app_id'] ?? '')), 'meta');
+
+        $newSecret = trim((string) ($validated['app_secret'] ?? ''));
+        if ($newSecret !== '') {
+            SystemSetting::set('meta_app_secret', $newSecret, 'meta');
+        }
+
+        $verifyToken = trim((string) ($validated['verify_token'] ?? ''));
+        if ($verifyToken !== '') {
+            SystemSetting::set('meta_webhook_verify_token', $verifyToken, 'meta');
+        }
+
+        return response()->json([
+            'data' => ['updated' => true],
+            'message' => 'تم حفظ وتحديث إعدادات تطبيق Meta (Facebook & Instagram) بنجاح.',
+        ]);
+    }
+
+    /**
+     * Update TikTok App settings including configurable scopes.
+     */
+    public function updateTikTokSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'client_key' => ['nullable', 'string', 'max:255'],
+            'client_secret' => ['nullable', 'string', 'max:255'],
+            'scopes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        SystemSetting::set('tiktok_client_key', trim((string) ($validated['client_key'] ?? '')), 'tiktok');
+
+        $newSecret = trim((string) ($validated['client_secret'] ?? ''));
+        if ($newSecret !== '') {
+            SystemSetting::set('tiktok_client_secret', $newSecret, 'tiktok');
+        }
+
+        if (array_key_exists('scopes', $validated)) {
+            SystemSetting::set('tiktok_scopes', trim((string) ($validated['scopes'] ?? '')), 'tiktok');
+        }
+
+        return response()->json([
+            'data' => ['updated' => true],
+            'message' => 'تم حفظ وتحديث إعدادات تطبيق TikTok بنجاح.',
+        ]);
+    }
+
+    /**
+     * Update Google Auth App settings.
+     */
+    public function updateGoogleSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'client_id' => ['nullable', 'string', 'max:255'],
+            'client_secret' => ['nullable', 'string', 'max:255'],
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        SystemSetting::set('google_client_id', trim((string) ($validated['client_id'] ?? '')), 'google');
+
+        $newSecret = trim((string) ($validated['client_secret'] ?? ''));
+        if ($newSecret !== '') {
+            SystemSetting::set('google_client_secret', $newSecret, 'google');
+        }
+
+        SystemSetting::set('google_auth_enabled', $validated['enabled'], 'google');
+
+        return response()->json([
+            'data' => ['updated' => true],
+            'message' => 'تم حفظ وتحديث إعدادات تطبيق Google بنجاح.',
+        ]);
+    }
+
+    /**
+     * Update centralized Groq AI settings.
+     */
+    public function updateGroqSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'api_key' => ['nullable', 'string', 'max:255'],
+            'model' => ['required', 'string', 'max:100'],
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $newApiKey = trim((string) ($validated['api_key'] ?? ''));
+        if ($newApiKey !== '') {
+            SystemSetting::set('groq_api_key', $newApiKey, 'groq');
+        }
+
+        SystemSetting::set('groq_model', trim((string) $validated['model']), 'groq');
+        SystemSetting::set('groq_enabled', $validated['enabled'], 'groq');
+
+        return response()->json([
+            'data' => ['updated' => true],
+            'message' => 'تم حفظ وتحديث إعدادات Groq للذكاء الاصطناعي بنجاح.',
+        ]);
+    }
+
+    /**
+     * Update Fawry payment gateway settings.
+     */
+    public function updateFawrySettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'merchant_code' => ['required', 'string', 'max:255'],
+            'security_key' => ['nullable', 'string', 'max:255'],
+            'merchant_wallet' => ['nullable', 'string', 'max:255'],
+            'mode' => ['required', 'in:sandbox,live'],
+        ]);
+
+        SystemSetting::set('fawry_merchant_code', trim((string) $validated['merchant_code']), 'fawry');
+
+        $newSecurityKey = trim((string) ($validated['security_key'] ?? ''));
+        if ($newSecurityKey !== '') {
+            SystemSetting::set('fawry_security_key', $newSecurityKey, 'fawry');
+        }
+
+        SystemSetting::set('fawry_merchant_wallet', trim((string) ($validated['merchant_wallet'] ?? '')), 'fawry');
+        SystemSetting::set('fawry_mode', $validated['mode'], 'fawry');
+
+        return response()->json([
+            'data' => ['updated' => true],
+            'message' => 'تم حفظ وتحديث إعدادات بوابة فوري بنجاح.',
+        ]);
+    }
+
+    /**
+     * Clear application cache and optimize system.
+     */
+    public function clearSystemCache(): JsonResponse
+    {
+        Artisan::call('optimize:clear');
+
+        return response()->json([
+            'data' => ['cleared' => true],
+            'message' => 'تم تنظيف ذاكرة التخزين المؤقت (Cache) وإعادة تهيئة النظام بنجاح.',
+        ]);
+    }
+}

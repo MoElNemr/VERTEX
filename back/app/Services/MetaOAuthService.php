@@ -2,11 +2,16 @@
 
 namespace App\Services;
 
+use App\Models\Business;
+use App\Models\FacebookAccount;
+use App\Models\InstagramAccount;
 use App\Models\SystemSetting;
 use App\Models\TeamMember;
 use App\Models\User;
 use Exception;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -320,6 +325,151 @@ class MetaOAuthService
         $payload = json_decode($this->base64UrlDecode($encodedPayload), true);
 
         return is_array($payload) ? $payload : null;
+    }
+
+    /**
+     * Persist selected Facebook Page and optional Instagram Business account from temporary Redis cache.
+     *
+     * @return array{ok: bool, status: string, message: string, warning?: string}
+     */
+    public function persistSelectedAccount(
+        Business $business,
+        User|TeamMember $actor,
+        string $pageId,
+        bool $connectInstagram = false
+    ): array {
+        $accountsKey = self::accountsCacheKey($actor, $business->id);
+        $metaKey = self::metaCacheKey($actor, $business->id);
+
+        $accounts = Cache::get($accountsKey);
+        if (! is_array($accounts) || empty($accounts)) {
+            return [
+                'ok' => false,
+                'status' => 'expired',
+                'message' => 'انتهت صلاحية جلسة الاختيار. يرجى تسجيل الدخول بحساب ميتا مجددًا.',
+            ];
+        }
+
+        $selectedPage = null;
+        foreach ($accounts as $acc) {
+            if (isset($acc['id']) && (string) $acc['id'] === $pageId) {
+                $selectedPage = $acc;
+                break;
+            }
+        }
+
+        if (! $selectedPage) {
+            return [
+                'ok' => false,
+                'status' => 'not_found',
+                'message' => 'الصفحة المختارة غير موجودة ضمن الحسابات المصرح بها.',
+            ];
+        }
+
+        $existingFb = FacebookAccount::withoutGlobalScopes()
+            ->where('page_id', $selectedPage['id'])
+            ->where('business_id', '!=', $business->id)
+            ->first();
+
+        if ($existingFb) {
+            return [
+                'ok' => false,
+                'status' => 'conflict',
+                'message' => 'هذه الصفحة مربوطة بالفعل بمتجر آخر في المنصة. يرجى فصلها من المتجر الآخر أولاً.',
+            ];
+        }
+
+        if ($connectInstagram && ! empty($selectedPage['instagram_business_account']['id'])) {
+            $igId = $selectedPage['instagram_business_account']['id'];
+            $existingIg = InstagramAccount::withoutGlobalScopes()
+                ->where('instagram_business_id', $igId)
+                ->where('business_id', '!=', $business->id)
+                ->first();
+
+            if ($existingIg) {
+                return [
+                    'ok' => false,
+                    'status' => 'conflict',
+                    'message' => 'حساب إنستجرام هذا مربوط بالفعل بمتجر آخر في المنصة. يرجى فصله من المتجر الآخر أولاً.',
+                ];
+            }
+        }
+
+        $metaInfo = Cache::get($metaKey, []);
+        $metaUserId = $metaInfo['meta_user_id'] ?? null;
+        $grantedScopes = $metaInfo['meta_granted_scopes'] ?? self::SCOPES;
+
+        $pageAccessToken = $selectedPage['access_token'];
+        $pageAvatar = $selectedPage['picture']['data']['url'] ?? null;
+
+        DB::transaction(function () use (
+            $business,
+            $selectedPage,
+            $pageAccessToken,
+            $pageAvatar,
+            $metaUserId,
+            $grantedScopes,
+            $connectInstagram
+        ): void {
+            $business->facebookAccount()->updateOrCreate(
+                ['business_id' => $business->id],
+                [
+                    'page_id' => $selectedPage['id'],
+                    'page_name' => $selectedPage['name'] ?? 'Facebook Page',
+                    'meta_user_id' => $metaUserId,
+                    'page_access_token' => $pageAccessToken,
+                    'token_type' => 'oauth',
+                    'token_expires_at' => null,
+                    'avatar_url' => $pageAvatar,
+                    'granted_scopes' => $grantedScopes,
+                    'status' => 'connected',
+                ]
+            );
+
+            if ($connectInstagram && ! empty($selectedPage['instagram_business_account'])) {
+                $ig = $selectedPage['instagram_business_account'];
+
+                $business->instagramAccount()->updateOrCreate(
+                    ['business_id' => $business->id],
+                    [
+                        'instagram_business_id' => $ig['id'],
+                        'username' => $ig['username'] ?? null,
+                        'meta_user_id' => $metaUserId,
+                        'linked_facebook_page_id' => $selectedPage['id'],
+                        'access_token' => $pageAccessToken,
+                        'token_type' => 'oauth',
+                        'token_expires_at' => null,
+                        'avatar_url' => $ig['profile_picture_url'] ?? null,
+                        'granted_scopes' => $grantedScopes,
+                        'status' => 'connected',
+                    ]
+                );
+            } else {
+                $business->instagramAccount()?->delete();
+            }
+        });
+
+        $webhookSubscribed = $this->subscribePageWebhook((string) $selectedPage['id'], (string) $pageAccessToken);
+
+        Cache::forget($accountsKey);
+        Cache::forget($metaKey);
+
+        if (! $webhookSubscribed) {
+            $warningMsg = 'تم ربط الصفحة، لكن فشل الاشتراك التلقائي في الـ Webhook. تحقق من صلاحيات تطبيق Meta.';
+
+            return [
+                'ok' => true,
+                'status' => 'warning',
+                'message' => $warningMsg,
+                'warning' => $warningMsg,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'status' => 'success',
+            'message' => 'تم ربط القنوات المختارة عبر ميتا بنجاح!',
+        ];
     }
 
     /**

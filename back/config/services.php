@@ -16,6 +16,8 @@ return [
 
     'channel_mock_mode' => (bool) env('CHANNEL_MOCK_MODE', false),
 
+    'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
@@ -74,6 +76,7 @@ return [
         'client_key' => env('TIKTOK_CLIENT_KEY'),
         'client_secret' => env('TIKTOK_CLIENT_SECRET'),
         'redirect_uri' => env('TIKTOK_REDIRECT_URI'),
+        'scopes' => env('TIKTOK_SCOPES'),
     ],
 
 ];

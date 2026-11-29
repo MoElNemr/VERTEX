@@ -66,9 +66,7 @@ Route::middleware(['auth:web,team', 'active_subscription'])->group(function () {
         return redirect()->route('channels.index', ['business' => $business->id, 'tab' => 'auto_reply']);
     })->name('auto-replies.index');
     Route::get('/businesses/{business}/channels/meta/redirect', [MetaOAuthController::class, 'redirectToMeta'])->name('meta.redirect');
-    Route::get('/channels/meta/callback', [MetaOAuthController::class, 'handleCallback'])->name('meta.callback');
     Route::get('/businesses/{business}/channels/tiktok/redirect', [TikTokOAuthController::class, 'redirectToTikTok'])->name('tiktok.redirect');
-    Route::get('/channels/tiktok/callback', [TikTokOAuthController::class, 'handleCallback'])->name('tiktok.callback');
 
     // Channels (Write - requires active subscription)
     Route::middleware('writable_subscription')->group(function () {
@@ -179,6 +177,10 @@ Route::middleware(['super_admin'])->prefix('admin')->name('superadmin.')->group(
 Route::get('/media/signed/{attachment}', [MediaController::class, 'signed'])
     ->middleware('signed')
     ->name('media.signed');
+
+// Public OAuth Channel Callbacks (stateless Redis handoff or legacy session guard verified inside controller)
+Route::get('/channels/meta/callback', [MetaOAuthController::class, 'handleCallback'])->name('meta.callback');
+Route::get('/channels/tiktok/callback', [TikTokOAuthController::class, 'handleCallback'])->name('tiktok.callback');
 
 // Subscription Public Return Callback
 Route::get('/subscription/callback', [FawryWebhookController::class, 'callback'])->name('subscription.callback');

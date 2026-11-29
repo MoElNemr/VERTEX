@@ -18,7 +18,8 @@ class EnsureWritableSubscription
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $actor = Auth::guard('team')->user()
+        $actor = $request->user('sanctum')
+            ?: Auth::guard('team')->user()
             ?: Auth::guard('web')->user()
             ?: $request->user('team')
             ?: $request->user('web')
@@ -42,9 +43,10 @@ class EnsureWritableSubscription
         }
 
         if (! $hasActiveSubscription) {
-            if ($request->expectsJson()) {
+            if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
                     'status' => 'error',
+                    'code' => 'SUBSCRIPTION_READ_ONLY',
                     'message' => self::READ_ONLY_MESSAGE,
                     'error' => self::READ_ONLY_MESSAGE,
                 ], 402);

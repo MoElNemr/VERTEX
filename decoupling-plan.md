@@ -124,20 +124,20 @@ d:\vertex\
 **Goal:** Expose 100% of application functionality via `/api/v1/*` using Sanctum tokens, Redis OAuth handoffs, and Reverb token auth.
 
 #### 2.1 Core API Infrastructure
-- [ ] Install/configure API routing in `back/bootstrap/app.php` (`api: __DIR__.'/../routes/api.php'`), publish `personal_access_tokens` migration, `config/sanctum.php`, and `config/cors.php`.
-- [ ] Add `Laravel\Sanctum\HasApiTokens` to `App\Models\User` and `App\Models\TeamMember`.
-- [ ] Create middleware **`EnsureActiveApiActor`**: if `$request->user() instanceof TeamMember && !$request->user()->is_active`, delete current token and return `403` (`ACCOUNT_DISABLED`).
-- [ ] Create middleware **`ResolveApiBusiness`**: read `X-Business-Id` header, validate ownership/active team membership/super-admin access, fallback to first accessible business, bind `TenantContext` without PHP `session()`.
-- [ ] Update `writable_subscription` middleware to return `402` (`SUBSCRIPTION_READ_ONLY`) for API requests.
-- [ ] Configure Reverb & Echo:
+- [x] Install/configure API routing in `back/bootstrap/app.php` (`api: __DIR__.'/../routes/api.php'`), publish `personal_access_tokens` migration, `config/sanctum.php`, and `config/cors.php`.
+- [x] Add `Laravel\Sanctum\HasApiTokens` to `App\Models\User` and `App\Models\TeamMember`.
+- [x] Create middleware **`EnsureActiveApiActor`**: if `$request->user() instanceof TeamMember && !$request->user()->is_active`, delete current token and return `403` (`ACCOUNT_DISABLED`).
+- [x] Create middleware **`ResolveApiBusiness`**: read `X-Business-Id` header, validate ownership/active team membership/super-admin access, fallback to first accessible business, bind `TenantContext` without PHP `session()`.
+- [x] Update `writable_subscription` middleware to return `402` (`SUBSCRIPTION_READ_ONLY`) for API requests.
+- [x] Configure Reverb & Echo:
   - Update `back/routes/channels.php` to use `['guards' => ['sanctum']]`.
   - Register `/api/broadcasting/auth` with `['auth:sanctum', EnsureActiveApiActor::class]`.
   - Update `REVERB_ALLOWED_ORIGINS` in `config/reverb.php` to include web + Capacitor origins.
 
 #### 2.2 Auth, Bootstrap & Redis OAuth Handoff
-- [ ] **`/api/v1/auth/*`:** `register` (via `OnboardingService`), `login` (owner), `team/login` (strict `is_active === true`), `admin/login` (strict `is_super_admin === true`, ability `role:super_admin`), `logout`, `forgot-password`, `reset-password`, `email/verification-notification`, `confirm-password`.
-- [ ] **`GET /api/v1/bootstrap`:** Return exact parity payload matching `HandleInertiaRequests`: `auth` (actor + boolean capability flags `is_owner`, `is_team`, `role`, `is_super_admin`, `can_manage_team`, `can_manage_channels`, `can_manage_businesses`, `can_view_all_conversations`), `currentBusiness`, `businesses`, `has_ai`, `subscription_state`, `message_quota`, `google_auth_enabled`.
-- [ ] **Stateless OAuth Flow (Google, Facebook, Meta Channels, TikTok Channels):**
+- [x] **`/api/v1/auth/*`:** `register` (via `OnboardingService`), `login` (owner), `team/login` (strict `is_active === true`), `admin/login` (strict `is_super_admin === true`, ability `role:super_admin`), `logout`, `forgot-password`, `reset-password`, `email/verification-notification`, `confirm-password`.
+- [x] **`GET /api/v1/bootstrap`:** Return exact parity payload matching `HandleInertiaRequests`: `auth` (actor + boolean capability flags `is_owner`, `is_team`, `role`, `is_super_admin`, `can_manage_team`, `can_manage_channels`, `can_manage_businesses`, `can_view_all_conversations`), `currentBusiness`, `businesses`, `has_ai`, `subscription_state`, `message_quota`, `google_auth_enabled`.
+- [x] **Stateless OAuth Flow (Google, Facebook, Meta Channels, TikTok Channels):**
   1. Init endpoints returning `{ "data": { "url": "..." } }`:
      - `GET /api/v1/auth/google/url?client=web|mobile`
      - `GET /api/v1/auth/facebook/url?client=web|mobile`
@@ -166,9 +166,9 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 | **SuperAdmin** (`/api/v1/admin/*`, `ability:role:super_admin`) | `GET /overview` (health + searched/paginated businesses & users + plans + masked settings), `POST /businesses/{business}/impersonate`, `POST /whatsapp/{sessionId}/restart`, Users CRUD + `assign-plan`, Businesses CRUD, Plans CRUD (`daily_summarize_limit`, `is_trial_default`, `toggle-active`), Settings (`fawry`, `meta`, `tiktok`, `google`, `groq`), `POST /system/optimize` |
 
 **Exit Gate:**
-- [ ] Feature test suite `back/tests/Feature/Api/` passes covering: 3-role auth, revoked token on disabled team member, `X-Business-Id` tenant isolation, `402` read-only enforcement, Redis OAuth handoff, Reverb Sanctum channel auth, and CRUD across all domains.
-- [ ] `cd back && php artisan test` passes 100%.
-- [ ] Commit: `feat(back): implement stateless v1 REST API with Sanctum, Redis OAuth, and Reverb`.
+- [x] Feature test suite `back/tests/Feature/Api/` passes covering: 3-role auth, revoked token on disabled team member, `X-Business-Id` tenant isolation, `402` read-only enforcement, Redis OAuth handoff, Reverb Sanctum channel auth, and CRUD across all domains.
+- [x] `cd back && php artisan test` passes 100%.
+- [x] Commit: `feat(back): implement stateless v1 REST API with Sanctum, Redis OAuth, and Reverb`.
 
 ---
 
@@ -272,7 +272,7 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 
 - [x] **Phase 0:** Branch `feat/ionic-vue-decoupled` + `back/` move + baseline tests green
 - [x] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
-- [ ] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
+- [x] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
 - [ ] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
 - [ ] **Phase 4A:** Public + Auth + OAuthCallback views
 - [ ] **Phase 4B:** Dashboard + Businesses + Subscription + Profile + Guide views

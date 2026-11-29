@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 class MessageAttachment extends Model
 {
@@ -21,8 +22,14 @@ class MessageAttachment extends Model
         'is_expired',
     ];
 
+    protected $hidden = [
+        'file_path',
+        'disk',
+    ];
+
     protected $appends = [
         'url',
+        'signed_preview_url',
     ];
 
     protected $casts = [
@@ -43,6 +50,25 @@ class MessageAttachment extends Model
 
         if (Route::has('media.show')) {
             return route('media.show', $this->id);
+        }
+
+        return null;
+    }
+
+    public function getSignedPreviewUrlAttribute(): ?string
+    {
+        if ($this->is_expired || empty($this->file_path)) {
+            return null;
+        }
+
+        if (str_starts_with($this->file_path, 'http://') || str_starts_with($this->file_path, 'https://')) {
+            return $this->file_path;
+        }
+
+        if (Route::has('media.signed')) {
+            return URL::temporarySignedRoute('media.signed', now()->addMinutes(15), [
+                'attachment' => $this->id,
+            ]);
         }
 
         return null;

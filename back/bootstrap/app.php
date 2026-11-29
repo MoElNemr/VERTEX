@@ -1,10 +1,15 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveApiActor;
 use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\EnsureOwnerApi;
+use App\Http\Middleware\EnsureSuperAdminApi;
 use App\Http\Middleware\EnsureWritableSubscription;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ResolveApiBusiness;
 use App\Http\Middleware\SetCurrentBusiness;
 use App\Http\Middleware\SuperAdminMiddleware;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -34,6 +39,7 @@ spl_autoload_register(function ($class) {
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         channels: __DIR__.'/../routes/channels.php',
         health: '/up',
@@ -56,10 +62,25 @@ return Application::configure(basePath: dirname(__DIR__))
             'super_admin' => SuperAdminMiddleware::class,
             'active_subscription' => EnsureActiveSubscription::class,
             'writable_subscription' => EnsureWritableSubscription::class,
+            'api_active_actor' => EnsureActiveApiActor::class,
+            'api_business' => ResolveApiBusiness::class,
+            'api_super_admin' => EnsureSuperAdminApi::class,
+            'api_owner' => EnsureOwnerApi::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Unauthenticated.',
+                    'code' => 'UNAUTHENTICATED',
+                ], 401);
+            }
+
+            return null;
+        });
     })->create();

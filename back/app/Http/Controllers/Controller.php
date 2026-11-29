@@ -15,7 +15,10 @@ abstract class Controller
     protected function resolveActor(?Request $request = null): User|TeamMember
     {
         $req = $request ?? request();
-        $actor = $req->user('web') ?: $req->user('team');
+
+        $actor = $req->is('api/*')
+            ? ($req->user('sanctum') ?: $req->user())
+            : ($req->user('web') ?: $req->user('team') ?: $req->user('sanctum') ?: $req->user());
 
         if (! $actor) {
             abort(401);
