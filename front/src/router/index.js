@@ -15,14 +15,14 @@ const routes = [
   { path: '/verify-email', name: 'verification.notice', component: () => import('@/views/auth/VerifyEmailView.vue'), meta: { requiresAuth: true } },
   { path: '/confirm-password', name: 'password.confirm', component: () => import('@/views/auth/ConfirmPasswordView.vue'), meta: { requiresAuth: true } },
 
-  { path: '/dashboard', name: 'dashboard', component: PlaceholderView, meta: { requiresAuth: true } },
+  { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { requiresAuth: true } },
   { path: '/inbox', name: 'inbox.index', component: PlaceholderView, meta: { requiresAuth: true } },
   { path: '/contacts', name: 'contacts.index', component: PlaceholderView, meta: { requiresAuth: true } },
-  { path: '/guide', name: 'guide.index', component: PlaceholderView, meta: { requiresAuth: true } },
+  { path: '/guide', name: 'guide.index', component: () => import('@/views/GuideView.vue'), meta: { requiresAuth: true } },
 
-  { path: '/businesses', name: 'businesses.index', component: PlaceholderView, meta: { requiresAuth: true, requiresOwner: true } },
-  { path: '/subscription', name: 'subscription.index', component: PlaceholderView, meta: { requiresAuth: true, requiresOwner: true } },
-  { path: '/profile', name: 'profile.edit', component: PlaceholderView, meta: { requiresAuth: true, requiresOwner: true } },
+  { path: '/businesses', name: 'businesses.index', component: () => import('@/views/BusinessesView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
+  { path: '/subscription', name: 'subscription.index', component: () => import('@/views/SubscriptionView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
+  { path: '/profile', name: 'profile.edit', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
 
   { path: '/businesses/:businessId/channels', name: 'channels.index', component: PlaceholderView, meta: { requiresAuth: true, requiresCanManageChannels: true } },
   { path: '/team', name: 'team.index', component: PlaceholderView, meta: { requiresAuth: true, requiresCanManageTeam: true } },

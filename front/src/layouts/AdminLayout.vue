@@ -23,7 +23,7 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="min-h-screen flex bg-slate-950 text-slate-100 font-sans selection:bg-purple-600 selection:text-white" dir="rtl">
+  <div class="h-full overflow-hidden flex bg-slate-950 text-slate-100 font-sans selection:bg-purple-600 selection:text-white" dir="rtl">
     <!-- Desktop Sidebar -->
     <aside class="hidden md:flex flex-col w-64 shrink-0 bg-slate-900/95 border-e border-slate-800/90 h-screen sticky top-0 z-30 select-none">
       <div class="p-4 border-b border-slate-800/80">
@@ -93,7 +93,7 @@ async function handleLogout() {
     </aside>
 
     <!-- Main Content Area -->
-    <div class="flex-1 flex flex-col min-w-0">
+    <div class="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
       <header class="md:hidden flex items-center justify-between p-4 bg-slate-900 border-b border-slate-800 sticky top-0 z-40">
         <div class="flex items-center gap-2">
           <button

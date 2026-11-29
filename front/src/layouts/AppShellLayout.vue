@@ -84,8 +84,7 @@ async function handleLogout() {
 
 <template>
   <div
-    class="flex bg-slate-950 text-slate-100 font-sans"
-    :class="fullHeight ? 'h-screen h-[100dvh] overflow-hidden' : 'min-h-screen'"
+    class="flex bg-slate-950 text-slate-100 font-sans h-full overflow-hidden"
   >
     <!-- Desktop Sidebar -->
     <aside
@@ -549,8 +548,7 @@ async function handleLogout() {
 
     <!-- Main Content Area -->
     <div
-      class="flex-1 flex flex-col min-w-0"
-      :class="[fullHeight ? 'h-[calc(100dvh-3.5rem)] md:h-full overflow-hidden' : 'min-h-screen', 'md:mt-0 mt-14']"
+      class="flex-1 flex flex-col min-w-0 min-h-0 mt-14 md:mt-0 h-[calc(100%-3.5rem)] md:h-full overflow-hidden"
     >
       <div
         v-if="isSidebarCollapsed"

@@ -209,10 +209,10 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 - [x] `OAuthCallbackView.vue` (reads `?code=`, calls `POST /api/v1/oauth/exchange`, routes to Dashboard or Channels Meta-select modal).
 
 #### Slice 4B: Dashboard, Businesses, Subscription, Profile & Guide
-- [ ] `DashboardView.vue` (accurate Groq AI labels, interactive hover tooltips, real `delivery_rate`, zero fake ROI).
-- [ ] `BusinessesView.vue` (create/switch business, wire "ترقية الخطة" directly to `/subscription`).
-- [ ] `SubscriptionView.vue` (plans, Fawry checkout via `platform.openExternalUrl()`, Sandbox simulate button via Axios when enabled).
-- [ ] `ProfileView.vue` & `GuideView.vue` (dark RTL).
+- [x] `DashboardView.vue` (accurate Groq AI labels, interactive hover tooltips, real `delivery_rate`, zero fake ROI).
+- [x] `BusinessesView.vue` (create/switch business, wire "ترقية الخطة" directly to `/subscription`).
+- [x] `SubscriptionView.vue` (plans, Fawry checkout via `platform.openExternalUrl()`, Sandbox simulate button via Axios when enabled).
+- [x] `ProfileView.vue` & `GuideView.vue` (dark RTL).
 
 #### Slice 4C: Channels, Auto-Reply & AI Settings
 - [ ] `ChannelsView.vue` + Modals:
