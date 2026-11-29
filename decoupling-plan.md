@@ -223,22 +223,22 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
   - Unified Groq AI settings (`llama-3.3-70b-versatile` & `llama-3.1-8b-instant`, **no** business `api_key` input).
 
 #### Slice 4D: Unified Inbox, Contacts, Team & SuperAdmin
-- [ ] `InboxView.vue`:
+- [x] `InboxView.vue`:
   - Echo subscription: `business.{id}` (owner/admin/supervisor) or `business.{id}.agent.{agentId}` (agent).
   - Responsive split-view on desktop; master-detail navigation on mobile.
   - Per-conversation AI toggle + 2-hour human-reply AI pause indicator.
   - Media upload/send (Camera/File picker on mobile, <=15MB), voice transcript display (`metadata.transcript`), 3-day expiry banner (`is_expired`), `signed_preview_url` rendering.
   - Delivery states (`pending`, `sent`, `delivered`, `failed`), real sender staff name, `AbortController` on rapid conversation switch, stop audio on unmount, `before_id` older-messages pagination, disabled composer in read-only mode.
-- [ ] `ContactsView.vue` (reactive local state—never mutate props; authenticated Blob CSV download).
-- [ ] `TeamView.vue` (350ms debounced search + per-business role selector `admin` / `supervisor` / `agent`).
-- [ ] `SuperAdminView.vue` (server-side search & pagination for businesses/users, unified `ج.م` currency, `daily_summarize_limit` & `is_trial_default` on plans, `tiktok_scopes`, Horizon/Redis/Reverb health cards, WA session restart, business impersonation).
-- [ ] Confirm **zero** `alert()` / `confirm()` calls across `front/src/`.
+- [x] `ContactsView.vue` (reactive local state—never mutate props; authenticated Blob CSV download).
+- [x] `TeamView.vue` (350ms debounced search + per-business role selector `admin` / `supervisor` / `agent`).
+- [x] `SuperAdminView.vue` (server-side search & pagination for businesses/users, unified `ج.م` currency, `daily_summarize_limit` & `is_trial_default` on plans, `tiktok_scopes`, Horizon/Redis/Reverb health cards, WA session restart, business impersonation).
+- [x] Confirm **zero** `alert()` / `confirm()` calls across `front/src/`.
 
 **Exit Gate:**
-- [ ] `cd front && npm run build` passes cleanly.
-- [ ] `grep -rn "alert(\|confirm(" front/src/` returns zero matches.
+- [x] `cd front && npm run build` passes cleanly.
+- [x] `grep -rn "alert(\|confirm(" front/src/` returns zero matches.
 - [ ] End-to-End smoke pass across `front/` + `back/` + `wa-server/` (Auth, Channels, WA text+media, Inbox real-time Echo, Contacts CSV, Team, Subscription, SuperAdmin).
-- [ ] Commit after each slice (4A, 4B, 4C, 4D).
+- [x] Commit after each slice (4A, 4B, 4C, 4D).
 
 ---
 
@@ -274,8 +274,8 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 - [x] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
 - [x] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
 - [x] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
-- [ ] **Phase 4A:** Public + Auth + OAuthCallback views
-- [ ] **Phase 4B:** Dashboard + Businesses + Subscription + Profile + Guide views
-- [ ] **Phase 4C:** Channels + Auto-Reply + Groq AI views
-- [ ] **Phase 4D:** Inbox + Contacts + Team + SuperAdmin views
+- [x] **Phase 4A:** Public + Auth + OAuthCallback views
+- [x] **Phase 4B:** Dashboard + Businesses + Subscription + Profile + Guide views
+- [x] **Phase 4C:** Channels + Auto-Reply + Groq AI views
+- [x] **Phase 4D:** Inbox + Contacts + Team + SuperAdmin views
 - [ ] **Phase 5:** Capacitor Android/iOS sync + Deep links + Inertia removal + Pint + Final test run

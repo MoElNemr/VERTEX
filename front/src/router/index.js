@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import { useAuthStore } from '@/stores/auth';
-import PlaceholderView from '@/views/PlaceholderView.vue';
 
 const routes = [
   { path: '/', name: 'welcome', component: () => import('@/views/WelcomeView.vue'), meta: { public: true } },
@@ -16,8 +15,8 @@ const routes = [
   { path: '/confirm-password', name: 'password.confirm', component: () => import('@/views/auth/ConfirmPasswordView.vue'), meta: { requiresAuth: true } },
 
   { path: '/dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue'), meta: { requiresAuth: true } },
-  { path: '/inbox', name: 'inbox.index', component: PlaceholderView, meta: { requiresAuth: true } },
-  { path: '/contacts', name: 'contacts.index', component: PlaceholderView, meta: { requiresAuth: true } },
+  { path: '/inbox', name: 'inbox.index', component: () => import('@/views/InboxView.vue'), meta: { requiresAuth: true } },
+  { path: '/contacts', name: 'contacts.index', component: () => import('@/views/ContactsView.vue'), meta: { requiresAuth: true } },
   { path: '/guide', name: 'guide.index', component: () => import('@/views/GuideView.vue'), meta: { requiresAuth: true } },
 
   { path: '/businesses', name: 'businesses.index', component: () => import('@/views/BusinessesView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
@@ -25,9 +24,9 @@ const routes = [
   { path: '/profile', name: 'profile.edit', component: () => import('@/views/ProfileView.vue'), meta: { requiresAuth: true, requiresOwner: true } },
 
   { path: '/businesses/:businessId/channels', name: 'channels.index', component: () => import('@/views/ChannelsView.vue'), meta: { requiresAuth: true, requiresCanManageChannels: true } },
-  { path: '/team', name: 'team.index', component: PlaceholderView, meta: { requiresAuth: true, requiresCanManageTeam: true } },
+  { path: '/team', name: 'team.index', component: () => import('@/views/TeamView.vue'), meta: { requiresAuth: true, requiresCanManageTeam: true } },
 
-  { path: '/admin', name: 'admin.overview', component: PlaceholderView, meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin', name: 'admin.overview', component: () => import('@/views/SuperAdminView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
 ];
 
 const router = createRouter({
