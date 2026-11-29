@@ -1,290 +1,281 @@
-# VERTEX SaaS — خطة إعادة الهيكلة الشاملة (`front` + `back` + `wa-server`)
+# VERTEX SaaS — AI-Executable Decoupling Master Plan (`back` + `front` + `wa-server`)
 
-> **المرجع والالتزام:** تستند هذه الخطة إلى الوضع الفعلي المرصود في المستودع مع استكمال جميع بنود [bug-report.md](bug-report.md) و [bug-report-2.md](bug-report-2.md) دون فقدان أي ميزة قائمة اليوم، وبفصل كامل بين الواجهة الأمامية والخادم وخدمة واتساب داخل مجلد واحد (`d:\vertex`).
-
----
-
-## 1. القواعد الصارمة للعمل
-
-1. **العمل مرحلة بمرحلة (One Phase at a Time):** لا تنتقل إلى مرحلة تالية قبل إكمال اختبارات والتحقق من المرحلة الحالية.
-2. **الحفاظ على التكافؤ الكامل (100% Feature Parity):** كل ميزة، قناة، صلاحية، كوتا، بوابة دفع، أو شاشة تعمل اليوم يجب أن تعمل بنفس المنطق والبيانات بعد الفصل.
-3. **عدم كشف أي أسرار:** ممنوع إرجاع `meta_app_secret`, `tiktok_client_secret`, `google_client_secret`, `groq_api_key`, `fawry_security_key`, `bot_token` في استجابات الـ API أو في روابط الاستعلام (`?access_token=`).
-4. **تقييد الأعمدة المتشابهة بأسماء الجداول:** استخدام `business_team_member.role` و `team_members.is_active` دائماً لمنع تعارض MySQL.
-5. **ممنوع `sleep()` داخل طلبات HTTP أو الـ Webhooks:** كل المعالجات والذكاء الاصطناعي وتنزيل الوسائط والإرسال الخارجي تمر عبر Redis + Laravel Horizon.
-6. **واجهة عربية RTL داكنة:** ثيم `slate-950` / `slate-900` بدون كلاسات Tailwind غير صالحة، ومنع استخدام `alert()` و `confirm()` تماماً (استبدالهما بـ Ionic `toastController` / `alertController` أو Modals داكنة).
-7. **منع المحاكاة الوهمية في الإنتاج:** لا يتم توليد أرقام فوري وهمية أو حالة `sent` وهمية إلا عندما يكون `config('services.channel_mock_mode') === true` و `app()->environment('local', 'testing')`.
+> **Purpose:** This document is a deterministic, step-by-step engineering specification designed for autonomous or semi-autonomous AI execution. It decouples the VERTEX SaaS monolith in `d:\vertex` into three isolated services (`back/`, `front/`, `wa-server/`), resolves all remaining defects from `bug-report.md` and `bug-report-2.md`, and preserves **100% feature parity** across Web, Android, and iOS.
 
 ---
 
-## 2. التشخيص الدقيق للوضع الحالي قبل البدء
+## 1. Pre-Decided Architecture Decisions (ADRs)
 
-عند فحص المستودع على فرع `main` (`0fb813c`) تم رصد الآتي:
+To prevent execution stalls, the following architectural decisions are **locked**:
 
-### أ. ما تم إنجازه بالفعل
-- **Phases 1, 2, 3** من `bug-report-2.md` مرفوعة بالفعل في `main` (`5eca872`, `dd7c7b9`, `0fb813c`).
-- **Phases 4, 5 وأجزاء من Phase 7** موجودة حالياً كتعديلات غير مُلتزم بها (Uncommitted WIP) في 51 ملفاً + `app/Jobs/`, `MediaStorageService.php`, `MediaController.php`, `PruneExpiredMediaCommand.php`, `ConversationRoutingService.php`.
-- تم إصلاح أسرار `SuperAdminController`, وإضافة Tooltip الرسم البياني في `Dashboard.vue`, وإضافة Debounce 350ms في `Team/Index.vue`, وتنظيف كلاسات Tailwind غير الصالحة في `resources/js`.
-
-### ب. النواقص المتبقية من `bug-report.md` و `bug-report-2.md`
-1. **Phase 6 كاملة في `wa-server/server.js` (`BUG-022`):**
-   - `app.use(cors(...))` يُستدعى قبل `process.loadEnvFile(...)`.
-   - `messages.upsert` لا يسحب الوسائط (`downloadMediaMessage`) للصور والصوتيات والفيديو والمستندات.
-   - `POST /api/sessions/:sessionId/messages` يقبل `to` و `text` فقط ولا يدعم `media_url`, `media_type`, `caption`, `filename` رغم أن `WhatsAppChannelService.php` يرسلها.
-   - غياب طابور الإرسال المتسلسل لكل جلسة (Per-Session Serial Queue).
-   - `forwardWebhook()` يحتوي `catch (e) {}` فارغ دون إعادة محاولة أو تسجيل.
-   - إعادة الاتصال بالسوكت تدور كل 5 ثوانٍ دون Exponential Backoff أو حد أقصى للمحاولات.
-2. **نواقص Backend من Phase 7:**
-   - `DashboardController.php` (`BUG-032`): ما زال يحتوي حلقة 42 استعلاماً (`generateTimeSeriesPerformance`), فحص الجدول بالكامل (`calcAvgResponseTime`), قيم ثابتة (`delivery_rate = 100.0`, `roi_multiplier = 3.8`), وبدون كاش Redis 5 دقائق.
-   - `ContactController.php` (`BUG-033`): `export()` لا يعقّم خلايا CSV ضد حقن الصيغ (`=`, `+`, `-`, `@`, `\t`, `\r`), و `show()` ما زال يرجع `Inertia::render('Contacts/Show')` غير الموجودة.
-   - `SuperAdminController.php` (`BUG-005`): يرقّم `businesses_page` و `users_page` لكن بدون بحث خادمي (Server-side search) وبدون أزرار ترقيم في الواجهة.
-3. **نواقص Frontend من Phase 7:**
-   - ملف `resources/js/Pages/AiSettings/Index.vue` الميت ما زال موجوداً (`BUG-037`).
-   - وجود `alert()` / `confirm()` في `Channels.vue`, `Contacts/Index.vue`, `Subscription/Index.vue`, `SuperAdmin/Index.vue`, `Team/Index.vue`.
-4. **جاهزية التحول إلى API:**
-   - حزمة `laravel/sanctum: ^4.0` مثبتة في `composer.json`، لكن لم يُضف `HasApiTokens` إلى `User` أو `TeamMember` بعد، ولا يوجد Migration جدول `personal_access_tokens` أو `config/sanctum.php` أو `config/cors.php` أو `routes/api.php`.
+| Decision | Locked Specification |
+| :--- | :--- |
+| **Git Strategy** | Keep `main` clean at `0fb813c`. Move all current uncommitted WIP (51 files + Jobs/Services) onto `feat/ionic-vue-decoupled` in Phase 0. Commit after every completed phase. |
+| **API Strategy (Zero-Spaghetti)** | **Do NOT** mix `Inertia::render()` and `response()->json()` inside existing controllers. Create clean, thin JSON controllers under `back/app/Http/Controllers/Api/V1/` that delegate to existing Services/Policies. Delete legacy Inertia controllers/views in Phase 6. |
+| **Auth & Multi-Guard** | Use **Laravel Sanctum v4** polymorphic tokens on both `App\Models\User` and `App\Models\TeamMember`. Assign explicit token abilities: `['role:owner']`, `['role:team']`, `['role:super_admin']`. Zero PHP `session()` usage in `/api/v1/*`. |
+| **SuperAdmin Scope** | Included inside `front/` (lazy-loaded route group `/admin/*`), visible only when authenticated with `role:super_admin`. Responsive on Web & Mobile (working mobile drawer). |
+| **Mobile Deep Link** | Custom URL scheme: `vertex://oauth/callback?code=...` (Android Intent Filter + iOS `CFBundleURLTypes`). |
+| **iOS Build on Windows** | Generate and sync `front/ios/` via Capacitor CLI on Windows (`npx cap add ios && npx cap sync`). Final `.ipa` compilation runs on macOS/CI later. |
+| **UI / Theme Standard** | Arabic RTL (`dir="rtl" lang="ar"`), dark theme (`slate-950` / `slate-900` / `slate-800`), valid Tailwind classes only. **Zero** `window.alert()` or `window.confirm()` (use Ionic `toastController` / `alertController`). |
 
 ---
 
-## 3. هيكل المجلدات المستهدف في `d:\vertex`
+## 2. Hard Invariants (Non-Negotiable Rules for the AI)
+
+1. **One Phase at a Time:** Never start Phase $N+1$ until every command in Phase $N$'s **Exit Gate** passes.
+2. **Zero Secret Leakage:** Never return `meta_app_secret`, `tiktok_client_secret`, `google_client_secret`, `groq_api_key`, `fawry_security_key`, or `bot_token` in any JSON response or URL query string (`?access_token=`). Expose only boolean masks (`has_meta_secret`, etc.).
+3. **Explicit SQL Column Qualification:** Always qualify `business_team_member.role` and `team_members.is_active` in joins/queries to prevent MySQL ambiguity errors.
+4. **Zero `sleep()` in HTTP/Webhooks:** All AI generation, media downloads, and outbound channel dispatches must run asynchronously via **Redis + Laravel Horizon**.
+5. **Production Mock Guard:** Never generate fake Fawry references or fake `sent` statuses unless `config('services.channel_mock_mode') === true && app()->environment(['local', 'testing'])`.
+6. **Media Security on Mobile/Web:** Never expose raw storage paths. Return a short-lived `signed_preview_url` (15-min TTL via `/media/signed/{attachment}`) inside message JSON payloads so `<img>`, `<audio>`, and `<video>` work seamlessly in Capacitor WebViews without custom auth headers.
+
+---
+
+## 3. Target Workspace & Environment Matrix
 
 ```text
 d:\vertex\
-├── back\          # Laravel 13 REST API + Horizon + Reverb + Webhooks + Tests
-├── front\         # Vue 3 + Ionic Vue + Capacitor (Web + Android + iOS) + Tailwind CSS
-├── wa-server\     # Node.js Baileys WhatsApp Microservice (+ Phase 6 fixes)
+├── back\          # Laravel 13 REST API + Horizon + Reverb + Webhooks + PHPUnit
+├── front\         # Vue 3 + Ionic Vue + Capacitor (Web/Android/iOS) + Pinia + Tailwind
+├── wa-server\     # Node.js Baileys WhatsApp Microservice
 ├── bug-report.md
 ├── bug-report-2.md
 ├── decoupling-plan.md
-└── .gitignore     # محدث لمسارات back/ و front/ و wa-server/
+└── .gitignore
 ```
 
-### ملاحظات تكامل المسارات بعد التقسيم
-- تحديث `.gitignore` (أو إضافة `.gitignore` داخل كل من `back/` و `front/`) لتجاهل: `back/vendor`, `back/.env`, `back/storage/*.key`, `front/node_modules`, `front/dist`, `front/android/.gradle`, `front/ios/Pods`, `wa-server/node_modules`, `wa-server/sessions`, `wa-server/.env`.
-- في `wa-server/server.js`: تحميل `.env` يبدأ من `wa-server/.env` ثم يتحقق احتياطياً من `../back/.env` بدلاً من `../.env` فقط.
-- في `back/bootstrap/app.php`: المحمل الخاص بالـ Worktree يعتمد على `__DIR__.'/../app/...'` وسيستمر بالعمل دون أي تغيير بعد النقل إلى `back/`.
+### Cross-Service Environment Contract
+
+| Service | Key Env Variables | Target / Notes |
+| :--- | :--- | :--- |
+| `back/.env` | `FRONTEND_URL`, `SANCTUM_STATEFUL_DOMAINS`, `CORS_ALLOWED_ORIGINS`, `REVERB_ALLOWED_ORIGINS`, `WA_SERVER_URL`, `WA_API_KEY` | Allow `http://localhost:5173`, `capacitor://localhost`, `http://localhost`, and production web origin. |
+| `front/.env` | `VITE_API_URL`, `VITE_REVERB_APP_KEY`, `VITE_REVERB_HOST`, `VITE_REVERB_PORT`, `VITE_REVERB_SCHEME` | Points to `back` API and Reverb WS server. |
+| `wa-server/.env` | `PORT`, `API_KEY`, `CORS_ORIGIN`, `LARAVEL_WEBHOOK_URL` | Loads `./.env` first, falls back to `../back/.env`. |
 
 ---
 
-## 4. خطة التنفيذ المرحلية
+## 4. Standardized API Contract (Enforce Across All `/api/v1` Endpoints)
 
-### المرحلة 0: إنشاء الفرع الجديد وإعادة هيكلة المجلدات الثلاثة
-**الهدف:** تأمين فرع `main` كما هو (`0fb813c`) ونقل الكود إلى فرع جديد داخل المجلدات الثلاثة (`back/`, `front/`, `wa-server/`).
+### Required Request Headers
+- `Accept: application/json`
+- `Authorization: Bearer <sanctum_token>` (authenticated routes)
+- `X-Business-Id: <int>` (tenant-scoped routes; falls back to actor's first accessible business if omitted)
 
-1. إنشاء فرع جديد:
-   - `git checkout -b feat/ionic-vue-decoupled`
-2. حفظ العمل الحالي غير المُلتزم به (Phase 4 & 5 & WIP Phase 7) في Commit مرحلي نظيف على الفرع الجديد.
-3. نقل مشروع Laravel الحالي إلى `back/` عبر `git mv`:
-   - `app`, `bootstrap`, `config`, `database`, `public`, `resources`, `routes`, `storage`, `tests`, `artisan`, `composer.json`, `composer.lock`, `phpunit.xml`, `boost.json`, `.env.example`, إلخ (مع نقل الملفات غير المتعقبة `.env`, `vendor/` يدوياً داخل `back/`).
-4. الإبقاء على `wa-server/` في مكانه بجانب `back/`.
-5. تهيئة مجلد `front/` فارغاً مبدئياً وتحديث `.gitignore`.
-6. **التحقق:**
-   - تشغيل `cd back && php artisan test` والتأكد من نجاح الاختبارات قبل بدء التعديلات.
-
----
-
-### المرحلة 1: إغلاق كل النواقص المتبقية من `bug-report.md` و `bug-report-2.md`
-**الهدف:** ضمان أن الخادم وخدمة واتساب خاليان من جميع العيوب المرصودة قبل فصل الواجهة.
-
-#### 1.1 إكمال Phase 6 في `wa-server/server.js` (`BUG-022`)
-1. نقل كتلة `process.loadEnvFile(...)` إلى أعلى الملف قبل `cors()` وقراءة `CORS_ORIGIN` و `PORT` و `API_KEY` (مع إضافة `../back/.env` كمسار احتياطي).
-2. دعم الوسائط الواردة في `messages.upsert`:
-   - استيراد `downloadMediaMessage` من `@whiskeysockets/baileys`.
-   - التقاط `imageMessage`, `audioMessage` (بما فيها `ptt`), `videoMessage`, `documentMessage`.
-   - تنزيل وفك تشفير البفر بحد أقصى 15MB وتحويله إلى `base64` وإرساله ضمن `media: { type, mimetype, filename, base64 }` للويب هوك.
-3. دعم الوسائط الصادرة في `POST /api/sessions/:sessionId/messages`:
-   - قبول `media_url`, `media_type` (`image`, `audio`, `video`, `document`), `caption`, `filename` مع الحفاظ على دعم `text` فقط كما هو.
-   - الإرسال عبر Baileys بالصيغة المناسبة (`{ image: { url }, caption }`, `{ audio: { url }, mimetype, ptt: true }`, `{ video: { url }, caption }`, `{ document: { url }, fileName, mimetype }`).
-4. إنشاء **طابور إرسال متسلسل لكل جلسة** (`Map<sessionId, Promise>`): تنفيذ الرسائل الصادرة لنفس الرقم بالتسلسل مع محاكاة الكتابة البشرية لمنع تداخل السوكت والحظر.
-5. تحديث `forwardWebhook()`: استبدال `catch (e) {}` بآلية إعادة محاولة (3 محاولات بفترات `1s, 3s, 7s`) وتسجيل الأخطاء بشكل منظم.
-6. تحديث إعادة الاتصال في `connection.update`: Exponential Backoff (`5s, 10s, 20s, 40s`, سقف `60s`, بحد أقصى 10 محاولات) وتصفير العداد عند `connection === 'open'`.
-
-#### 1.2 إكمال إصلاحات Backend من Phase 7
-1. **`back/app/Http/Controllers/DashboardController.php` (`BUG-032`):**
-   - تخزين إحصائيات اللوحة في Redis Cache لمدة 5 دقائق (`dashboard_stats:{$businessId}`).
-   - استبدال حلقة الـ 42 استعلاماً في `generateTimeSeriesPerformance()` بـ 3 استعلامات `GROUP BY DATE(created_at)` (للرسائل، المحادثات، وجهات الاتصال لآخر 14 يوماً).
-   - استبدال `calcAvgResponseTime()` باستعلام SQL واحد: `AVG(TIMESTAMPDIFF(MINUTE, created_at, first_response_at))`.
-   - حساب `delivery_rate` الحقيقي من `messages.status` وحذف `roi_multiplier: 3.8` الوهمي.
-2. **`back/app/Http/Controllers/ContactController.php` (`BUG-033`):**
-   - تعقيم حقول CSV في `export()`: إضافة `'` قبل القيم التي تبدأ بـ `=`, `+`, `-`, `@`, `\t`, `\r` لمنع CSV Formula Injection.
-   - إزالة `Inertia::render('Contacts/Show')` وإرجاع JSON منظم.
-3. **`back/app/Http/Controllers/SuperAdminController.php` (`BUG-005`):**
-   - إضافة بحث خادمي (query params `businesses_search`, `users_search`) مع الترقيم الحالي `businesses_page` و `users_page`.
-
-#### التحقق في المرحلة 1:
-- اختبار إرسال واستقبال نص وصورة وبصمة صوتية عبر `wa-server` مع Laravel.
-- اختبار أداء `DashboardController` (استعلامات محدودة + كاش Redis) وفحص تصدير CSV لخلايا تبدأ بـ `=CMD|...`.
+### Response Envelopes
+- **Success (Single / Action):** `{ "data": { ... }, "message": "optional" }`
+- **Success (Paginated):** Standard Laravel `ResourceCollection` (`{ "data": [...], "links": {...}, "meta": {...} }`)
+- **Validation Error (`422`):** `{ "message": "...", "errors": { "field": ["..."] } }`
+- **Unauthenticated (`401`):** `{ "message": "Unauthenticated.", "code": "UNAUTHENTICATED" }`
+- **Read-Only Subscription (`402`):** `{ "message": "...", "code": "SUBSCRIPTION_READ_ONLY" }`
+- **Inactive Team Member (`403`):** Revoke current token immediately + `{ "message": "...", "code": "ACCOUNT_DISABLED" }`
 
 ---
 
-### المرحلة 2: تحويل Laravel (`back/`) إلى REST API متكامل (Sanctum + Reverb + Redis OAuth)
-**الهدف:** بناء طبقة `/api/v1/...` كاملة ومستقلة عن Session/Cookies للويب والموبايل، مع بقاء Webhooks والروابط الموقعة كما هي.
+## 5. Execution Phases
 
-#### 2.1 تفعيل Sanctum وحماية الحراس (`User` + `TeamMember`)
-1. تفعيل Laravel API routing (`personal_access_tokens` migration، `config/sanctum.php`, `config/cors.php`, `routes/api.php` في `bootstrap/app.php`).
-2. إضافة `use Laravel\Sanctum\HasApiTokens;` في كل من `App\Models\User` و `App\Models\TeamMember`.
-3. إعداد CORS ليسمح بأصول الويب والموبايل (`FRONTEND_URL`, `http://localhost:5173`, `capacitor://localhost`, `http://localhost`) مع `Accept: application/json` و `X-Business-Id` و `Authorization`.
-4. إنشاء Middleware `EnsureActiveApiActor`: يتحقق على كل طلب API أنه إذا كان المستخدم `TeamMember` و `!$actor->is_active` يتم حذف التوكن الحالي فوراً وإرجاع `403`.
-5. إنشاء Middleware `ResolveApiBusiness`: يقرأ `X-Business-Id` من الـ Header، يتحقق من صلاحية المالك أو العضو النشط أو السوبر أدمن، يرجع لأول متجر متاح عند غياب الهيدر، ويضبط `TenantContext` بدون استخدام PHP `session()`.
+### Phase 0: Branch Isolation & Monorepo Restructuring
+**Goal:** Safeguard `main` (`0fb813c`) and relocate Laravel into `back/` without breaking existing tests.
 
-#### 2.2 نقاط نهاية المصادقة والتهيئة (`/api/v1/auth/...`)
-- `POST /api/v1/auth/register` -> يستدعي `OnboardingService` + يولّد Sanctum token + يرجع بيانات `bootstrap`.
-- `POST /api/v1/auth/login` -> دخول المالك (يرفض أو يفصل صلاحيات الحراس بأمان) + Sanctum token.
-- `POST /api/v1/auth/team/login` -> دخول عضو الفريق مع التحقق الصارم من `is_active === true` + Sanctum token.
-- `POST /api/v1/admin/login` -> دخول السوبر أدمن مع التحقق من `is_super_admin === true` ومنح صلاحية Token `['super_admin']`.
-- `POST /api/v1/auth/logout` -> حذف التوكن الحالي (`currentAccessToken()->delete()`).
-- `POST /api/v1/auth/forgot-password` و `POST /api/v1/auth/reset-password`.
-- `POST /api/v1/auth/email/verification-notification` و `POST /api/v1/auth/confirm-password`.
-- `GET /api/v1/bootstrap` -> يجمع ويرجع نفس بيانات `HandleInertiaRequests` بصيغة JSON:
-  `auth` (`user`, `is_owner`, `is_team`, `role`, `is_super_admin`, `can_manage_team`, `can_manage_channels`, `can_manage_businesses`, `can_view_all_conversations`), `currentBusiness`, `businesses`, `has_ai`, `subscription_state`, `message_quota`, `google_auth_enabled`.
+**Tasks:**
+1. Create and switch branch: `git checkout -b feat/ionic-vue-decoupled`.
+2. Commit current uncommitted WIP (Phase 4, Phase 5, partial Phase 7) with message: `chore: checkpoint WIP fixes before decoupling`.
+3. Create `back/` and `git mv` all Laravel directories/files (`app`, `bootstrap`, `config`, `database`, `public`, `resources`, `routes`, `storage`, `tests`, `artisan`, `composer.json`, `composer.lock`, `phpunit.xml`, `boost.json`, `.env.example`, `package.json`, `vite.config.js`, etc.) into `back/`.
+4. Move untracked local files (`.env`, `vendor/`, `node_modules/`) into `back/`.
+5. Keep `wa-server/` at root; create empty `front/` directory.
+6. Update root `.gitignore` for `back/vendor`, `back/.env`, `back/storage/*.key`, `front/node_modules`, `front/dist`, `front/android/.gradle`, `front/ios/Pods`, `wa-server/node_modules`, `wa-server/sessions`, `wa-server/.env`.
 
-#### 2.3 تدفقات OAuth والدفع للويب والموبايل (بدون الاعتماد على Session)
-- إعادة هيكلة `SocialAuthController`, `MetaOAuthController`, `TikTokOAuthController`:
-  1. نقاط بدء تعيد JSON `{ url }`:
+**Exit Gate:**
+- [ ] `cd back && php artisan test` passes with zero regressions.
+- [ ] `git status` is clean; commit: `refactor: move Laravel monolith into back/ directory`.
+
+---
+
+### Phase 1: Close All Remaining Backend & `wa-server` Defects
+**Goal:** Eliminate every open defect from `bug-report.md` and `bug-report-2.md` before building the API layer.
+
+#### 1.1 `wa-server/server.js` (`BUG-022` — Full Phase 6)
+- [ ] **Env Load Order:** Move `process.loadEnvFile(...)` (loading `./.env`, fallback `../back/.env`) to the top of the file **before** `app.use(cors(...))` and reading `PORT`, `API_KEY`, `CORS_ORIGIN`.
+- [ ] **Inbound Media (`messages.upsert`):** Import `downloadMediaMessage` from `@whiskeysockets/baileys`. Handle `imageMessage`, `audioMessage` (including `ptt`), `videoMessage`, `documentMessage`. Enforce **15MB max buffer**, encode to `base64`, and send `media: { type, mimetype, filename, base64 }` in webhook payload.
+- [ ] **Outbound Media (`POST /api/sessions/:sessionId/messages`):** Support `media_url`, `media_type` (`image`|`audio`|`video`|`document`), `caption`, `filename` alongside existing `text`. Map to Baileys payloads (`{ image: { url }, caption }`, `{ audio: { url }, mimetype, ptt: true }`, `{ video: { url }, caption }`, `{ document: { url }, fileName, mimetype }`).
+- [ ] **Per-Session Serial Queue:** Implement `Map<sessionId, Promise>` queue chaining outbound sends per session with human typing simulation to prevent socket collisions and bans.
+- [ ] **Resilient `forwardWebhook()`:** Replace empty `catch (e) {}` with 3 retries using delays `[1000, 3000, 7000]` ms and structured error logging.
+- [ ] **Reconnect Exponential Backoff:** In `connection.update`, replace fixed 5s reconnect loop with exponential backoff (`5s, 10s, 20s, 40s`, cap `60s`, max 10 attempts); reset attempt counter on `connection === 'open'`.
+
+#### 1.2 Backend Service & Controller Fixes (Phase 7 Remainder)
+- [ ] **`DashboardController` (`BUG-032`):**
+  - Cache stats in Redis for 5 minutes under `dashboard_stats:{$businessId}`.
+  - Replace 42-query loop in `generateTimeSeriesPerformance()` with 3 `GROUP BY DATE(created_at)` queries (messages, conversations, contacts over last 14 days).
+  - Replace `calcAvgResponseTime()` with single SQL query: `AVG(TIMESTAMPDIFF(MINUTE, created_at, first_response_at))`.
+  - Compute real `delivery_rate` from `messages.status`; delete hardcoded `roi_multiplier: 3.8`.
+- [ ] **`ContactController` (`BUG-033`):**
+  - Sanitize CSV export cells: prefix values starting with `=`, `+`, `-`, `@`, `\t`, `\r` with `'`.
+  - Remove broken `Inertia::render('Contacts/Show')` reference.
+- [ ] **`SuperAdminController` (`BUG-005`):**
+  - Add server-side search (`businesses_search`, `users_search`) alongside existing pagination (`businesses_page`, `users_page`).
+
+**Exit Gate:**
+- [ ] `cd back && php artisan test` passes (add unit/feature tests for Dashboard query count/cache, CSV formula sanitization, and SuperAdmin search).
+- [ ] `cd wa-server && node --check server.js` passes cleanly.
+- [ ] Commit: `fix: complete Phase 6 wa-server upgrades and Phase 7 backend fixes`.
+
+---
+
+### Phase 2: Build Stateless REST API (`back/routes/api.php` + Sanctum + Reverb)
+**Goal:** Expose 100% of application functionality via `/api/v1/*` using Sanctum tokens, Redis OAuth handoffs, and Reverb token auth.
+
+#### 2.1 Core API Infrastructure
+- [ ] Install/configure API routing in `back/bootstrap/app.php` (`api: __DIR__.'/../routes/api.php'`), publish `personal_access_tokens` migration, `config/sanctum.php`, and `config/cors.php`.
+- [ ] Add `Laravel\Sanctum\HasApiTokens` to `App\Models\User` and `App\Models\TeamMember`.
+- [ ] Create middleware **`EnsureActiveApiActor`**: if `$request->user() instanceof TeamMember && !$request->user()->is_active`, delete current token and return `403` (`ACCOUNT_DISABLED`).
+- [ ] Create middleware **`ResolveApiBusiness`**: read `X-Business-Id` header, validate ownership/active team membership/super-admin access, fallback to first accessible business, bind `TenantContext` without PHP `session()`.
+- [ ] Update `writable_subscription` middleware to return `402` (`SUBSCRIPTION_READ_ONLY`) for API requests.
+- [ ] Configure Reverb & Echo:
+  - Update `back/routes/channels.php` to use `['guards' => ['sanctum']]`.
+  - Register `/api/broadcasting/auth` with `['auth:sanctum', EnsureActiveApiActor::class]`.
+  - Update `REVERB_ALLOWED_ORIGINS` in `config/reverb.php` to include web + Capacitor origins.
+
+#### 2.2 Auth, Bootstrap & Redis OAuth Handoff
+- [ ] **`/api/v1/auth/*`:** `register` (via `OnboardingService`), `login` (owner), `team/login` (strict `is_active === true`), `admin/login` (strict `is_super_admin === true`, ability `role:super_admin`), `logout`, `forgot-password`, `reset-password`, `email/verification-notification`, `confirm-password`.
+- [ ] **`GET /api/v1/bootstrap`:** Return exact parity payload matching `HandleInertiaRequests`: `auth` (actor + boolean capability flags `is_owner`, `is_team`, `role`, `is_super_admin`, `can_manage_team`, `can_manage_channels`, `can_manage_businesses`, `can_view_all_conversations`), `currentBusiness`, `businesses`, `has_ai`, `subscription_state`, `message_quota`, `google_auth_enabled`.
+- [ ] **Stateless OAuth Flow (Google, Facebook, Meta Channels, TikTok Channels):**
+  1. Init endpoints returning `{ "data": { "url": "..." } }`:
      - `GET /api/v1/auth/google/url?client=web|mobile`
      - `GET /api/v1/auth/facebook/url?client=web|mobile`
      - `POST /api/v1/businesses/{business}/channels/meta/oauth-url`
      - `POST /api/v1/businesses/{business}/channels/tiktok/oauth-url`
-  2. تخزين `state`, `client`, `business_id`, `actor_type`, `actor_id`, `code_verifier` (PKCE لتيك توك) في **Redis Cache** (`oauth_state:{state}` لمدة 10 دقائق).
-  3. عند رجوع Callback إلى خادم Laravel (`/auth/*/callback`, `/channels/meta/callback`, `/channels/tiktok/callback`, `/subscription/callback`):
-     - التحقق من `state` عبر Redis، إتمام العملية، ثم إنشاء **One-time Handoff Code** (TTL 60 ثانية في Redis).
-     - إعادة التوجيه إلى `{FRONTEND_URL}/oauth/callback?code=...` للويب، أو `vertex://oauth/callback?code=...` للموبايل.
-  4. نقطة `POST /api/v1/oauth/exchange` تستبدل الـ `code` بالنتيجة (Sanctum token لتسجيل الدخول، أو قائمة صفحات Meta المكتشفة من Redis لربط القناة).
+  2. Store `{ state, client, business_id, actor_type, actor_id, code_verifier }` in Redis (`oauth_state:{state}`, TTL 10 min).
+  3. Callback routes (`/auth/*/callback`, `/channels/meta/callback`, `/channels/tiktok/callback`, `/subscription/callback`) verify Redis state, complete exchange, create a **One-Time Handoff Code** in Redis (TTL 60s), and redirect to:
+     - Web: `{FRONTEND_URL}/oauth/callback?code={code}`
+     - Mobile: `vertex://oauth/callback?code={code}`
+  4. `POST /api/v1/oauth/exchange` consumes the one-time code and returns the Sanctum token (for login) or discovered Meta pages/status (for channel linking).
 
-#### 2.4 تحويل وحدات التحكم ومسارات التطبيق إلى JSON API (`/api/v1/...`)
-- الإبقاء على المسارات العامة/الخارجية في `routes/web.php` أو `routes/api.php` كما هي:
-  - `/webhooks/*` (`fawry`, `telegram/{business}`, `meta`, `meta/{business}`, `whatsapp/{business}`, `tiktok`, `tiktok/{business}`)
-  - `/media/signed/{attachment}` (15-min signed URL)
-  - `/meta/data-deletion` و `/meta/data-deletion-status/{code}`
-- تحويل وحدات التحكم لإرجاع JSON موحد (مع احترام `BusinessPolicy`, `ConversationPolicy`, `ContactPolicy`, و `writable_subscription` الذي يرجع `402` في وضع القراءة فقط):
-  - **Dashboard:** `GET /api/v1/dashboard`
-  - **Businesses:** `GET /api/v1/businesses`, `POST /api/v1/businesses`, `POST /api/v1/businesses/{business}/switch`
-  - **Channels & Auto-Reply & AI:**
-    - `GET /api/v1/businesses/{business}/channels`
-    - `GET /api/v1/businesses/{business}/channels/whatsapp/status`
-    - `POST /api/v1/businesses/{business}/channels/whatsapp/qr`
-    - `POST /api/v1/businesses/{business}/channels/whatsapp/pairing-code`
-    - `POST /api/v1/businesses/{business}/channels/telegram`
-    - `POST /api/v1/businesses/{business}/channels/comment-settings`
-    - `POST/PUT/PATCH/DELETE /api/v1/businesses/{business}/auto-reply-rules...`
-    - `POST /api/v1/businesses/{business}/channels/meta/persist`
-    - `DELETE /api/v1/businesses/{business}/channels/meta/{channel}`
-    - `DELETE /api/v1/businesses/{business}/channels/tiktok`
-    - `DELETE /api/v1/businesses/{business}/channels/{channel}`
-    - `GET/POST /api/v1/businesses/{business}/ai-settings`
-  - **Inbox:**
-    - `GET /api/v1/inbox` (مع ترقيم المحادثات)
-    - `GET /api/v1/inbox/{conversation}/messages` (مع `before_id` / Pagination)
-    - `POST /api/v1/inbox/{conversation}/messages` (نص + مرفق حتى 15MB)
-    - `PATCH /api/v1/inbox/{conversation}/status`
-    - `PATCH /api/v1/inbox/{conversation}/assign`
-    - `POST /api/v1/inbox/{conversation}/transfer`
-    - `PATCH /api/v1/inbox/{conversation}/ai-toggle`
-    - `POST /api/v1/inbox/{conversation}/ai-suggest`
-    - `POST /api/v1/inbox/{conversation}/summarize`
-  - **Media (Private):**
-    - `GET /api/v1/media/attachments/{attachment}` (بث مباشر محمي بـ Sanctum) + إتاحة توليد رابط موقع قصير الأمد في استجابة الرسالة (`signed_preview_url` لمدة 15 دقيقة عند قراءة المحادثة) ليعمل بسلاسة داخل `<img>` و `<audio>` و `<video>` على iOS/Android دون عوائق الهيدر!
-  - **Contacts:** `GET/POST/PATCH /api/v1/contacts`, `GET /api/v1/contacts/{contact}`, `GET /api/v1/contacts/export` (تنزيل Blob مع التوكن).
-  - **Team:** `GET/POST/PUT/DELETE /api/v1/team`, `PATCH /api/v1/team/{teamMember}/toggle-status`.
-  - **Subscription & Fawry:** `GET /api/v1/subscription`, `POST /api/v1/subscription/checkout`, `POST /api/v1/subscription/simulate` (محلي/sandbox فقط).
-  - **Profile & Guide:** `GET/PATCH/DELETE /api/v1/profile`, `PUT /api/v1/password`, `GET /api/v1/guide`.
-  - **SuperAdmin (`/api/v1/admin/...` محمي بصلاحية `super_admin`):**
-    - `GET /api/v1/admin/overview` (الصحّة + البحث والترقيم لـ `businesses` و `users` + الخطط + الإعدادات المقنّعة `has_*`)
-    - `POST /api/v1/admin/businesses/{business}/impersonate`
-    - `POST /api/v1/admin/whatsapp/{sessionId}/restart`
-    - CRUD للمستخدمين (+ `assign-plan`)، المتاجر، الخطط (+ `daily_summarize_limit`, `is_trial_default`, `toggle-active`)
-    - تحديث إعدادات `fawry`, `meta`, `tiktok`, `google`, `groq`
-    - `POST /api/v1/admin/system/optimize`
+#### 2.3 Domain API Endpoints (`/api/v1/*`)
+Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{attachment}`), and Meta data deletion endpoints unchanged. Implement thin controllers in `back/app/Http/Controllers/Api/V1/` enforcing existing Policies:
 
-#### 2.5 البث اللحظي (Reverb + Echo عبر Sanctum)
-- تحديث `back/routes/channels.php` لاستخدام `['guards' => ['sanctum']]` بدلاً من `['web', 'team']`.
-- تفعيل مسار مصادقة البث `/api/broadcasting/auth` مع وسطاء `auth:sanctum` و `EnsureActiveApiActor`.
-- تحديث `config/reverb.php` `REVERB_ALLOWED_ORIGINS` ليشمل نطاق الويب وأصول Capacitor (`capacitor://localhost`, `http://localhost`).
+| Domain | Endpoints |
+| :--- | :--- |
+| **Public** | `GET /api/v1/public/plans` (for Welcome/Landing page) |
+| **Dashboard** | `GET /api/v1/dashboard` |
+| **Businesses** | `GET/POST /api/v1/businesses`, `POST /api/v1/businesses/{business}/switch` |
+| **Channels & AI** | `GET /api/v1/businesses/{business}/channels`, `GET .../whatsapp/status`, `POST .../whatsapp/qr`, `POST .../whatsapp/pairing-code`, `POST .../telegram`, `POST .../comment-settings`, `POST/PUT/PATCH/DELETE .../auto-reply-rules`, `POST .../meta/persist`, `DELETE .../meta/{channel}`, `DELETE .../tiktok`, `DELETE .../channels/{channel}`, `GET/POST .../ai-settings` |
+| **Inbox & Media** | `GET /api/v1/inbox` (paginated), `GET /api/v1/inbox/{conversation}/messages` (`before_id` cursor + `signed_preview_url`), `POST /api/v1/inbox/{conversation}/messages` (text + <=15MB upload), `PATCH .../status`, `PATCH .../assign`, `POST .../transfer`, `PATCH .../ai-toggle`, `POST .../ai-suggest`, `POST .../summarize`, `GET /api/v1/media/attachments/{attachment}` |
+| **Contacts** | `GET/POST/PATCH /api/v1/contacts`, `GET /api/v1/contacts/{contact}`, `GET /api/v1/contacts/export` |
+| **Team** | `GET/POST/PUT/DELETE /api/v1/team`, `PATCH /api/v1/team/{teamMember}/toggle-status` |
+| **Subscription** | `GET /api/v1/subscription`, `POST /api/v1/subscription/checkout`, `POST /api/v1/subscription/simulate` (local/sandbox guard) |
+| **Profile & Guide** | `GET/PATCH/DELETE /api/v1/profile`, `PUT /api/v1/password`, `GET /api/v1/guide` |
+| **SuperAdmin** (`/api/v1/admin/*`, `ability:role:super_admin`) | `GET /overview` (health + searched/paginated businesses & users + plans + masked settings), `POST /businesses/{business}/impersonate`, `POST /whatsapp/{sessionId}/restart`, Users CRUD + `assign-plan`, Businesses CRUD, Plans CRUD (`daily_summarize_limit`, `is_trial_default`, `toggle-active`), Settings (`fawry`, `meta`, `tiktok`, `google`, `groq`), `POST /system/optimize` |
 
-#### التحقق في المرحلة 2:
-- كتابة/تحديث اختبارات PHPUnit (`tests/Feature/Api/...`) لتغطية: المصادقة للثلاث فئات، تعطيل عضو الفريق أثناء الجلسة، عزل المتاجر عبر `X-Business-Id`، وضع القراءة فقط (`402`)، OAuth Redis Handoff، قنوات Reverb عبر Sanctum، واختبارات جميع الوحدات.
+**Exit Gate:**
+- [ ] Feature test suite `back/tests/Feature/Api/` passes covering: 3-role auth, revoked token on disabled team member, `X-Business-Id` tenant isolation, `402` read-only enforcement, Redis OAuth handoff, Reverb Sanctum channel auth, and CRUD across all domains.
+- [ ] `cd back && php artisan test` passes 100%.
+- [ ] Commit: `feat(back): implement stateless v1 REST API with Sanctum, Redis OAuth, and Reverb`.
 
 ---
 
-### المرحلة 3: بناء نواة تطبيق `front/` (Vue 3 + Ionic + Capacitor + Tailwind)
-**الهدف:** إنشاء تطبيق موحد يعمل كـ Web SPA + Android App + iOS App مع الحفاظ على الهوية البصرية العربية الداكنة.
+### Phase 3: Scaffold `front/` Core (Vue 3 + Ionic + Capacitor + Tailwind)
+**Goal:** Build a rock-solid frontend shell, state management, HTTP/Echo clients, and responsive RTL dark layout before migrating views.
 
-1. تهيئة `front/` بـ Vite + Vue 3 (`^3.5`) + `@ionic/vue` + `@ionic/vue-router` + `ionicons` + `vue-router` + `pinia` + `tailwindcss` + `axios` + `laravel-echo` + `pusher-js` + `lucide-vue-next` + `qrcode`.
-2. تهيئة Capacitor (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/ios`) مع معرف تطبيق (`com.vertex.app`) والملحقات:
-   - `@capacitor/preferences` (تخزين التوكن ومعرف المتجر النشط)
-   - `@capacitor/browser` (لفتح Google / Meta / TikTok / Fawry خارج WebView)
-   - `@capacitor/app` (استقبال Deep Link `vertex://oauth/callback` وزر الرجوع في Android)
-   - `@capacitor/camera` (التقاط/اختيار صور في المحادثات)
-   - `@capacitor/status-bar`, `@capacitor/splash-screen`
-3. إعداد الثيم والـ RTL:
-   - `dir="rtl"` و `lang="ar"` في `index.html`.
-   - دمج متغيرات Ionic CSS مع Tailwind (`slate-950`, `slate-900`, `slate-800`) مع تجنب أي تضارب في الـ CSS.
-4. بناء الطبقة المشتركة في `front/src/`:
-   - `services/api.js`: Axios instance يضيف `Authorization: Bearer` و `X-Business-Id` و `Accept: application/json`، ويعترض `401` (تسجيل خروج)، `402` (تفعيل حالة القراءة فقط + Toast)، `403`.
-   - `services/echo.js`: إعداد Laravel Echo ليتصل بـ Reverb باستخدام `authEndpoint: ${API_URL}/api/broadcasting/auth` مع Bearer Token.
-   - `stores/auth.js`: إدارة التوكن، المستخدم، `bootstrap()`, التحقق من الأدوار والصلاحيات (`canManageChannels`, `canManageTeam`, `isSuperAdmin`, `isReadOnly`).
-   - `stores/business.js`: تبديل المتجر النشط ومزامنته مع Preferences.
-   - `services/notifications.js`: مغلف موحد لـ `toastController` و `alertController` (بديلاً نهائياً عن `alert()` و `confirm()`).
-   - `layouts/AppShellLayout.vue`: استخدام `ion-split-pane` + قائمة جانبية على الديسكتوب/ويب، و `ion-menu` / `ion-tabs` على الموبايل؛ عرض شريط وضع القراءة فقط، مؤشر كوتا الرسائل العادية ومؤشر كوتا AI، وإخفاء روابط القنوات و AI لغير المصرح لهم.
-   - `layouts/AdminLayout.vue`: غلاف السوبر أدمن مع Mobile Drawer يعمل فعلياً (`BUG-005`).
+**Tasks:**
+1. Initialize Vite + Vue 3 (`^3.5`) inside `front/` with:
+   - UI & Mobile: `@ionic/vue`, `@ionic/vue-router`, `ionicons`, `@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, `@capacitor/ios`, `@capacitor/preferences`, `@capacitor/browser`, `@capacitor/app`, `@capacitor/camera`, `@capacitor/status-bar`, `@capacitor/splash-screen`.
+   - State & Net: `pinia`, `axios`, `laravel-echo`, `pusher-js`, `tailwindcss`, `lucide-vue-next`, `qrcode`.
+2. Configure `capacitor.config.ts` (`appId: 'com.vertex.app'`, `appName: 'VERTEX'`, `webDir: 'dist'`).
+3. Configure `front/index.html` (`dir="rtl" lang="ar"`) and merge Ionic dark CSS variables with Tailwind (`slate-950`, `slate-900`, `slate-800`) without CSS reset conflicts.
+4. Implement core modules under `front/src/`:
+   - `services/storage.js`: Wrapper over `@capacitor/preferences` (works on Web + Native) for `auth_token` and `active_business_id`.
+   - `services/api.js`: Axios client injecting `Authorization`, `X-Business-Id`, `Accept: application/json`. Interceptors: `401` -> clear session & redirect login; `402` -> set read-only store flag + show warning toast; `403` (`ACCOUNT_DISABLED`) -> logout + toast.
+   - `services/echo.js`: Dynamic Laravel Echo factory using `authEndpoint: ${VITE_API_URL}/api/broadcasting/auth` with Bearer token; exposes `connectEcho(token)` and `disconnectEcho()`.
+   - `services/notifications.js`: Unified `showToast()` and `showConfirm()` built on Ionic `toastController` and `alertController`.
+   - `services/platform.js`: Helpers for opening OAuth/Fawry URLs (`@capacitor/browser` on native, `window.location.href` on web) and listening to `App.addListener('appUrlOpen', ...)` for `vertex://oauth/callback`.
+   - `stores/auth.js` & `stores/business.js`: Token lifecycle, `fetchBootstrap()`, capability getters, business switching.
+   - `router/index.js`: Route guards (`requiresAuth`, `requiresGuest`, `requiresSuperAdmin`, `requiresCapability`).
+   - `layouts/AppShellLayout.vue`: Responsive `ion-split-pane` sidebar on desktop + `ion-menu`/`ion-tabs` on mobile; read-only banner; message & AI quota indicators; capability-based nav hiding.
+   - `layouts/AdminLayout.vue`: SuperAdmin shell with working mobile drawer (`BUG-005`).
 
-#### التحقق في المرحلة 3:
-- تشغيل `npm run build` بدون أخطاء.
-- تسجيل الدخول في الويب والحصول على `bootstrap` وإعادة تحميل الصفحة مع بقاء الجلسة والمتجر النشط.
-
----
-
-### المرحلة 4: ترحيل جميع الصفحات بتطابق 100% + إكمال إصلاحات Phase 7
-**الهدف:** نقل كل صفحة من `back/resources/js/Pages/` إلى `front/src/views/` مع كافة الإصلاحات والتجاوب مع الموبايل.
-
-1. **الصفحات العامة والمصادقة:**
-   - `WelcomeView.vue` (5 منصات، خطط EGP من الـ API، التجربة المجانية 14 يوماً).
-   - `LoginView.vue`, `RegisterView.vue` (عرض `"غير محدود"` عندما تكون الكوتا `null`), `TeamLoginView.vue`, `AdminLoginView.vue`.
-   - `ForgotPasswordView.vue`, `ResetPasswordView.vue`, `VerifyEmailView.vue`, `ConfirmPasswordView.vue` (بثيم داكن عربي RTL متناسق).
-   - `OAuthCallbackView.vue` (استقبال `code` من الويب أو Deep Link واستبداله عبر `/api/v1/oauth/exchange`).
-2. **لوحة التحكم والأعمال والاشتراك:**
-   - `DashboardView.vue` (نصوص Groq AI الدقيقة، Tooltip تفاعلي عند التحويم، بدون قيم وهمية).
-   - `BusinessesView.vue` (إنشاء/تبديل متجر، ربط زر "ترقية الخطة" بمسار الاشتراك).
-   - `SubscriptionView.vue` (الباقات، الدفع عبر Fawry + فتح رابط/مرجع الدفع، محاكاة Sandbox عبر Axios).
-   - `ProfileView.vue` و `GuideView.vue` (ثيم داكن عربي RTL).
-3. **القنوات والردود التلقائية والذكاء الاصطناعي (`ChannelsView.vue` + Modals):**
-   - إزالة `facebookForm` و `instagramForm` اليدوية (Meta 1-Click OAuth فقط) وتحديث `ChannelGuideModal.vue` بدون أي أسرار ثابتة.
-   - Meta و TikTok OAuth يفتحان في نافذة خارجية عبر `@capacitor/browser` على الموبايل (أو `window.location.href` على الويب).
-   - WhatsApp QR عبر استطلاع `GET /whatsapp/status` (وليس `POST /qr` المتكرر) + كود الاقتران (8 أرقام).
-   - Telegram + إعدادات التعليقات مع عرض أخطاء التحقق (`InputError`) + قواعد الرد التلقائي (`priority` من `1` إلى `100`).
-   - إعدادات Groq الموحدة بموديلات `llama-3.3-70b-versatile` و `llama-3.1-8b-instant` وبدون حقل `api_key` للمتجر.
-4. **صندوق الوارد الموحد (`InboxView.vue`):**
-   - اشتراك Echo في `business.{id}` للمالك/الأدمن/المشرف أو `business.{id}.agent.{agentId}` للوكيل فقط.
-   - تصميم متجاوب: عمودان جنباً إلى جنب على الويب، وتنقل سلس بين قائمة المحادثات وشاشة المحادثة على الموبايل.
-   - مفتاح تبديل AI لكل محادثة + مؤشر إيقاف AI المؤقت (2 ساعة عند رد الموظف).
-   - رفع وإرسال الصور/الصوتيات/الفيديو/المستندات (مع دعم الكاميرا والملفات على الموبايل).
-   - عرض تفريغ البصمة الصوتية (`metadata.transcript`)، ورسالة الحذف التلقائي بعد 3 أيام عند `is_expired`.
-   - عرض حالات الرسالة (`pending`, `sent`, `delivered`, `failed`) والاسم الحقيقي للموظف المرسل.
-   - حماية تبديل المحادثات السريع بـ `AbortController`، إيقاف الصوت عند الخروج، تحميل الرسائل الأقدم، وتعطيل الإرسال في وضع القراءة فقط.
-5. **جهات الاتصال والفريق والسوبر أدمن:**
-   - `ContactsView.vue` (مصفوفة محلية قابلة للتفاعل دون تعديل Props، تنزيل CSV بالـ Bearer token).
-   - `TeamView.vue` (بحث بـ Debounce 350ms + تحديد دور مختلف لكل متجر `admin` / `supervisor` / `agent`).
-   - `SuperAdminView.vue` (ترقيم صفحات وبحث الخادم للأعمال والمستخدمين، توحيد العملة `ج.م`، `daily_summarize_limit` و `is_trial_default` في الباقات، `tiktok_scopes`، صحة Horizon/Redis/Reverb، إعادة تشغيل جلسات WhatsApp، انتحال المتاجر).
-
-#### التحقق في المرحلة 4:
-- تنفيذ كامل الرحلة التفاعلية (End-to-End) من `bug-report-2.md` بين `front/` و `back/` و `wa-server/`.
+**Exit Gate:**
+- [ ] `cd front && npm run build` succeeds with zero TypeScript/Vite/CSS errors.
+- [ ] Manual/smoke test: login -> `GET /api/v1/bootstrap` -> reload preserves token & `X-Business-Id`.
+- [ ] Commit: `feat(front): scaffold Vue 3 + Ionic + Capacitor core shell and services`.
 
 ---
 
-### المرحلة 5: تنظيف Inertia والتوافق النهائي لـ Web / Android / iOS
-**الهدف:** إزالة ما تبقى من Inertia بأمان والتحقق الكامل من البناء والاختبارات.
+### Phase 4: Migrate Views by Domain (100% Feature Parity + Phase 7 UI Fixes)
+**Goal:** Migrate all pages from `back/resources/js/Pages/` to `front/src/views/` in 4 clean vertical slices so context stays tight and testable.
 
-1. إزالة `inertiajs/inertia-laravel` و `tightenco/ziggy` من `back/composer.json` (بعد تأكيد اكتمال كافة المسارات في `front/`).
-2. حذف `HandleInertiaRequests.php`, مجلد `back/resources/js/`, وملفات `app.blade.php` غير المستخدمة، وتنظيف `back/package.json`.
-3. تشغيل `vendor/bin/pint --format agent` و `php artisan test` في `back/` والتأكد من نجاح 100% من الاختبارات.
-4. تشغيل `npm run build` في `front/` ثم `npx cap add android` و `npx cap add ios` و `npx cap sync` والتحقق من ملفات المشاريع الأصلية (أذونات الكاميرا/التخزين/الإنترنت في AndroidManifest و Info.plist، وإعداد Deep Link `vertex://`).
+#### Slice 4A: Public, Auth & OAuth
+- [ ] `WelcomeView.vue` (5 platforms, dynamic EGP plans from `/api/v1/public/plans`, 14-day free trial).
+- [ ] `LoginView.vue`, `RegisterView.vue` (render `"غير محدود"` when quota is `null`), `TeamLoginView.vue`, `AdminLoginView.vue`.
+- [ ] `ForgotPasswordView.vue`, `ResetPasswordView.vue`, `VerifyEmailView.vue`, `ConfirmPasswordView.vue` (dark RTL theme).
+- [ ] `OAuthCallbackView.vue` (reads `?code=`, calls `POST /api/v1/oauth/exchange`, routes to Dashboard or Channels Meta-select modal).
+
+#### Slice 4B: Dashboard, Businesses, Subscription, Profile & Guide
+- [ ] `DashboardView.vue` (accurate Groq AI labels, interactive hover tooltips, real `delivery_rate`, zero fake ROI).
+- [ ] `BusinessesView.vue` (create/switch business, wire "ترقية الخطة" directly to `/subscription`).
+- [ ] `SubscriptionView.vue` (plans, Fawry checkout via `platform.openExternalUrl()`, Sandbox simulate button via Axios when enabled).
+- [ ] `ProfileView.vue` & `GuideView.vue` (dark RTL).
+
+#### Slice 4C: Channels, Auto-Reply & AI Settings
+- [ ] `ChannelsView.vue` + Modals:
+  - Meta 1-Click OAuth only (remove manual `facebookForm` & `instagramForm`; remove hardcoded secrets from `ChannelGuideModal.vue`).
+  - Meta & TikTok OAuth open via `platform.openExternalUrl()`.
+  - WhatsApp QR polls `GET .../whatsapp/status` (never repeated `POST .../qr`) + 8-digit pairing code flow.
+  - Telegram + Comment settings with field-level validation errors + Auto-Reply rules (`priority` 1–100).
+  - Unified Groq AI settings (`llama-3.3-70b-versatile` & `llama-3.1-8b-instant`, **no** business `api_key` input).
+
+#### Slice 4D: Unified Inbox, Contacts, Team & SuperAdmin
+- [ ] `InboxView.vue`:
+  - Echo subscription: `business.{id}` (owner/admin/supervisor) or `business.{id}.agent.{agentId}` (agent).
+  - Responsive split-view on desktop; master-detail navigation on mobile.
+  - Per-conversation AI toggle + 2-hour human-reply AI pause indicator.
+  - Media upload/send (Camera/File picker on mobile, <=15MB), voice transcript display (`metadata.transcript`), 3-day expiry banner (`is_expired`), `signed_preview_url` rendering.
+  - Delivery states (`pending`, `sent`, `delivered`, `failed`), real sender staff name, `AbortController` on rapid conversation switch, stop audio on unmount, `before_id` older-messages pagination, disabled composer in read-only mode.
+- [ ] `ContactsView.vue` (reactive local state—never mutate props; authenticated Blob CSV download).
+- [ ] `TeamView.vue` (350ms debounced search + per-business role selector `admin` / `supervisor` / `agent`).
+- [ ] `SuperAdminView.vue` (server-side search & pagination for businesses/users, unified `ج.م` currency, `daily_summarize_limit` & `is_trial_default` on plans, `tiktok_scopes`, Horizon/Redis/Reverb health cards, WA session restart, business impersonation).
+- [ ] Confirm **zero** `alert()` / `confirm()` calls across `front/src/`.
+
+**Exit Gate:**
+- [ ] `cd front && npm run build` passes cleanly.
+- [ ] `grep -rn "alert(\|confirm(" front/src/` returns zero matches.
+- [ ] End-to-End smoke pass across `front/` + `back/` + `wa-server/` (Auth, Channels, WA text+media, Inbox real-time Echo, Contacts CSV, Team, Subscription, SuperAdmin).
+- [ ] Commit after each slice (4A, 4B, 4C, 4D).
 
 ---
 
-## 5. نقاط للمناقشة والتأكيد قبل تنفيذ المرحلة 0
+### Phase 5: Capacitor Native Sync & Legacy Inertia Cleanup
+**Goal:** Finalize native mobile projects and strip all obsolete Inertia/Ziggy code from `back/`.
 
-تم حسم تقسيم المجلدات إلى **`front/`** و **`back/`** و **`wa-server/`**. يرجى تأكيد النقاط التالية قبل بدء إنشاء الفرع وكتابة الكود:
+#### 5.1 Native Mobile Setup (`front/`)
+- [ ] Run `cd front && npm run build && npx cap add android && npx cap add ios && npx cap sync`.
+- [ ] Configure `front/android/app/src/main/AndroidManifest.xml`:
+  - Permissions: `INTERNET`, `CAMERA`, `READ_MEDIA_IMAGES`, `READ_MEDIA_AUDIO`, `READ_MEDIA_VIDEO`.
+  - Deep Link Intent Filter for scheme `vertex`, host `oauth`.
+- [ ] Configure `front/ios/App/App/Info.plist`:
+  - `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSMicrophoneUsageDescription`.
+  - `CFBundleURLTypes` with scheme `vertex`.
+- [ ] Re-run `npx cap sync`.
 
-1. **التعديلات غير المرفوعة في `main`:** هل أرحّلها كما هي إلى الفرع الجديد `feat/ionic-vue-decoupled` ليظل `main` نظيفاً عند `0fb813c`؟
-2. **شاشات `SuperAdmin`:** هل تبقى متاحة داخل نفس تطبيق `front/` (تظهر عند تسجيل دخول السوبر أدمن فقط على الويب والموبايل) أم تقتصر على نسخة الويب؟
-3. **الرابط العميق (Deep Link) للموبايل:** هل يناسبك `vertex://oauth/callback` لاستقبال عودة Google / Meta / TikTok / Fawry على Android و iOS؟
-4. **بناء iOS:** بما أن البيئة الحالية Windows، سنولّد ونزامن `front/ios/` عبر Capacitor، وسيحتاج البناء الفعلي بـ Xcode إلى جهاز macOS أو CI سحابي لاحقاً. هل هذا مناسب؟
+#### 5.2 Remove Inertia from `back/`
+- [ ] Remove `inertiajs/inertia-laravel` and `tightenco/ziggy` via `composer remove`.
+- [ ] Delete `back/app/Http/Middleware/HandleInertiaRequests.php`, `back/resources/js/`, dead `AiSettings/Index.vue` (`BUG-037`), legacy Inertia controllers/web routes (keeping `/webhooks/*`, `/media/signed/*`, `/meta/data-deletion*`, and OAuth callbacks), and unused frontend packages from `back/package.json`.
+- [ ] Update any remaining legacy tests to target `/api/v1/*`.
+
+**Exit Gate:**
+- [ ] `cd back && vendor/bin/pint --format agent` passes with zero formatting issues.
+- [ ] `cd back && php artisan test` passes **100%**.
+- [ ] `cd front && npm run build && npx cap sync` passes cleanly.
+- [ ] Commit: `chore: finalize Capacitor native configs and remove legacy Inertia layer`.
+
+---
+
+## 6. AI Execution Checklist (Quick Resume Tracker)
+
+- [ ] **Phase 0:** Branch `feat/ionic-vue-decoupled` + `back/` move + baseline tests green
+- [ ] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
+- [ ] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
+- [ ] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
+- [ ] **Phase 4A:** Public + Auth + OAuthCallback views
+- [ ] **Phase 4B:** Dashboard + Businesses + Subscription + Profile + Guide views
+- [ ] **Phase 4C:** Channels + Auto-Reply + Groq AI views
+- [ ] **Phase 4D:** Inbox + Contacts + Team + SuperAdmin views
+- [ ] **Phase 5:** Capacitor Android/iOS sync + Deep links + Inertia removal + Pint + Final test run
