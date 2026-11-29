@@ -85,8 +85,8 @@ d:\vertex\
 6. Update root `.gitignore` for `back/vendor`, `back/.env`, `back/storage/*.key`, `front/node_modules`, `front/dist`, `front/android/.gradle`, `front/ios/Pods`, `wa-server/node_modules`, `wa-server/sessions`, `wa-server/.env`.
 
 **Exit Gate:**
-- [ ] `cd back && php artisan test` passes with zero regressions.
-- [ ] `git status` is clean; commit: `refactor: move Laravel monolith into back/ directory`.
+- [x] `cd back && php artisan test` passes with zero regressions.
+- [x] `git status` is clean; commit: `refactor: move Laravel monolith into back/ directory`.
 
 ---
 
@@ -270,7 +270,7 @@ Keep existing public webhooks (`/webhooks/*`), signed media (`/media/signed/{att
 
 ## 6. AI Execution Checklist (Quick Resume Tracker)
 
-- [ ] **Phase 0:** Branch `feat/ionic-vue-decoupled` + `back/` move + baseline tests green
+- [x] **Phase 0:** Branch `feat/ionic-vue-decoupled` + `back/` move + baseline tests green
 - [ ] **Phase 1:** `wa-server` Phase 6 (`BUG-022`) + Backend Phase 7 (`BUG-032`, `BUG-033`, `BUG-005`)
 - [ ] **Phase 2:** Sanctum + `ResolveApiBusiness` + Redis OAuth + `/api/v1/*` + Reverb + API PHPUnit suite
 - [ ] **Phase 3:** `front/` Vue 3 + Ionic + Capacitor core + API/Echo/Pinia + RTL dark layouts
