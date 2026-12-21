@@ -1,0 +1,114 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - 'upgrade/production-hardening'
+      - 'main'
+      - 'feat/**'
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'Backend API URL (VITE_API_URL)'
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: front/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Install dependencies, build frontend, and sync Capacitor
+        working-directory: front
+        env:
+          INPUT_API_URL: ${{ inputs.api_url }}
+          VAR_API_URL: ${{ vars.VITE_API_URL }}
+          SECRET_API_URL: ${{ secrets.VITE_API_URL }}
+          VITE_REVERB_APP_KEY: ${{ vars.VITE_REVERB_APP_KEY }}
+          VITE_REVERB_HOST: ${{ vars.VITE_REVERB_HOST }}
+          VITE_REVERB_PORT: ${{ vars.VITE_REVERB_PORT }}
+          VITE_REVERB_SCHEME: ${{ vars.VITE_REVERB_SCHEME }}
+        run: |
+          npm ci
+          VITE_API_URL="${INPUT_API_URL:-${VAR_API_URL:-${SECRET_API_URL:-http://127.0.0.1:8000}}}"
+          export VITE_API_URL
+          npm run build
+          npx cap sync android
+
+      - name: Build Debug and Release APKs
+        working-directory: front/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug assembleRelease --no-daemon
+
+      - name: Sign and stage APKs
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p apk-artifacts
+          cp front/android/app/build/outputs/apk/debug/app-debug.apk apk-artifacts/vertex-debug.apk
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          UNSIGNED_APK="front/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/release.keystore
+            export KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            "$APKSIGNER" sign \
+              --ks /tmp/release.keystore \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass env:KEY_PASS \
+              --out apk-artifacts/vertex-release.apk \
+              "$UNSIGNED_APK"
+            rm -f /tmp/release.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore /tmp/test.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Vertex Test,O=Vertex,C=EG"
+            "$APKSIGNER" sign \
+              --ks /tmp/test.keystore \
+              --ks-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --key-pass pass:android \
+              --out apk-artifacts/vertex-release-test-signed.apk \
+              "$UNSIGNED_APK"
+            rm -f /tmp/test.keystore
+          fi
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vertex-android-apk
+          path: apk-artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 30
