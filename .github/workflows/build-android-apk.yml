@@ -3,9 +3,7 @@ name: Build Android APK
 on:
   push:
     branches:
-      - 'upgrade/production-hardening'
-      - 'main'
-      - 'feat/**'
+      - 'app'
   workflow_dispatch:
     inputs:
       api_url:
