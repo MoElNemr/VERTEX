@@ -12,6 +12,7 @@ import {
   ImageIcon,
   Pause,
   Play,
+  RotateCcw,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -35,9 +36,13 @@ const props = defineProps({
     type: String,
     default: '0:00',
   },
+  isReadOnly: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-const emit = defineEmits(['open-image', 'toggle-audio', 'open-document']);
+const emit = defineEmits(['open-image', 'toggle-audio', 'open-document', 'retry-message']);
 
 const isImageBroken = ref(false);
 
@@ -243,16 +248,27 @@ function isMediaOnlyPlaceholder(msg) {
       <span dir="ltr" class="font-mono">{{ formatTime(props.msg.created_at) }}</span>
       <template v-if="['agent', 'bot'].includes(props.msg.sender_type)">
         <Clock v-if="props.msg.status === 'pending'" class="w-3.5 h-3.5 text-[var(--text-muted)] animate-pulse" title="جاري الإرسال..." />
+        <Check v-else-if="props.msg.status === 'sent'" class="w-3.5 h-3.5 text-[var(--text-muted)]" title="تم الإرسال" />
+        <CheckCheck v-else-if="props.msg.status !== 'failed'" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" title="تم التسليم" />
+      </template>
+      <template v-if="props.msg.status === 'failed'">
         <span
-          v-else-if="props.msg.status === 'failed'"
           class="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-semibold"
           :title="props.msg.metadata?.error || 'فشل الإرسال'"
         >
           <AlertCircle class="w-3.5 h-3.5" aria-hidden="true" />
           <span>فشل الإرسال</span>
         </span>
-        <Check v-else-if="props.msg.status === 'sent'" class="w-3.5 h-3.5 text-[var(--text-muted)]" title="تم الإرسال" />
-        <CheckCheck v-else class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" title="تم التسليم" />
+        <button
+          type="button"
+          :disabled="props.isReadOnly || Boolean(props.msg._retrying)"
+          @click="emit('retry-message', props.msg)"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 dark:text-rose-300 dark:border-rose-500/30 font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          title="إعادة المحاولة"
+        >
+          <RotateCcw class="w-3 h-3" aria-hidden="true" />
+          <span>إعادة المحاولة</span>
+        </button>
       </template>
     </div>
   </div>

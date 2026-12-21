@@ -151,6 +151,7 @@ export function useInbox({
   const isSummaryModalOpen = ref(false);
   const summaryText = ref('');
   const isAssigning = ref(false);
+  const typingActorName = ref(null);
 
   let loadInboxRequestId = 0;
   let inboxAbortController = null;
@@ -161,6 +162,8 @@ export function useInbox({
   let activeEchoChannel = null;
   let searchTimer = null;
   let suppressFilterWatch = false;
+  let typingTimeout = null;
+  let lastTypingSentAt = 0;
 
   function getPlatformCount(platformId) {
     if (platformId === 'all') {
@@ -346,6 +349,125 @@ export function useInbox({
     }
   }
 
+  function clearTypingIndicator() {
+    typingActorName.value = null;
+    if (typingTimeout) {
+      clearTimeout(typingTimeout);
+      typingTimeout = null;
+    }
+  }
+
+  function updateConversationState(convId, updatedConv, sentMsg, fallbackBody = null) {
+    const timestamp = updatedConv?.last_message_at || new Date().toISOString();
+    if (activeConv.value?.id === convId) {
+      if (updatedConv) {
+        activeConv.value = { ...activeConv.value, ...updatedConv };
+      } else {
+        activeConv.value.last_message_at = timestamp;
+      }
+    }
+
+    const listIdx = conversationsList.value.findIndex((c) => c.id === convId);
+    if (listIdx !== -1) {
+      const previewBody = sentMsg?.body ?? fallbackBody ?? conversationsList.value[listIdx]?.latest_message?.body;
+      conversationsList.value.splice(listIdx, 1, {
+        ...conversationsList.value[listIdx],
+        ...(updatedConv || {}),
+        last_message_at: timestamp,
+        latest_message: previewBody !== undefined ? { body: previewBody } : conversationsList.value[listIdx].latest_message,
+      });
+    }
+  }
+
+  function reconcileOptimisticMessage(tempId, sentMsg, convId) {
+    if (!sentMsg || activeConv.value?.id !== convId) {
+      return;
+    }
+
+    const tempIdx = messages.value.findIndex((m) => m._temp_id === tempId);
+    const existingByIdIdx = messages.value.findIndex((m) => m.id === sentMsg.id);
+
+    if (tempIdx !== -1 && existingByIdIdx !== -1 && tempIdx !== existingByIdIdx) {
+      messages.value.splice(existingByIdIdx, 1, {
+        ...messages.value[existingByIdIdx],
+        ...sentMsg,
+      });
+      const currentTempIdx = messages.value.findIndex((m) => m._temp_id === tempId);
+      if (currentTempIdx !== -1) {
+        messages.value.splice(currentTempIdx, 1);
+      }
+    } else if (tempIdx !== -1) {
+      messages.value.splice(tempIdx, 1, sentMsg);
+    } else if (existingByIdIdx !== -1) {
+      messages.value.splice(existingByIdIdx, 1, {
+        ...messages.value[existingByIdIdx],
+        ...sentMsg,
+      });
+    } else {
+      messages.value.push(sentMsg);
+    }
+  }
+
+  function notifyTyping() {
+    if (isReadOnly.value || !activeConv.value) {
+      return;
+    }
+
+    const now = Date.now();
+    if (now - lastTypingSentAt < 2500) {
+      return;
+    }
+    lastTypingSentAt = now;
+
+    const convId = activeConv.value.id;
+    const bId = business.value?.id;
+    const echo = getEcho();
+    if (echo && (activeEchoChannel || bId)) {
+      const channelName = activeEchoChannel || getEchoChannelName(bId);
+      try {
+        echo.private(channelName).whisper('typing', {
+          conversation_id: convId,
+          actor_id: authStore.user?.id,
+          actor_name: authStore.user?.name,
+        });
+      } catch {
+        // ignore whisper failures when socket is disconnected
+      }
+    }
+
+    api.post(`/inbox/${convId}/typing`, { is_typing: true }).catch(() => {});
+  }
+
+  function handleIncomingTyping(data) {
+    if (!data || data.is_typing === false) {
+      if (
+        data?.conversation_id &&
+        String(data.conversation_id) === String(activeConv.value?.id) &&
+        (!data.actor_name || data.actor_name === typingActorName.value)
+      ) {
+        clearTypingIndicator();
+      }
+      return;
+    }
+
+    if (data.actor_id === authStore.user?.id && data.actor_name === authStore.user?.name) {
+      return;
+    }
+
+    if (!activeConv.value || String(data.conversation_id) !== String(activeConv.value.id)) {
+      return;
+    }
+
+    typingActorName.value = data.actor_name || 'أحد أعضاء الفريق';
+    if (typingTimeout) {
+      clearTimeout(typingTimeout);
+    }
+    typingTimeout = setTimeout(() => {
+      typingActorName.value = null;
+      typingTimeout = null;
+    }, 3500);
+  }
+
   async function selectConversation(conv) {
     if (messagesAbortController) {
       messagesAbortController.abort();
@@ -353,6 +475,8 @@ export function useInbox({
     messagesAbortController = new AbortController();
     const requestId = ++loadMessagesRequestId;
 
+    clearTypingIndicator();
+    lastTypingSentAt = 0;
     activeConv.value = conv;
     isLoadingMessages.value = true;
     messages.value = [];
@@ -440,6 +564,8 @@ export function useInbox({
     if (messagesAbortController) {
       messagesAbortController.abort();
     }
+    clearTypingIndicator();
+    lastTypingSentAt = 0;
     stopAudio();
     activeConv.value = null;
   }
@@ -449,12 +575,74 @@ export function useInbox({
       showToast('اشتراكك في وضع القراءة فقط. يرجى تجديد الباقة لإرسال الردود.', 'error');
       return;
     }
-    if ((!messageText.value.trim() && !selectedFile.value) || !activeConv.value || isSending.value) {
-      return;
-    }
 
     const text = messageText.value.trim();
     const fileToUpload = selectedFile.value;
+
+    if ((!text && !fileToUpload) || !activeConv.value) {
+      return;
+    }
+
+    const convId = activeConv.value.id;
+
+    // Optimistic text-only send without blocking further composition
+    if (!fileToUpload && text) {
+      const tempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const optimisticMsg = {
+        id: tempId,
+        _temp_id: tempId,
+        _optimistic: true,
+        conversation_id: convId,
+        sender_type: 'agent',
+        sender_agent: authStore.user ? { id: authStore.user.id, name: authStore.user.name } : null,
+        body: text,
+        type: 'text',
+        status: 'pending',
+        attachments: [],
+        created_at: new Date().toISOString(),
+      };
+
+      messageText.value = '';
+      messages.value.push(optimisticMsg);
+      updateConversationState(convId, null, null, text);
+      await scrollToBottom();
+
+      try {
+        const { data } = await api.post(`/inbox/${convId}/messages`, { body: text });
+        const sentMsg = data?.data?.message;
+        const updatedConv = data?.data?.conversation;
+
+        if (sentMsg) {
+          reconcileOptimisticMessage(tempId, sentMsg, convId);
+        }
+        updateConversationState(convId, updatedConv, sentMsg, text);
+
+        if (activeConv.value?.id === convId) {
+          await scrollToBottom();
+        }
+      } catch (err) {
+        const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'تعذر إرسال الرسالة.';
+        const idx = messages.value.findIndex((m) => m._temp_id === tempId);
+        if (idx !== -1) {
+          messages.value.splice(idx, 1, {
+            ...messages.value[idx],
+            status: 'failed',
+            _retryBody: text,
+            metadata: {
+              ...(messages.value[idx].metadata || {}),
+              error: errMsg,
+            },
+          });
+        }
+        showToast(errMsg, 'error');
+      }
+      return;
+    }
+
+    if (isSending.value) {
+      return;
+    }
+
     messageText.value = '';
     isSending.value = true;
 
@@ -467,7 +655,7 @@ export function useInbox({
         formData.append('attachment', fileToUpload);
       }
 
-      const { data } = await api.post(`/inbox/${activeConv.value.id}/messages`, formData, {
+      const { data } = await api.post(`/inbox/${convId}/messages`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
@@ -475,7 +663,7 @@ export function useInbox({
       const updatedConv = data?.data?.conversation;
       clearSelectedFile();
 
-      if (sentMsg) {
+      if (sentMsg && activeConv.value?.id === convId) {
         const existingIdx = messages.value.findIndex((m) => m.id === sentMsg.id);
         if (existingIdx !== -1) {
           messages.value.splice(existingIdx, 1, sentMsg);
@@ -484,28 +672,92 @@ export function useInbox({
         }
       }
 
-      if (updatedConv) {
-        activeConv.value = { ...activeConv.value, ...updatedConv };
-      } else if (activeConv.value) {
-        activeConv.value.last_message_at = new Date().toISOString();
-      }
+      updateConversationState(convId, updatedConv, sentMsg);
 
-      const listIdx = conversationsList.value.findIndex((c) => c.id === activeConv.value.id);
-      if (listIdx !== -1 && sentMsg) {
-        conversationsList.value.splice(listIdx, 1, {
-          ...conversationsList.value[listIdx],
-          ...(updatedConv || {}),
-          last_message_at: updatedConv?.last_message_at || new Date().toISOString(),
-          latest_message: { body: sentMsg.body },
-        });
+      if (activeConv.value?.id === convId) {
+        await scrollToBottom();
       }
-
-      await scrollToBottom();
     } catch (err) {
       messageText.value = text;
       showToast(err?.response?.data?.message || err?.response?.data?.error || 'تعذر إرسال الرسالة.', 'error');
     } finally {
       isSending.value = false;
+    }
+  }
+
+  async function retryMessage(msg) {
+    if (isReadOnly.value || !msg || msg.status === 'pending' || msg._retrying) {
+      return;
+    }
+    const convId = msg.conversation_id || activeConv.value?.id;
+    if (!convId) {
+      return;
+    }
+
+    const findMsgIdx = () =>
+      msg._temp_id
+        ? messages.value.findIndex((m) => m._temp_id === msg._temp_id)
+        : messages.value.findIndex((m) => m.id === msg.id);
+
+    const idx = findMsgIdx();
+    if (idx === -1) {
+      return;
+    }
+
+    messages.value.splice(idx, 1, {
+      ...messages.value[idx],
+      status: 'pending',
+      _retrying: true,
+    });
+
+    try {
+      if (msg._optimistic) {
+        const retryBody = msg._retryBody || msg.body;
+        const { data } = await api.post(`/inbox/${convId}/messages`, { body: retryBody });
+        const sentMsg = data?.data?.message;
+        const updatedConv = data?.data?.conversation;
+
+        if (sentMsg) {
+          reconcileOptimisticMessage(msg._temp_id, sentMsg, convId);
+        }
+        updateConversationState(convId, updatedConv, sentMsg, retryBody);
+
+        if (activeConv.value?.id === convId) {
+          await scrollToBottom();
+        }
+      } else {
+        const { data } = await api.post(`/inbox/${convId}/messages/${msg.id}/retry`);
+        const retriedMsg = data?.data?.message;
+        const updatedConv = data?.data?.conversation;
+        const currentIdx = findMsgIdx();
+        if (currentIdx !== -1) {
+          if (retriedMsg) {
+            messages.value.splice(currentIdx, 1, retriedMsg);
+          } else {
+            messages.value.splice(currentIdx, 1, {
+              ...messages.value[currentIdx],
+              status: 'pending',
+              _retrying: false,
+            });
+          }
+        }
+        updateConversationState(convId, updatedConv, retriedMsg);
+      }
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || err?.response?.data?.error || 'تعذر إعادة إرسال الرسالة.';
+      const currentIdx = findMsgIdx();
+      if (currentIdx !== -1) {
+        messages.value.splice(currentIdx, 1, {
+          ...messages.value[currentIdx],
+          status: 'failed',
+          _retrying: false,
+          metadata: {
+            ...(messages.value[currentIdx].metadata || {}),
+            error: errMsg,
+          },
+        });
+      }
+      showToast(errMsg, 'error');
     }
   }
 
@@ -688,9 +940,26 @@ export function useInbox({
               ...data.message,
             });
           } else {
-            messages.value.push(data.message);
-            scrollToBottom();
+            const optimisticIdx =
+              data.message.sender_type === 'agent'
+                ? messages.value.findIndex((m) => m._optimistic && m.body === data.message.body)
+                : -1;
+            if (optimisticIdx !== -1) {
+              messages.value.splice(optimisticIdx, 1, data.message);
+            } else {
+              messages.value.push(data.message);
+              scrollToBottom();
+            }
           }
+
+          const incomingSenderName =
+            data.message.sender_type === 'agent'
+              ? data.message.sender_agent?.name
+              : activeConv.value.contact?.name;
+          if (typingActorName.value && (!incomingSenderName || incomingSenderName === typingActorName.value)) {
+            clearTypingIndicator();
+          }
+
           if (data.conversation) {
             activeConv.value = { ...activeConv.value, ...data.conversation };
           }
@@ -730,7 +999,9 @@ export function useInbox({
         if (activeConv.value?.id === data.conversation.id) {
           activeConv.value = { ...activeConv.value, ...data.conversation };
         }
-      });
+      })
+      .listen('.conversation.typing', handleIncomingTyping)
+      .listenForWhisper('typing', handleIncomingTyping);
   }
 
   function unsubscribeEcho() {
@@ -743,6 +1014,8 @@ export function useInbox({
 
   async function handleBusinessSwitched(newBiz) {
     unsubscribeEcho();
+    clearTypingIndicator();
+    lastTypingSentAt = 0;
     clearSelectedFile();
     stopAudio();
     if (searchTimer) {
@@ -788,6 +1061,7 @@ export function useInbox({
 
   onUnmounted(() => {
     unsubscribeEcho();
+    clearTypingIndicator();
     stopAudio();
     clearSelectedFile();
     if (inboxAbortController) {
@@ -840,15 +1114,19 @@ export function useInbox({
     isSummaryModalOpen,
     summaryText,
     isAssigning,
+    typingActorName,
     getPlatformCount,
     loadInbox,
     refreshConversationsSilently,
+    refreshConversations: refreshConversationsSilently,
     clearSearch,
     loadMoreConversations,
     selectConversation,
     loadOlderMessages,
     backToList,
     sendMessage,
+    retryMessage,
+    notifyTyping,
     toggleConversationAi,
     insertQuickReply,
     suggestAiReply,

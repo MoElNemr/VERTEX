@@ -1,6 +1,16 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { IonPage, onIonViewWillEnter } from '@ionic/vue';
+import { IonPage, IonRefresher, IonRefresherContent, onIonViewWillEnter } from '@ionic/vue';
+import {
+  CategoryScale,
+  Chart as ChartJS,
+  Filler,
+  LinearScale,
+  LineElement,
+  PointElement,
+  Tooltip,
+} from 'chart.js';
+import { Line } from 'vue-chartjs';
 import BaseBadge from '@/components/ui/BaseBadge.vue';
 import BaseCard from '@/components/ui/BaseCard.vue';
 import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
@@ -8,6 +18,9 @@ import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
 import { useAuthStore } from '@/stores/auth';
+import { useThemeStore } from '@/stores/theme';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 import {
   Activity,
   ArrowUpRight,
@@ -26,6 +39,7 @@ import {
 } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
+const themeStore = useThemeStore();
 
 const loading = ref(true);
 const payload = ref({
@@ -71,7 +85,6 @@ const payload = ref({
 });
 
 const activeMetric = ref('messages');
-const hoveredIndex = ref(null);
 
 const business = computed(() => payload.value.business || authStore.currentBusiness || { name: 'المتجر' });
 const stats = computed(() => payload.value.stats || {});
@@ -96,50 +109,145 @@ const avgDailyMessages = computed(() => {
   return (sum / list.length).toFixed(1);
 });
 
-const chartPoints = computed(() => {
-  const list = timeSeries.value;
-  if (!list || list.length === 0) return { path: '', area: '', points: [] };
+const metricLabels = {
+  messages: 'الرسائل',
+  conversations: 'المحادثات',
+  contacts: 'جهات الاتصال',
+};
 
-  const width = 640;
-  const height = 180;
-  const padX = 20;
-  const padY = 20;
-
+const chartData = computed(() => {
+  const list = timeSeries.value || [];
+  const isDark = themeStore.isDark;
+  const accentColor = isDark ? '#6366F1' : '#4F46E5';
+  const pointBg = isDark ? '#131722' : '#FFFFFF';
+  const labels = list.map((item) => item.short || item.date || '');
   const values = list.map((item) => {
     if (activeMetric.value === 'messages') return item.messages || 0;
     if (activeMetric.value === 'conversations') return item.conversations || 0;
     return item.contacts || 0;
   });
 
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values, 1);
-  const stepX = (width - padX * 2) / Math.max(1, list.length - 1);
+  return {
+    labels,
+    datasets: [
+      {
+        label: metricLabels[activeMetric.value] || 'الرسائل',
+        data: values,
+        borderColor: accentColor,
+        borderWidth: 2.5,
+        tension: 0.4,
+        fill: true,
+        backgroundColor: (context) => {
+          const { ctx, chartArea } = context.chart;
+          if (!chartArea) {
+            return isDark ? 'rgba(99, 102, 241, 0.22)' : 'rgba(79, 70, 229, 0.16)';
+          }
+          const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+          gradient.addColorStop(0, isDark ? 'rgba(99, 102, 241, 0.34)' : 'rgba(79, 70, 229, 0.26)');
+          gradient.addColorStop(1, isDark ? 'rgba(99, 102, 241, 0.0)' : 'rgba(79, 70, 229, 0.0)');
+          return gradient;
+        },
+        pointRadius: 3.5,
+        pointHoverRadius: 6,
+        pointBackgroundColor: pointBg,
+        pointBorderColor: accentColor,
+        pointBorderWidth: 2,
+        pointHoverBackgroundColor: accentColor,
+        pointHoverBorderColor: pointBg,
+        pointHoverBorderWidth: 2,
+      },
+    ],
+  };
+});
 
-  const pts = values.map((val, idx) => {
-    const x = padX + idx * stepX;
-    const normalized = (val - minVal) / Math.max(1, maxVal - minVal);
-    const y = height - padY - normalized * (height - padY * 2);
-    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, val, raw: list[idx] };
-  });
+const chartOptions = computed(() => {
+  const isDark = themeStore.isDark;
+  const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+  const tickColor = isDark ? '#94A3B8' : '#71717A';
+  const tooltipBg = isDark ? '#1B2030' : '#FFFFFF';
+  const tooltipBorder = isDark ? 'rgba(99, 102, 241, 0.45)' : 'rgba(79, 70, 229, 0.35)';
+  const tooltipTitleColor = isDark ? '#F8FAFC' : '#09090B';
+  const tooltipBodyColor = isDark ? '#E2E8F0' : '#52525B';
+  const metricLabel = metricLabels[activeMetric.value] || 'الرسائل';
 
-  if (pts.length === 0) return { path: '', area: '', points: [] };
-
-  let path = `M ${pts[0].x} ${pts[0].y}`;
-  for (let i = 1; i < pts.length; i++) {
-    const prev = pts[i - 1];
-    const curr = pts[i];
-    const cp1x = prev.x + (curr.x - prev.x) / 2;
-    const cp1y = prev.y;
-    const cp2x = prev.x + (curr.x - prev.x) / 2;
-    const cp2y = curr.y;
-    path += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${curr.x} ${curr.y}`;
-  }
-
-  const last = pts[pts.length - 1];
-  const first = pts[0];
-  const area = `${path} L ${last.x} ${height} L ${first.x} ${height} Z`;
-
-  return { path, area, points: pts };
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
+      mode: 'index',
+      intersect: false,
+    },
+    plugins: {
+      legend: {
+        display: false,
+      },
+      tooltip: {
+        enabled: true,
+        rtl: true,
+        textDirection: 'rtl',
+        backgroundColor: tooltipBg,
+        borderColor: tooltipBorder,
+        borderWidth: 1,
+        titleColor: tooltipTitleColor,
+        bodyColor: tooltipBodyColor,
+        padding: 10,
+        cornerRadius: 10,
+        displayColors: false,
+        titleFont: {
+          family: "'IBM Plex Sans Arabic', 'Inter', sans-serif",
+          size: 12,
+          weight: 'bold',
+        },
+        bodyFont: {
+          family: "'IBM Plex Sans Arabic', 'Inter', sans-serif",
+          size: 12,
+        },
+        callbacks: {
+          label: (ctx) => `${metricLabel}: ${Number(ctx.parsed.y ?? 0).toLocaleString('ar-EG')}`,
+        },
+      },
+    },
+    scales: {
+      x: {
+        grid: {
+          display: false,
+        },
+        border: {
+          display: false,
+        },
+        ticks: {
+          color: tickColor,
+          maxRotation: 0,
+          autoSkip: true,
+          maxTicksLimit: 7,
+          font: {
+            family: "'IBM Plex Sans Arabic', 'Inter', sans-serif",
+            size: 11,
+          },
+        },
+      },
+      y: {
+        beginAtZero: true,
+        grid: {
+          color: gridColor,
+          tickLength: 0,
+        },
+        border: {
+          display: false,
+          dash: [3, 3],
+        },
+        ticks: {
+          color: tickColor,
+          precision: 0,
+          maxTicksLimit: 5,
+          font: {
+            family: "'IBM Plex Sans Arabic', 'Inter', sans-serif",
+            size: 11,
+          },
+        },
+      },
+    },
+  };
 });
 
 const platformsList = computed(() => {
@@ -208,6 +316,14 @@ async function loadDashboard() {
   }
 }
 
+async function handleRefresh(event) {
+  try {
+    await loadDashboard();
+  } finally {
+    event?.target?.complete?.();
+  }
+}
+
 onIonViewWillEnter(() => {
   document.title = payload.value?.business?.name
     ? `لوحة التحكم والتحليلات - ${payload.value.business.name}`
@@ -222,7 +338,12 @@ onMounted(() => {
 
 <template>
   <ion-page>
-    <AppShellLayout @business-switched="loadDashboard">
+    <AppShellLayout scrollable-ion-content @business-switched="loadDashboard">
+      <template #refresher>
+        <ion-refresher slot="fixed" @ionRefresh="handleRefresh">
+          <ion-refresher-content pulling-text="اسحب للتحديث..." refreshing-spinner="crescent" />
+        </ion-refresher>
+      </template>
       <template #header>
         <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
           <div class="space-y-1">
@@ -379,7 +500,7 @@ onMounted(() => {
                 <div class="inline-flex rounded-xl bg-[var(--bg-elevated)] p-1 border border-[var(--border-subtle)] self-start sm:self-auto" role="group" aria-label="اختيار مؤشر الرسم البياني">
                   <button
                     type="button"
-                    @click="activeMetric = 'messages'; hoveredIndex = null"
+                    @click="activeMetric = 'messages'"
                     :aria-pressed="activeMetric === 'messages'"
                     class="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-sm font-semibold rounded-lg transition cursor-pointer"
                     :class="activeMetric === 'messages' ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] border border-[var(--border-subtle)] shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'"
@@ -388,7 +509,7 @@ onMounted(() => {
                   </button>
                   <button
                     type="button"
-                    @click="activeMetric = 'conversations'; hoveredIndex = null"
+                    @click="activeMetric = 'conversations'"
                     :aria-pressed="activeMetric === 'conversations'"
                     class="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-sm font-semibold rounded-lg transition cursor-pointer"
                     :class="activeMetric === 'conversations' ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] border border-[var(--border-subtle)] shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'"
@@ -397,7 +518,7 @@ onMounted(() => {
                   </button>
                   <button
                     type="button"
-                    @click="activeMetric = 'contacts'; hoveredIndex = null"
+                    @click="activeMetric = 'contacts'"
                     :aria-pressed="activeMetric === 'contacts'"
                     class="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-sm font-semibold rounded-lg transition cursor-pointer"
                     :class="activeMetric === 'contacts' ? 'bg-[var(--bg-surface)] text-[var(--accent-primary)] border border-[var(--border-subtle)] shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'"
@@ -407,69 +528,15 @@ onMounted(() => {
                 </div>
               </div>
 
-              <div class="mt-5 relative" dir="ltr">
+              <div class="mt-5 w-full h-56 relative" dir="ltr">
                 <div
-                  v-if="hoveredIndex !== null && chartPoints.points[hoveredIndex]"
-                  class="pointer-events-none absolute -top-2 z-20 -translate-x-1/2 px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--accent-primary)]/50 shadow-[var(--shadow-modal)] text-xs font-mono text-[var(--text-primary)] whitespace-nowrap"
-                  :style="{ left: `${Math.min(90, Math.max(10, (chartPoints.points[hoveredIndex].x / 640) * 100))}%` }"
+                  v-if="timeSeries.length === 0"
+                  class="w-full h-full flex items-center justify-center text-sm text-[var(--text-secondary)]"
+                  dir="rtl"
                 >
-                  <span class="text-[var(--text-secondary)]">{{ chartPoints.points[hoveredIndex].raw?.short }}: </span>
-                  <span class="font-bold text-[var(--accent-primary)]">{{ chartPoints.points[hoveredIndex].val }}</span>
+                  لا توجد بيانات زمنية متاحة حالياً.
                 </div>
-
-                <div class="w-full h-48">
-                  <svg viewBox="0 0 640 180" preserveAspectRatio="none" class="w-full h-full overflow-visible">
-                    <defs>
-                      <linearGradient id="indigoTrendGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-                        <stop offset="0%" stop-color="#6366F1" stop-opacity="0.30" />
-                        <stop offset="100%" stop-color="#6366F1" stop-opacity="0.00" />
-                      </linearGradient>
-                    </defs>
-
-                    <line x1="20" y1="30" x2="620" y2="30" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1" />
-                    <line x1="20" y1="80" x2="620" y2="80" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1" />
-                    <line x1="20" y1="130" x2="620" y2="130" stroke="var(--border-subtle)" stroke-dasharray="3 3" stroke-width="1" />
-
-                    <path v-if="chartPoints.area" :d="chartPoints.area" fill="url(#indigoTrendGradient)" />
-                    <path
-                      v-if="chartPoints.path"
-                      :d="chartPoints.path"
-                      fill="none"
-                      stroke="var(--accent-primary)"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-
-                    <g v-for="(p, i) in chartPoints.points" :key="i">
-                      <circle
-                        :cx="p.x"
-                        :cy="p.y"
-                        r="14"
-                        fill="transparent"
-                        class="cursor-pointer"
-                        @mouseenter="hoveredIndex = i"
-                        @mouseleave="hoveredIndex = null"
-                        @click="hoveredIndex = hoveredIndex === i ? null : i"
-                      />
-                      <circle
-                        :cx="p.x"
-                        :cy="p.y"
-                        :r="hoveredIndex === i ? 5.5 : 3.5"
-                        class="transition-all duration-150 pointer-events-none"
-                        :fill="hoveredIndex === i ? 'var(--accent-primary)' : 'var(--bg-surface)'"
-                        :stroke="hoveredIndex === i ? 'var(--bg-surface)' : 'var(--accent-primary)'"
-                        stroke-width="2"
-                      />
-                    </g>
-                  </svg>
-                </div>
-
-                <div class="flex justify-between text-xs font-mono text-[var(--text-muted)] mt-2 px-2">
-                  <span v-for="(item, i) in timeSeries.filter((_, idx) => idx % 2 === 0)" :key="i">
-                    {{ item.short }}
-                  </span>
-                </div>
+                <Line v-else :data="chartData" :options="chartOptions" />
               </div>
             </div>
 

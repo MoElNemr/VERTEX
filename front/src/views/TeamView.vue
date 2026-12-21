@@ -1,6 +1,11 @@
 <template>
   <ion-page>
-    <AppShellLayout>
+    <AppShellLayout scrollable-ion-content>
+      <template #refresher>
+        <ion-refresher slot="fixed" @ionRefresh="handleRefresh">
+          <ion-refresher-content pulling-text="اسحب للتحديث..." refreshing-spinner="crescent" />
+        </ion-refresher>
+      </template>
       <!-- Top Hero Section -->
       <div class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
@@ -489,7 +494,7 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted } from 'vue';
-import { IonPage, onIonViewWillEnter } from '@ionic/vue';
+import { IonPage, IonRefresher, IonRefresherContent, onIonViewWillEnter } from '@ionic/vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import InputError from '@/components/InputError.vue';
 import InputLabel from '@/components/InputLabel.vue';
@@ -566,6 +571,14 @@ const fetchTeam = async () => {
     showToast(err.response?.data?.message || 'تعذر تحميل بيانات فريق العمل.', 'error');
   } finally {
     loading.value = false;
+  }
+};
+
+const handleRefresh = async (event) => {
+  try {
+    await fetchTeam();
+  } finally {
+    event?.target?.complete?.();
   }
 };
 

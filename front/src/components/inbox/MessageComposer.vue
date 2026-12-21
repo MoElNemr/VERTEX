@@ -57,6 +57,7 @@ const props = defineProps({
 const emit = defineEmits([
   'update:modelValue',
   'send',
+  'typing',
   'clear-file',
   'insert-quick-reply',
   'suggest-ai',
@@ -179,7 +180,7 @@ const emit = defineEmits([
       <textarea
         :value="props.modelValue"
         :disabled="props.isReadOnly"
-        @input="emit('update:modelValue', $event.target.value)"
+        @input="emit('update:modelValue', $event.target.value); emit('typing')"
         @keydown.enter.exact.prevent="emit('send')"
         rows="1"
         placeholder="اكتب ردك هنا... (Enter للإرسال)"

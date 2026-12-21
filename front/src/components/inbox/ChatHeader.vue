@@ -59,6 +59,10 @@ const props = defineProps({
     type: Number,
     default: () => Date.now(),
   },
+  typingActorName: {
+    type: String,
+    default: null,
+  },
 });
 
 const emit = defineEmits([
@@ -116,19 +120,33 @@ const isMobileActionsMenuOpen = ref(false);
           {{ props.activeConv.contact?.name || props.activeConv.contact?.phone || 'محادثة نشطة' }}
         </h2>
         <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)] truncate mt-0.5">
-          <span class="shrink-0">عبر {{ getPlatformName(props.activeConv.platform) }}</span>
-          <span v-if="props.activeConv.contact?.platform_sender_id" class="hidden sm:inline" aria-hidden="true">•</span>
-          <span class="hidden sm:inline font-mono text-[var(--text-muted)] truncate max-w-[140px]" dir="ltr">{{ props.activeConv.contact?.platform_sender_id }}</span>
           <span
-            class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 border"
-            :class="
-              props.activeConv.status === 'open'
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
-            "
+            v-if="props.typingActorName"
+            class="inline-flex items-center gap-1.5 text-[var(--accent-primary)] font-semibold truncate"
+            aria-live="polite"
           >
-            {{ props.activeConv.status === 'open' ? 'مفتوحة' : 'مغلقة' }}
+            <span class="inline-flex items-center gap-0.5 shrink-0" aria-hidden="true">
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce [animation-delay:0ms]"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce [animation-delay:150ms]"></span>
+              <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce [animation-delay:300ms]"></span>
+            </span>
+            <span class="truncate">{{ props.typingActorName }} يكتب الآن...</span>
           </span>
+          <template v-else>
+            <span class="shrink-0">عبر {{ getPlatformName(props.activeConv.platform) }}</span>
+            <span v-if="props.activeConv.contact?.platform_sender_id" class="hidden sm:inline" aria-hidden="true">•</span>
+            <span class="hidden sm:inline font-mono text-[var(--text-muted)] truncate max-w-[140px]" dir="ltr">{{ props.activeConv.contact?.platform_sender_id }}</span>
+            <span
+              class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 border"
+              :class="
+                props.activeConv.status === 'open'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+              "
+            >
+              {{ props.activeConv.status === 'open' ? 'مفتوحة' : 'مغلقة' }}
+            </span>
+          </template>
         </div>
       </div>
     </div>

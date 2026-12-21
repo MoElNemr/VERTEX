@@ -20,6 +20,7 @@
     "@ionic/vue": "^8.4.0",
     "@ionic/vue-router": "^8.4.0",
     "axios": "^1.9.0",
+    "chart.js": "^4.6.3",
     "ionicons": "^7.4.0",
     "laravel-echo": "^1.17.0",
     "lucide-vue-next": "^1.0.0",
@@ -27,6 +28,7 @@
     "pusher-js": "^8.4.0",
     "qrcode": "^1.5.4",
     "vue": "^3.5.13",
+    "vue-chartjs": "^5.3.7",
     "vue-router": "^4.5.0"
   },
   "devDependencies": {

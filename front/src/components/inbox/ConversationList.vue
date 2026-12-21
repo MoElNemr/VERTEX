@@ -1,4 +1,5 @@
 <script setup>
+import { IonContent, IonRefresher, IonRefresherContent } from '@ionic/vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import {
   formatTime,
@@ -77,6 +78,7 @@ const emit = defineEmits([
   'clear-search',
   'select-conversation',
   'load-more',
+  'refresh',
 ]);
 </script>
 
@@ -196,104 +198,110 @@ const emit = defineEmits([
     </div>
 
     <!-- Conversations Scrollable List -->
-    <div class="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5">
-      <div v-if="props.loadingInbox" class="py-10 flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm gap-2.5">
-        <Loader2 class="w-6 h-6 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
-        <span>جاري تحميل المحادثات...</span>
-      </div>
+    <ion-content class="vertex-ion-content flex-1 min-h-0" style="--padding-bottom: 0px;">
+      <ion-refresher slot="fixed" @ionRefresh="emit('refresh', $event)">
+        <ion-refresher-content pulling-text="اسحب للتحديث..." refreshing-spinner="crescent" />
+      </ion-refresher>
 
-      <div v-else-if="props.conversations.length === 0" class="py-12 px-4 text-center space-y-2">
-        <MessageSquare class="w-9 h-9 mx-auto text-[var(--text-muted)]" aria-hidden="true" />
-        <p class="text-sm font-semibold text-[var(--text-primary)]">لا توجد محادثات مطابقة</p>
-        <p class="text-xs text-[var(--text-secondary)]">جرب تغيير الفلاتر أو البحث بكلمة أخرى.</p>
-      </div>
-
-      <template v-else>
-        <button
-          v-for="conv in props.conversations"
-          :key="conv.id"
-          type="button"
-          @click="emit('select-conversation', conv)"
-          class="w-full text-start p-3.5 rounded-2xl transition cursor-pointer flex items-start gap-3 border active:scale-[0.99]"
-          :class="
-            props.activeConv?.id === conv.id
-              ? 'bg-indigo-50/90 border-indigo-200 dark:bg-indigo-500/15 dark:border-indigo-500/40 shadow-xs'
-              : 'bg-transparent hover:bg-[var(--bg-elevated)] border-transparent'
-          "
-        >
-          <div class="relative shrink-0">
-            <div
-              class="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base"
-              :class="
-                props.activeConv?.id === conv.id
-                  ? 'bg-[var(--accent-primary)] text-white shadow-xs'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
-              "
-            >
-              {{ conv.contact?.name ? conv.contact.name.charAt(0).toUpperCase() : 'ع' }}
-            </div>
-            <div
-              class="absolute -bottom-1 -start-1 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ring-2 ring-[var(--bg-surface)]"
-              :class="getPlatformBadgeColor(conv.platform)"
-              :title="getPlatformName(conv.platform)"
-            >
-              {{ (conv.platform || 'w').charAt(0).toUpperCase() }}
-            </div>
-          </div>
-
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <div class="flex items-center gap-1.5 min-w-0">
-                <span class="text-sm font-bold text-[var(--text-primary)] truncate">
-                  {{ conv.contact?.name || conv.contact?.phone || 'عميل غير مسجل' }}
-                </span>
-                <span
-                  v-if="conv.assigned_agent"
-                  class="text-xs text-purple-700 bg-purple-50 border border-purple-200 dark:text-purple-200 dark:bg-purple-500/20 dark:border-purple-500/30 px-2 py-0.5 rounded-md shrink-0 truncate max-w-[90px]"
-                >
-                  {{ conv.assigned_agent.name }}
-                </span>
-              </div>
-              <span class="text-xs text-[var(--text-muted)] font-mono shrink-0 whitespace-nowrap" dir="ltr">
-                {{ formatTime(conv.last_message_at) }}
-              </span>
-            </div>
-
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-xs text-[var(--text-secondary)] truncate flex-1 min-w-0 leading-relaxed">
-                {{ conv.latest_message?.body || 'لا توجد رسائل سابقة' }}
-              </p>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <span
-                  v-if="props.hasAiAddon && (!isConvAiEnabled(conv) || isConvAiPaused(conv, props.nowTimestamp))"
-                  class="w-2.5 h-2.5 rounded-full shrink-0"
-                  :class="!isConvAiEnabled(conv) ? 'bg-slate-400 dark:bg-slate-500' : 'bg-amber-500'"
-                  :title="!isConvAiEnabled(conv) ? 'AI معطّل' : 'AI متوقف مؤقتاً (تدخل بشري)'"
-                ></span>
-                <span
-                  v-if="conv.unread_count > 0"
-                  class="h-6 min-w-[24px] px-2 rounded-full bg-[var(--accent-primary)] text-white text-xs font-bold flex items-center justify-center shadow-xs"
-                  dir="ltr"
-                >
-                  {{ conv.unread_count }}
-                </span>
-              </div>
-            </div>
-          </div>
-        </button>
-
-        <div v-if="props.convPagination.has_more" class="pt-2 pb-1">
-          <BaseButton
-            variant="secondary"
-            size="sm"
-            block
-            :loading="props.isLoadingMoreConvs"
-            @click="emit('load-more')"
-          >
-            {{ props.isLoadingMoreConvs ? 'جاري التحميل...' : 'تحميل المزيد من المحادثات' }}
-          </BaseButton>
+      <div class="p-2.5 space-y-1.5">
+        <div v-if="props.loadingInbox" class="py-10 flex flex-col items-center justify-center text-[var(--text-secondary)] text-sm gap-2.5">
+          <Loader2 class="w-6 h-6 animate-spin text-[var(--accent-primary)]" aria-hidden="true" />
+          <span>جاري تحميل المحادثات...</span>
         </div>
-      </template>
-    </div>
+
+        <div v-else-if="props.conversations.length === 0" class="py-12 px-4 text-center space-y-2">
+          <MessageSquare class="w-9 h-9 mx-auto text-[var(--text-muted)]" aria-hidden="true" />
+          <p class="text-sm font-semibold text-[var(--text-primary)]">لا توجد محادثات مطابقة</p>
+          <p class="text-xs text-[var(--text-secondary)]">جرب تغيير الفلاتر أو البحث بكلمة أخرى.</p>
+        </div>
+
+        <template v-else>
+          <button
+            v-for="conv in props.conversations"
+            :key="conv.id"
+            type="button"
+            @click="emit('select-conversation', conv)"
+            class="w-full text-start p-3.5 rounded-2xl transition cursor-pointer flex items-start gap-3 border active:scale-[0.99]"
+            :class="
+              props.activeConv?.id === conv.id
+                ? 'bg-indigo-50/90 border-indigo-200 dark:bg-indigo-500/15 dark:border-indigo-500/40 shadow-xs'
+                : 'bg-transparent hover:bg-[var(--bg-elevated)] border-transparent'
+            "
+          >
+            <div class="relative shrink-0">
+              <div
+                class="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base"
+                :class="
+                  props.activeConv?.id === conv.id
+                    ? 'bg-[var(--accent-primary)] text-white shadow-xs'
+                    : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)]'
+                "
+              >
+                {{ conv.contact?.name ? conv.contact.name.charAt(0).toUpperCase() : 'ع' }}
+              </div>
+              <div
+                class="absolute -bottom-1 -start-1 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xs ring-2 ring-[var(--bg-surface)]"
+                :class="getPlatformBadgeColor(conv.platform)"
+                :title="getPlatformName(conv.platform)"
+              >
+                {{ (conv.platform || 'w').charAt(0).toUpperCase() }}
+              </div>
+            </div>
+
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-sm font-bold text-[var(--text-primary)] truncate">
+                    {{ conv.contact?.name || conv.contact?.phone || 'عميل غير مسجل' }}
+                  </span>
+                  <span
+                    v-if="conv.assigned_agent"
+                    class="text-xs text-purple-700 bg-purple-50 border border-purple-200 dark:text-purple-200 dark:bg-purple-500/20 dark:border-purple-500/30 px-2 py-0.5 rounded-md shrink-0 truncate max-w-[90px]"
+                  >
+                    {{ conv.assigned_agent.name }}
+                  </span>
+                </div>
+                <span class="text-xs text-[var(--text-muted)] font-mono shrink-0 whitespace-nowrap" dir="ltr">
+                  {{ formatTime(conv.last_message_at) }}
+                </span>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs text-[var(--text-secondary)] truncate flex-1 min-w-0 leading-relaxed">
+                  {{ conv.latest_message?.body || 'لا توجد رسائل سابقة' }}
+                </p>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span
+                    v-if="props.hasAiAddon && (!isConvAiEnabled(conv) || isConvAiPaused(conv, props.nowTimestamp))"
+                    class="w-2.5 h-2.5 rounded-full shrink-0"
+                    :class="!isConvAiEnabled(conv) ? 'bg-slate-400 dark:bg-slate-500' : 'bg-amber-500'"
+                    :title="!isConvAiEnabled(conv) ? 'AI معطّل' : 'AI متوقف مؤقتاً (تدخل بشري)'"
+                  ></span>
+                  <span
+                    v-if="conv.unread_count > 0"
+                    class="h-6 min-w-[24px] px-2 rounded-full bg-[var(--accent-primary)] text-white text-xs font-bold flex items-center justify-center shadow-xs"
+                    dir="ltr"
+                  >
+                    {{ conv.unread_count }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </button>
+
+          <div v-if="props.convPagination.has_more" class="pt-2 pb-1">
+            <BaseButton
+              variant="secondary"
+              size="sm"
+              block
+              :loading="props.isLoadingMoreConvs"
+              @click="emit('load-more')"
+            >
+              {{ props.isLoadingMoreConvs ? 'جاري التحميل...' : 'تحميل المزيد من المحادثات' }}
+            </BaseButton>
+          </div>
+        </template>
+      </div>
+    </ion-content>
   </aside>
 </template>

@@ -70,13 +70,17 @@ const {
   isSummaryModalOpen,
   summaryText,
   isAssigning,
+  typingActorName,
   getPlatformCount,
+  refreshConversations,
   clearSearch,
   loadMoreConversations,
   selectConversation,
   loadOlderMessages,
   backToList,
   sendMessage,
+  retryMessage,
+  notifyTyping,
   toggleConversationAi,
   insertQuickReply,
   suggestAiReply,
@@ -100,6 +104,14 @@ function openImageModal(url) {
 
 function closeImageModal() {
   activeImageModalUrl.value = null;
+}
+
+async function handleRefresh(event) {
+  try {
+    await refreshConversations();
+  } finally {
+    event?.target?.complete?.();
+  }
 }
 
 onIonViewWillEnter(() => {
@@ -129,6 +141,7 @@ onIonViewWillEnter(() => {
           @clear-search="clearSearch"
           @select-conversation="selectConversation"
           @load-more="loadMoreConversations"
+          @refresh="handleRefresh"
         />
 
         <!-- ACTIVE CHAT COLUMN -->
@@ -157,6 +170,7 @@ onIonViewWillEnter(() => {
               :team-members="teamMembers"
               :other-businesses="otherBusinesses"
               :now-timestamp="nowTimestamp"
+              :typing-actor-name="typingActorName"
               @back-to-list="backToList"
               @show-conv-list="isConvListHidden = false"
               @toggle-conv-list="isConvListHidden = !isConvListHidden"
@@ -198,10 +212,25 @@ onIonViewWillEnter(() => {
                 :current-playing-audio-id="currentPlayingAudioId"
                 :audio-progress="audioProgress"
                 :current-audio-time="currentAudioTime"
+                :is-read-only="isReadOnly"
                 @open-image="openImageModal"
                 @toggle-audio="({ id, url }) => togglePlayAudio(id, url)"
                 @open-document="openExternalUrl"
+                @retry-message="retryMessage"
               />
+            </div>
+
+            <div
+              v-if="typingActorName"
+              class="shrink-0 px-4 py-1.5 bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs font-semibold text-[var(--accent-primary)]"
+              aria-live="polite"
+            >
+              <span class="inline-flex items-center gap-1" aria-hidden="true">
+                <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce [animation-delay:0ms]"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce [animation-delay:150ms]"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-primary)] animate-bounce [animation-delay:300ms]"></span>
+              </span>
+              <span>{{ typingActorName }} يكتب الآن...</span>
             </div>
 
             <MessageComposer
@@ -216,6 +245,7 @@ onIonViewWillEnter(() => {
               :set-attachment-input="setAttachmentInput"
               :set-camera-fallback-input="setCameraFallbackInput"
               @send="sendMessage"
+              @typing="notifyTyping"
               @clear-file="clearSelectedFile"
               @insert-quick-reply="insertQuickReply"
               @suggest-ai="suggestAiReply"

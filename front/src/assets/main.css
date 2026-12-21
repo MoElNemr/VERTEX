@@ -176,6 +176,18 @@ ion-content {
   --color: var(--text-primary);
 }
 
+ion-content.vertex-ion-content {
+  --background: transparent;
+  --color: var(--text-primary);
+  --padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  ion-content.vertex-ion-content {
+    --padding-bottom: 0px;
+  }
+}
+
 ion-menu {
   --background: var(--bg-surface);
   --width: 272px;

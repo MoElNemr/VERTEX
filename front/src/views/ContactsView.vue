@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { IonPage, onIonViewWillEnter } from '@ionic/vue';
+import { IonPage, IonRefresher, IonRefresherContent, onIonViewWillEnter } from '@ionic/vue';
 import InputError from '@/components/InputError.vue';
 import InputLabel from '@/components/InputLabel.vue';
 import TextInput from '@/components/TextInput.vue';
@@ -109,6 +109,14 @@ async function loadContacts(pageNum = 1) {
     showToast(err?.response?.data?.message || 'تعذر تحميل جهات الاتصال.', 'error');
   } finally {
     loading.value = false;
+  }
+}
+
+async function handleRefresh(event) {
+  try {
+    await loadContacts(1);
+  } finally {
+    event?.target?.complete?.();
   }
 }
 
@@ -304,7 +312,12 @@ onUnmounted(() => {
 
 <template>
   <ion-page>
-    <AppShellLayout @business-switched="loadContacts(1)">
+    <AppShellLayout scrollable-ion-content @business-switched="loadContacts(1)">
+      <template #refresher>
+        <ion-refresher slot="fixed" @ionRefresh="handleRefresh">
+          <ion-refresher-content pulling-text="اسحب للتحديث..." refreshing-spinner="crescent" />
+        </ion-refresher>
+      </template>
       <template #header>
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div class="flex items-center gap-3.5 min-w-0">

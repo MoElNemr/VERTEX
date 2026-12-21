@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { IonContent } from '@ionic/vue';
 import { useAuthStore } from '@/stores/auth';
 import { useBusinessStore } from '@/stores/business';
 import { showToast } from '@/services/notifications';
@@ -30,6 +31,10 @@ import {
 
 defineProps({
   fullHeight: {
+    type: Boolean,
+    default: false,
+  },
+  scrollableIonContent: {
     type: Boolean,
     default: false,
   },
@@ -607,10 +612,16 @@ async function handleLogout() {
         :class="
           fullHeight
             ? 'overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0'
-            : 'overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+            : scrollableIonContent
+              ? 'overflow-hidden'
+              : 'overflow-y-auto pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
         "
       >
-        <slot />
+        <ion-content v-if="!fullHeight && scrollableIonContent" class="vertex-ion-content flex-1 min-h-0">
+          <slot name="refresher" />
+          <slot />
+        </ion-content>
+        <slot v-else />
       </main>
     </div>
 

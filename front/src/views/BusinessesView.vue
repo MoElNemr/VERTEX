@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue';
-import { IonPage, onIonViewWillEnter } from '@ionic/vue';
+import { IonPage, IonRefresher, IonRefresherContent, onIonViewWillEnter } from '@ionic/vue';
 import InputError from '@/components/InputError.vue';
 import InputLabel from '@/components/InputLabel.vue';
 import TextInput from '@/components/TextInput.vue';
@@ -57,6 +57,14 @@ async function loadBusinesses() {
   }
 }
 
+async function handleRefresh(event) {
+  try {
+    await loadBusinesses();
+  } finally {
+    event?.target?.complete?.();
+  }
+}
+
 async function createBusiness() {
   processing.value = true;
   errors.value = {};
@@ -102,7 +110,12 @@ onMounted(() => {
 
 <template>
   <ion-page>
-    <AppShellLayout @business-switched="loadBusinesses">
+    <AppShellLayout scrollable-ion-content @business-switched="loadBusinesses">
+      <template #refresher>
+        <ion-refresher slot="fixed" @ionRefresh="handleRefresh">
+          <ion-refresher-content pulling-text="اسحب للتحديث..." refreshing-spinner="crescent" />
+        </ion-refresher>
+      </template>
       <div class="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 backdrop-blur-md">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-6">
