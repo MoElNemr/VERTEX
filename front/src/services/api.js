@@ -44,9 +44,12 @@ api.interceptors.response.use(
     const status = error?.response?.status;
     const code = error?.response?.data?.code;
     const message = error?.response?.data?.message || error?.response?.data?.error;
+    const requestUrl = String(error?.config?.url || '');
 
-    if (status === 401 && code === 'UNAUTHENTICATED') {
-      handlers.onUnauthorized?.();
+    if (status === 401) {
+      if (!requestUrl.includes('/auth/logout')) {
+        handlers.onUnauthorized?.();
+      }
     } else if (status === 402 || code === 'SUBSCRIPTION_READ_ONLY') {
       handlers.onReadOnly?.();
       if (message) {
