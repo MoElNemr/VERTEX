@@ -19,7 +19,7 @@ class AiService
 
     public function __construct()
     {
-        $this->apiUrl = (string) (config('services.groq.url') ?: env('GROQ_API_URL', 'https://api.groq.com/openai/v1'));
+        $this->apiUrl = (string) (config('services.groq.url') ?: 'https://api.groq.com/openai/v1');
     }
 
     /**
@@ -274,7 +274,7 @@ class AiService
             return null;
         }
 
-        $resolvedKey = trim((string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key') ?: env('GROQ_API_KEY', '')));
+        $resolvedKey = trim((string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key', '')));
         if ($resolvedKey === '') {
             Log::warning('AI request blocked: No GROQ API key configured in Super Admin settings.');
 

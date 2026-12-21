@@ -56,10 +56,17 @@ return [
     ],
 
     'fawry' => [
+        'env_mode' => env('FAWRY_MODE'),
         'mode' => env('FAWRY_MODE', env('APP_ENV') === 'production' ? 'live' : 'sandbox'),
         'merchant_code' => env('FAWRY_MERCHANT_CODE', '1014316'),
         'security_key' => env('FAWRY_SECURITY_KEY'),
         'merchant_wallet' => env('FAWRY_MERCHANT_WALLET', ''),
+    ],
+
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect_uri' => env('GOOGLE_REDIRECT_URI'),
     ],
 
     'meta' => [

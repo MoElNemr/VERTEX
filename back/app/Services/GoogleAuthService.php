@@ -16,21 +16,17 @@ class GoogleAuthService
 
     public function getClientId(): ?string
     {
-        return SystemSetting::get('google_client_id')
-            ?: config('services.google.client_id')
-            ?: env('GOOGLE_CLIENT_ID');
+        return SystemSetting::get('google_client_id') ?: config('services.google.client_id');
     }
 
     public function getClientSecret(): ?string
     {
-        return SystemSetting::get('google_client_secret')
-            ?: config('services.google.client_secret')
-            ?: env('GOOGLE_CLIENT_SECRET');
+        return SystemSetting::get('google_client_secret') ?: config('services.google.client_secret');
     }
 
     public function getRedirectUri(): string
     {
-        return url('/auth/google/callback');
+        return (string) (config('services.google.redirect_uri') ?: url('/auth/google/callback'));
     }
 
     public function isEnabled(): bool

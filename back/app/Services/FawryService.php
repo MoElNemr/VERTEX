@@ -20,7 +20,7 @@ class FawryService
      */
     public function getConfig(): array
     {
-        $envRawMode = env('FAWRY_MODE');
+        $envRawMode = config('services.fawry.env_mode');
         $configMode = config('services.fawry.mode');
         $settingMode = SystemSetting::get('fawry_mode');
         $defaultMode = app()->environment('production') ? 'live' : 'sandbox';
