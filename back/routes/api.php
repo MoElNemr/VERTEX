@@ -107,6 +107,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         Route::middleware('writable_subscription')->group(function (): void {
             Route::post('/inbox/{conversation}/messages', [InboxController::class, 'sendMessage'])->name('inbox.send');
+            Route::post('/inbox/{conversation}/messages/{message}/retry', [InboxController::class, 'retryMessage'])->name('inbox.retry');
+            Route::post('/inbox/{conversation}/typing', [InboxController::class, 'typing'])->name('inbox.typing');
             Route::patch('/inbox/{conversation}/ai-toggle', [InboxController::class, 'toggleAi'])->name('inbox.ai-toggle');
             Route::post('/inbox/{conversation}/ai-suggest', [InboxController::class, 'suggestReply'])->name('inbox.ai-suggest');
             Route::post('/inbox/{conversation}/summarize', [InboxController::class, 'summarize'])->name('inbox.summarize');

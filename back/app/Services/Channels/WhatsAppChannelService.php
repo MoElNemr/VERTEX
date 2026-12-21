@@ -208,7 +208,8 @@ class WhatsAppChannelService implements ChannelServiceInterface
         $mediaPayload = is_array($data['media'] ?? null) ? $data['media'] : null;
         $rawType = strtolower((string) ($mediaPayload['type'] ?? $data['type'] ?? $data['message_type'] ?? $data['messageType'] ?? ''));
         $mediaUrl = $data['media_url'] ?? $data['mediaUrl'] ?? $data['url'] ?? null;
-        $hasMedia = $mediaPayload !== null || ! empty($mediaUrl) || in_array($rawType, ['image', 'audio', 'voice', 'ptt', 'video', 'document'], true);
+        $mediaRef = $mediaPayload['media_ref'] ?? $data['media_ref'] ?? null;
+        $hasMedia = $mediaPayload !== null || ! empty($mediaRef) || ! empty($mediaUrl) || in_array($rawType, ['image', 'audio', 'voice', 'ptt', 'video', 'document'], true);
         $msgType = 'text';
 
         if ($hasMedia) {
@@ -307,7 +308,9 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 $senderType = $isFromMe ? 'agent' : 'contact';
 
                 $storedMedia = null;
-                if ($mediaPayload !== null && ! empty($mediaPayload['base64'])) {
+                if (! empty($mediaRef)) {
+                    $storedMedia = $mediaStorage->resolveStagedMedia((string) $mediaRef, $biz->id, $business->id);
+                } elseif ($mediaPayload !== null && ! empty($mediaPayload['base64'])) {
                     $storedMedia = $mediaStorage->storeFromBase64(
                         (string) $mediaPayload['base64'],
                         (string) ($mediaPayload['mimetype'] ?? 'application/octet-stream'),

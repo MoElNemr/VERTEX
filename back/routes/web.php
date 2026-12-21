@@ -48,6 +48,7 @@ Route::post('/webhooks/meta', [MetaWebhookController::class, 'handleGlobal'])->n
 Route::get('/webhooks/meta/{business}', [MetaWebhookController::class, 'verify'])->name('webhooks.meta.verify');
 Route::post('/webhooks/meta/{business}', [MetaWebhookController::class, 'handle'])->name('webhooks.meta');
 Route::post('/webhooks/whatsapp/{business}', [WhatsAppWebhookController::class, 'handle'])->name('webhooks.whatsapp');
+Route::post('/webhooks/whatsapp/{business}/media', [WhatsAppWebhookController::class, 'ingestMedia'])->name('webhooks.whatsapp.media');
 Route::post('/webhooks/tiktok', [TikTokWebhookController::class, 'handle'])->name('webhooks.tiktok');
 Route::post('/webhooks/tiktok/{business}', [TikTokWebhookController::class, 'handle'])->name('webhooks.tiktok.business');
 

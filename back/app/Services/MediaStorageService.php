@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -208,20 +209,40 @@ class MediaStorageService
             return null;
         }
 
+        return $this->storeFromBinary($binary, $mime, $businessId, $filename);
+    }
+
+    /**
+     * Store raw binary media on the private local disk with a 3-day TTL.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function storeFromBinary(string $binary, string $mime, int $businessId, ?string $filename = null): ?array
+    {
+        if ($binary === '') {
+            return null;
+        }
+
         $size = strlen($binary);
         if ($size > self::MAX_BYTES) {
-            Log::warning('Base64 media exceeds 15MB limit.', ['business_id' => $businessId, 'size' => $size]);
+            Log::warning('Binary media exceeds 15MB limit.', ['business_id' => $businessId, 'size' => $size]);
 
             return null;
         }
 
         $normalizedMime = $this->normalizeMime($mime);
         if ($normalizedMime === '' || $normalizedMime === 'application/octet-stream') {
-            $normalizedMime = $this->detectMimeFromBuffer($binary);
+            $detected = $this->detectMimeFromBuffer($binary);
+            if ($detected !== '' && $detected !== 'application/octet-stream') {
+                $normalizedMime = $detected;
+            } elseif ($filename !== null && str_contains($filename, '.')) {
+                $extGuess = strtolower((string) pathinfo($filename, PATHINFO_EXTENSION));
+                $normalizedMime = self::EXTENSION_MIME_MAP[$extGuess] ?? $normalizedMime;
+            }
         }
 
         if (! $this->isAllowedMime($normalizedMime)) {
-            Log::warning('Base64 media rejected due to unsupported MIME type.', [
+            Log::warning('Binary media rejected due to unsupported MIME type.', [
                 'business_id' => $businessId,
                 'mime' => $normalizedMime,
             ]);
@@ -243,6 +264,57 @@ class MediaStorageService
             'file_name' => $this->sanitizeFilename($filename ?: "media.{$ext}", $ext),
             'expires_at' => now()->addDays(self::RETENTION_DAYS),
         ];
+    }
+
+    /**
+     * Stage inbound media metadata in cache so webhook queues avoid large base64 payloads.
+     *
+     * @param  array<string, mixed>  $storedMedia
+     */
+    public function stageInboundMedia(array $storedMedia, int $businessId): string
+    {
+        $mediaRef = Str::uuid()->toString();
+        Cache::put("wa_staged_media:{$businessId}:{$mediaRef}", $storedMedia, now()->addHour());
+
+        return $mediaRef;
+    }
+
+    /**
+     * Resolve staged inbound media by reference without deleting it (safe for retries and multi-store sync).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function resolveStagedMedia(string $mediaRef, int $targetBusinessId, ?int $sourceBusinessId = null): ?array
+    {
+        $lookupBusinessId = $sourceBusinessId ?? $targetBusinessId;
+        $stored = Cache::get("wa_staged_media:{$lookupBusinessId}:{$mediaRef}");
+
+        if (! is_array($stored) || empty($stored['file_path'])) {
+            return null;
+        }
+
+        $disk = (string) ($stored['disk'] ?? 'local');
+        $filePath = (string) $stored['file_path'];
+
+        if (! Storage::disk($disk)->exists($filePath)) {
+            return null;
+        }
+
+        if ($targetBusinessId !== $lookupBusinessId) {
+            $ext = $this->resolveExtension(
+                (string) ($stored['mime_type'] ?? ''),
+                (string) ($stored['file_name'] ?? $filePath)
+            );
+            $targetPath = $this->buildStoragePath($targetBusinessId, $ext);
+
+            if (! Storage::disk($disk)->copy($filePath, $targetPath)) {
+                return null;
+            }
+
+            $stored['file_path'] = $targetPath;
+        }
+
+        return $stored;
     }
 
     /**

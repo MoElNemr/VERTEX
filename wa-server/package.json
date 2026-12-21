@@ -10,6 +10,7 @@
     "@whiskeysockets/baileys": "^6.7.18",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
     "pino": "^9.6.0",
     "qrcode": "^1.5.4"
   }

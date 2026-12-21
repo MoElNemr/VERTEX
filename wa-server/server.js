@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 // Load environment variables BEFORE configuring CORS, ports, or API keys
 if (typeof process.loadEnvFile === 'function') {
@@ -17,6 +18,7 @@ if (typeof process.loadEnvFile === 'function') {
 
 const express = require('express');
 const cors = require('cors');
+const rateLimit = require('express-rate-limit');
 const pino = require('pino');
 const qrcode = require('qrcode');
 const {
@@ -151,16 +153,40 @@ function unwrapMessageContent(rawMessage) {
     return current;
 }
 
+const API_KEY_HASH = crypto.createHash('sha256').update(API_KEY).digest();
+
 /**
- * Middleware: Verify x-api-key
+ * Middleware: Verify x-api-key via constant-time SHA-256 digest comparison
  */
 const authenticate = (req, res, next) => {
-    const providedKey = req.headers['x-api-key'] || req.headers['authorization']?.replace(/^Bearer\s+/, '');
-    if (!providedKey || providedKey !== API_KEY) {
+    const rawHeader = req.headers['x-api-key'] || req.headers['authorization']?.replace(/^Bearer\s+/i, '');
+    const providedKey = typeof rawHeader === 'string' ? rawHeader : '';
+    if (!providedKey) {
+        return res.status(401).json({ error: 'Unauthorized: Invalid or missing API key' });
+    }
+    const providedHash = crypto.createHash('sha256').update(providedKey).digest();
+    if (!crypto.timingSafeEqual(providedHash, API_KEY_HASH)) {
         return res.status(401).json({ error: 'Unauthorized: Invalid or missing API key' });
     }
     next();
 };
+
+const sessionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => /^\/[^/]+\/messages$/.test(req.path),
+});
+
+const messagingLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+app.use('/api/sessions', sessionLimiter);
 
 /**
  * Debounced In-Memory + Single-File Atomic JSON Auth State
@@ -253,6 +279,73 @@ function useDebouncedAuthState(sessionId) {
             scheduleSave();
         },
     };
+}
+
+/**
+ * Upload decrypted inbound media bytes to Laravel staging endpoint to avoid base64 queue payloads
+ */
+async function uploadInboundMedia(businessId, buffer, mimetype, filename) {
+    if (!businessId || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+        return null;
+    }
+
+    const url = `${LARAVEL_WEBHOOK_URL.replace(/\/$/, '')}/webhooks/whatsapp/${businessId}/media`;
+
+    for (let attempt = 0; attempt <= WEBHOOK_RETRY_DELAYS_MS.length; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/octet-stream',
+                    'x-api-key': API_KEY,
+                    'x-media-mime': mimetype || 'application/octet-stream',
+                    'x-file-name': encodeURIComponent(filename || ''),
+                },
+                body: buffer,
+                signal: controller.signal,
+            });
+            clearTimeout(timeoutId);
+
+            if (response.ok) {
+                return await response.json();
+            }
+
+            const errText = await response.text().catch(() => '');
+            const retryable = response.status >= 500 || response.status === 429;
+            console.error(JSON.stringify({
+                level: 'error',
+                component: 'uploadInboundMedia',
+                businessId,
+                attempt: attempt + 1,
+                status: response.status,
+                body: errText.slice(0, 300),
+            }));
+
+            if (!retryable || attempt === WEBHOOK_RETRY_DELAYS_MS.length) {
+                return null;
+            }
+        } catch (err) {
+            clearTimeout(timeoutId);
+            console.error(JSON.stringify({
+                level: 'error',
+                component: 'uploadInboundMedia',
+                businessId,
+                attempt: attempt + 1,
+                error: err?.message || String(err),
+            }));
+
+            if (attempt === WEBHOOK_RETRY_DELAYS_MS.length) {
+                return null;
+            }
+        }
+
+        const delayMs = WEBHOOK_RETRY_DELAYS_MS[attempt];
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+
+    return null;
 }
 
 /**
@@ -537,12 +630,30 @@ async function createSession(sessionId, businessId = null) {
                                 }
                             );
                             if (Buffer.isBuffer(buffer) && buffer.length > 0 && buffer.length <= MAX_MEDIA_BYTES) {
-                                media = {
-                                    type: mediaType,
-                                    mimetype: mediaNode.mimetype || inferMimeType(mediaType, mediaNode.fileName),
-                                    filename: mediaNode.fileName || null,
-                                    base64: buffer.toString('base64'),
-                                };
+                                const mimetype = mediaNode.mimetype || inferMimeType(mediaType, mediaNode.fileName);
+                                const filename = mediaNode.fileName || null;
+                                const uploaded = await uploadInboundMedia(
+                                    sessionObj.businessId,
+                                    buffer,
+                                    mimetype,
+                                    filename || ''
+                                );
+                                if (uploaded?.media_ref) {
+                                    media = {
+                                        type: mediaType,
+                                        mimetype,
+                                        filename,
+                                        media_ref: uploaded.media_ref,
+                                    };
+                                } else {
+                                    console.error(JSON.stringify({
+                                        level: 'error',
+                                        component: 'inboundMedia',
+                                        sessionId: cleanSessionId,
+                                        messageId: msg.key.id,
+                                        error: 'Media upload failed; omitting base64 payload from webhook',
+                                    }));
+                                }
                             } else if (Buffer.isBuffer(buffer) && buffer.length > MAX_MEDIA_BYTES) {
                                 console.error(JSON.stringify({
                                     level: 'warn',
@@ -818,7 +929,7 @@ app.get('/api/sessions/:sessionId', authenticate, (req, res) => {
 /**
  * Send WhatsApp Message (Text or Media) via Per-Session Serial Queue with Human Typing Simulation
  */
-app.post('/api/sessions/:sessionId/messages', authenticate, async (req, res) => {
+app.post('/api/sessions/:sessionId/messages', messagingLimiter, authenticate, async (req, res) => {
     const { sessionId } = req.params;
     const { to, text, media_url: mediaUrl, media_type: mediaType, caption, filename, mimetype } = req.body;
 

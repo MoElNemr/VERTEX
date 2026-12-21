@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Events\ConversationTyping;
 use App\Events\ConversationUpdated;
 use App\Events\MessageSent;
 use App\Http\Controllers\Controller;
@@ -10,6 +11,7 @@ use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\Message;
 use App\Models\QuickReply;
 use App\Models\TeamMember;
 use App\Services\AiService;
@@ -19,6 +21,7 @@ use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
@@ -227,6 +230,86 @@ class InboxController extends Controller
                 'conversation' => $conversation->fresh(['contact', 'assignedAgent:id,name,role']),
             ],
             'message' => 'تم إرسال الرسالة بنجاح.',
+        ]);
+    }
+
+    /**
+     * Retry dispatching a failed outbound message.
+     */
+    public function retryMessage(
+        Request $request,
+        Conversation $conversation,
+        Message $message,
+        MessageQuotaService $quotaService
+    ): JsonResponse {
+        $this->authorizeActor('reply', $conversation, $request);
+
+        if ((int) $message->conversation_id !== (int) $conversation->id) {
+            abort(404);
+        }
+
+        if ($message->status !== 'failed') {
+            return response()->json([
+                'message' => 'يمكن إعادة إرسال الرسائل الفاشلة فقط.',
+            ], 422);
+        }
+
+        $business = $conversation->business;
+        $owner = $business?->user;
+        if ($owner && ! $quotaService->canSendRegular($owner, 1)) {
+            return response()->json([
+                'message' => 'كوتة الرسائل الاعتيادية نفدت. يرجى ترقية الباقة.',
+                'code' => 'SUBSCRIPTION_READ_ONLY',
+            ], 402);
+        }
+
+        $message->update([
+            'status' => 'pending',
+            'metadata' => Arr::except($message->metadata ?? [], ['error']),
+        ]);
+
+        SendOutboundMessageJob::dispatch($conversation->id, $message->id);
+
+        $message->refresh()->load(['senderAgent:id,name', 'attachments']);
+
+        return response()->json([
+            'data' => [
+                'message' => $message,
+                'conversation' => $conversation->fresh(['contact', 'assignedAgent:id,name,role']),
+            ],
+            'message' => 'تمت إعادة محاولة إرسال الرسالة.',
+        ]);
+    }
+
+    /**
+     * Broadcast an agent typing indicator to other participants in the conversation.
+     */
+    public function typing(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorizeActor('view', $conversation, $request);
+
+        $validated = $request->validate([
+            'is_typing' => ['sometimes', 'boolean'],
+        ]);
+
+        $isTyping = array_key_exists('is_typing', $validated) ? (bool) $validated['is_typing'] : true;
+        $actor = $this->resolveActor($request);
+        $actorType = $actor instanceof TeamMember ? 'team_member' : 'user';
+
+        try {
+            broadcast(new ConversationTyping(
+                $conversation,
+                (int) $actor->id,
+                $actorType,
+                (string) $actor->name,
+                $isTyping
+            ))->toOthers();
+        } catch (\Throwable $e) {
+            Log::warning('Broadcast failed in Api\V1\InboxController::typing: '.$e->getMessage());
+        }
+
+        return response()->json([
+            'status' => 'ok',
         ]);
     }
 
