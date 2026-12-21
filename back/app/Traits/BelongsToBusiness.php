@@ -38,6 +38,6 @@ trait BelongsToBusiness
      */
     public function resolveRouteBinding($value, $field = null)
     {
-        return $this->withoutGlobalScopes()->where($field ?? $this->getRouteKeyName(), $value)->firstOrFail();
+        return $this->withoutGlobalScope('business')->where($field ?? $this->getRouteKeyName(), $value)->firstOrFail();
     }
 }

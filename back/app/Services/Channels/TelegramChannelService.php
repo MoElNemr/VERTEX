@@ -12,6 +12,7 @@ use App\Models\TelegramAccount;
 use App\Services\Channels\Concerns\HandlesAiAutoReply;
 use App\Services\ConversationRoutingService;
 use App\Services\MediaStorageService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -171,6 +172,10 @@ class TelegramChannelService implements ChannelServiceInterface
             'name' => $name,
         ]);
 
+        if ($contact->trashed()) {
+            $contact->restore();
+        }
+
         $conversation = Conversation::withoutGlobalScopes()->firstOrCreate([
             'business_id' => $business->id,
             'contact_id' => $contact->id,
@@ -181,9 +186,14 @@ class TelegramChannelService implements ChannelServiceInterface
             'last_message_at' => now(),
         ]);
 
-        if ($telegramMsgId !== '') {
+        if ($conversation->trashed()) {
+            $conversation->restore();
+        }
+
+        $normalizedMsgId = $telegramMsgId !== '' ? $telegramMsgId : null;
+        if ($normalizedMsgId !== null) {
             $existingMessage = Message::where('conversation_id', $conversation->id)
-                ->where('platform_message_id', $telegramMsgId)
+                ->where('platform_message_id', $normalizedMsgId)
                 ->first();
             if ($existingMessage) {
                 return [
@@ -194,18 +204,33 @@ class TelegramChannelService implements ChannelServiceInterface
         }
 
         // Never store Telegram download URLs containing bot_token in metadata or attachments
-        $message = Message::create([
-            'conversation_id' => $conversation->id,
-            'sender_type' => 'contact',
-            'platform_message_id' => $telegramMsgId,
-            'type' => $msgType,
-            'body' => $text,
-            'status' => 'delivered',
-            'metadata' => [
-                'telegram_update_id' => $data['update_id'] ?? null,
-                'raw_payload' => $telegramMessage,
-            ],
-        ]);
+        try {
+            $message = Message::create([
+                'conversation_id' => $conversation->id,
+                'sender_type' => 'contact',
+                'platform_message_id' => $normalizedMsgId,
+                'type' => $msgType,
+                'body' => $text,
+                'status' => 'delivered',
+                'metadata' => [
+                    'telegram_update_id' => $data['update_id'] ?? null,
+                    'raw_payload' => $telegramMessage,
+                ],
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            if ($normalizedMsgId === null) {
+                throw $e;
+            }
+
+            $existingMessage = Message::where('conversation_id', $conversation->id)
+                ->where('platform_message_id', $normalizedMsgId)
+                ->firstOrFail();
+
+            return [
+                'status' => 'duplicate',
+                'message_id' => $existingMessage->id,
+            ];
+        }
 
         if ($storedMedia !== null) {
             $message->attachments()->create([

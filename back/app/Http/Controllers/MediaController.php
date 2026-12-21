@@ -22,7 +22,7 @@ class MediaController extends Controller
             abort(404);
         }
 
-        $conversation = Conversation::withoutGlobalScopes()
+        $conversation = Conversation::withoutGlobalScope('business')
             ->with('business')
             ->find($conversationId);
 

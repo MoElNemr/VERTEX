@@ -16,6 +16,7 @@ use App\Services\MediaStorageService;
 use App\Services\TikTokOAuthService;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -283,6 +284,10 @@ class TikTokChannelService implements ChannelServiceInterface
             ]
         );
 
+        if ($contact->trashed()) {
+            $contact->restore();
+        }
+
         // 2. Resolve Conversation
         $conversation = Conversation::withoutGlobalScopes()->firstOrCreate(
             [
@@ -296,16 +301,23 @@ class TikTokChannelService implements ChannelServiceInterface
             ]
         );
 
-        // 3. Deduplication Check
-        $exists = Message::where('conversation_id', $conversation->id)
-            ->where('platform_message_id', $extMsgId)
-            ->exists();
+        if ($conversation->trashed()) {
+            $conversation->restore();
+        }
 
-        if ($exists) {
-            return [
-                'status' => 'ignored',
-                'message' => 'Duplicate TikTok message ignored: '.$extMsgId,
-            ];
+        // 3. Deduplication Check
+        $normalizedExtMsgId = (string) $extMsgId !== '' ? (string) $extMsgId : null;
+        if ($normalizedExtMsgId !== null) {
+            $exists = Message::where('conversation_id', $conversation->id)
+                ->where('platform_message_id', $normalizedExtMsgId)
+                ->exists();
+
+            if ($exists) {
+                return [
+                    'status' => 'ignored',
+                    'message' => 'Duplicate TikTok message ignored: '.$normalizedExtMsgId,
+                ];
+            }
         }
 
         // 4. Create Inbound Message & download remote media to private 3-day storage
@@ -346,16 +358,31 @@ class TikTokChannelService implements ChannelServiceInterface
             };
         }
 
-        $inboundMessage = $conversation->messages()->create([
-            'sender_type' => 'contact',
-            'body' => $text,
-            'type' => $msgType,
-            'status' => 'delivered',
-            'platform_message_id' => $extMsgId,
-            'metadata' => [
-                'raw_payload' => $data,
-            ],
-        ]);
+        try {
+            $inboundMessage = $conversation->messages()->create([
+                'sender_type' => 'contact',
+                'body' => $text,
+                'type' => $msgType,
+                'status' => 'delivered',
+                'platform_message_id' => $normalizedExtMsgId,
+                'metadata' => [
+                    'raw_payload' => $data,
+                ],
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            if ($normalizedExtMsgId === null) {
+                throw $e;
+            }
+
+            Message::where('conversation_id', $conversation->id)
+                ->where('platform_message_id', $normalizedExtMsgId)
+                ->firstOrFail();
+
+            return [
+                'status' => 'ignored',
+                'message' => 'Duplicate TikTok message ignored: '.$normalizedExtMsgId,
+            ];
+        }
 
         if ($storedMedia !== null) {
             $inboundMessage->attachments()->create([

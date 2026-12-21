@@ -15,6 +15,7 @@ use App\Services\AutoReplyService;
 use App\Services\Channels\Concerns\HandlesAiAutoReply;
 use App\Services\ConversationRoutingService;
 use App\Services\MediaStorageService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -451,6 +452,10 @@ class MetaChannelService implements ChannelServiceInterface
                     'name' => $contactName,
                 ]);
 
+                if ($contact->trashed()) {
+                    $contact->restore();
+                }
+
                 $conversation = Conversation::withoutGlobalScopes()->firstOrCreate([
                     'business_id' => $targetBusiness->id,
                     'contact_id' => $contact->id,
@@ -461,28 +466,45 @@ class MetaChannelService implements ChannelServiceInterface
                     'last_message_at' => now(),
                 ]);
 
+                if ($conversation->trashed()) {
+                    $conversation->restore();
+                }
+
                 // Deduplicate incoming message by platform_message_id
-                if (! empty($mid)) {
+                $normalizedMid = $mid !== '' ? $mid : null;
+                if ($normalizedMid !== null) {
                     $existingMessage = Message::where('conversation_id', $conversation->id)
-                        ->where('platform_message_id', $mid)
+                        ->where('platform_message_id', $normalizedMid)
                         ->first();
                     if ($existingMessage) {
                         continue;
                     }
                 }
 
-                $message = Message::create([
-                    'conversation_id' => $conversation->id,
-                    'sender_type' => 'contact',
-                    'platform_message_id' => $mid,
-                    'type' => $msgType,
-                    'body' => $text,
-                    'status' => 'delivered',
-                    'metadata' => [
-                        'meta_entry_id' => $entry['id'] ?? null,
-                        'raw_event' => $event,
-                    ],
-                ]);
+                try {
+                    $message = Message::create([
+                        'conversation_id' => $conversation->id,
+                        'sender_type' => 'contact',
+                        'platform_message_id' => $normalizedMid,
+                        'type' => $msgType,
+                        'body' => $text,
+                        'status' => 'delivered',
+                        'metadata' => [
+                            'meta_entry_id' => $entry['id'] ?? null,
+                            'raw_event' => $event,
+                        ],
+                    ]);
+                } catch (UniqueConstraintViolationException $e) {
+                    if ($normalizedMid === null) {
+                        throw $e;
+                    }
+
+                    Message::where('conversation_id', $conversation->id)
+                        ->where('platform_message_id', $normalizedMid)
+                        ->firstOrFail();
+
+                    continue;
+                }
 
                 if ($storedMedia !== null) {
                     $message->attachments()->create([
@@ -611,6 +633,10 @@ class MetaChannelService implements ChannelServiceInterface
             'name' => $senderName,
         ]);
 
+        if ($contact->trashed()) {
+            $contact->restore();
+        }
+
         // Find or create Conversation
         $conversation = Conversation::withoutGlobalScopes()->firstOrCreate([
             'business_id' => $business->id,
@@ -622,10 +648,15 @@ class MetaChannelService implements ChannelServiceInterface
             'last_message_at' => now(),
         ]);
 
+        if ($conversation->trashed()) {
+            $conversation->restore();
+        }
+
         // Check deduplication for incoming comment (BUG-10)
-        if (! empty($commentId)) {
+        $normalizedCommentId = $commentId !== '' ? $commentId : null;
+        if ($normalizedCommentId !== null) {
             $existingComment = Message::where('conversation_id', $conversation->id)
-                ->where('platform_message_id', $commentId)
+                ->where('platform_message_id', $normalizedCommentId)
                 ->first();
             if ($existingComment) {
                 return null;
@@ -633,18 +664,30 @@ class MetaChannelService implements ChannelServiceInterface
         }
 
         // Record incoming comment message in conversation
-        $commentMessage = Message::create([
-            'conversation_id' => $conversation->id,
-            'sender_type' => 'contact',
-            'platform_message_id' => $commentId,
-            'type' => 'comment',
-            'body' => $commentText,
-            'status' => 'delivered',
-            'metadata' => [
-                'comment_id' => $commentId,
-                'raw_event' => $rawPayload,
-            ],
-        ]);
+        try {
+            $commentMessage = Message::create([
+                'conversation_id' => $conversation->id,
+                'sender_type' => 'contact',
+                'platform_message_id' => $normalizedCommentId,
+                'type' => 'comment',
+                'body' => $commentText,
+                'status' => 'delivered',
+                'metadata' => [
+                    'comment_id' => $commentId,
+                    'raw_event' => $rawPayload,
+                ],
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            if ($normalizedCommentId === null) {
+                throw $e;
+            }
+
+            Message::where('conversation_id', $conversation->id)
+                ->where('platform_message_id', $normalizedCommentId)
+                ->firstOrFail();
+
+            return null;
+        }
 
         $conversation->increment('unread_count');
         $conversation->update(['last_message_at' => now()]);
@@ -778,6 +821,10 @@ class MetaChannelService implements ChannelServiceInterface
             'name' => '@'.$senderUsername,
         ]);
 
+        if ($contact->trashed()) {
+            $contact->restore();
+        }
+
         // Find or create Conversation
         $conversation = Conversation::withoutGlobalScopes()->firstOrCreate([
             'business_id' => $business->id,
@@ -789,10 +836,15 @@ class MetaChannelService implements ChannelServiceInterface
             'last_message_at' => now(),
         ]);
 
+        if ($conversation->trashed()) {
+            $conversation->restore();
+        }
+
         // Check deduplication for incoming comment
-        if (! empty($commentId)) {
+        $normalizedCommentId = $commentId !== '' ? $commentId : null;
+        if ($normalizedCommentId !== null) {
             $existingComment = Message::where('conversation_id', $conversation->id)
-                ->where('platform_message_id', $commentId)
+                ->where('platform_message_id', $normalizedCommentId)
                 ->first();
             if ($existingComment) {
                 return null;
@@ -800,18 +852,30 @@ class MetaChannelService implements ChannelServiceInterface
         }
 
         // Record incoming comment
-        $commentMessage = Message::create([
-            'conversation_id' => $conversation->id,
-            'sender_type' => 'contact',
-            'platform_message_id' => $commentId,
-            'type' => 'comment',
-            'body' => $commentText,
-            'status' => 'delivered',
-            'metadata' => [
-                'comment_id' => $commentId,
-                'raw_event' => $rawPayload,
-            ],
-        ]);
+        try {
+            $commentMessage = Message::create([
+                'conversation_id' => $conversation->id,
+                'sender_type' => 'contact',
+                'platform_message_id' => $normalizedCommentId,
+                'type' => 'comment',
+                'body' => $commentText,
+                'status' => 'delivered',
+                'metadata' => [
+                    'comment_id' => $commentId,
+                    'raw_event' => $rawPayload,
+                ],
+            ]);
+        } catch (UniqueConstraintViolationException $e) {
+            if ($normalizedCommentId === null) {
+                throw $e;
+            }
+
+            Message::where('conversation_id', $conversation->id)
+                ->where('platform_message_id', $normalizedCommentId)
+                ->firstOrFail();
+
+            return null;
+        }
 
         $conversation->increment('unread_count');
         $conversation->update(['last_message_at' => now()]);

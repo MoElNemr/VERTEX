@@ -11,6 +11,7 @@ use App\Models\WhatsappAccount;
 use App\Services\Channels\Concerns\HandlesAiAutoReply;
 use App\Services\ConversationRoutingService;
 use App\Services\MediaStorageService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -275,6 +276,10 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 ->first();
 
             if ($contact) {
+                if ($contact->trashed()) {
+                    $contact->restore();
+                }
+
                 $contact->update([
                     'platform_sender_id' => $fromJid,
                     'name' => $name,
@@ -300,9 +305,16 @@ class WhatsAppChannelService implements ChannelServiceInterface
                 'last_message_at' => now(),
             ]);
 
-            $existingMessage = Message::where('conversation_id', $conversation->id)
-                ->where('platform_message_id', $messageId)
-                ->first();
+            if ($conversation->trashed()) {
+                $conversation->restore();
+            }
+
+            $normalizedMessageId = $messageId !== '' ? $messageId : null;
+            $existingMessage = $normalizedMessageId !== null
+                ? Message::where('conversation_id', $conversation->id)
+                    ->where('platform_message_id', $normalizedMessageId)
+                    ->first()
+                : null;
 
             if (! $existingMessage) {
                 $senderType = $isFromMe ? 'agent' : 'contact';
@@ -331,18 +343,41 @@ class WhatsAppChannelService implements ChannelServiceInterface
                     $msgType = $storedMedia['file_type'];
                 }
 
-                $message = Message::create([
-                    'conversation_id' => $conversation->id,
-                    'sender_type' => $senderType,
-                    'platform_message_id' => $messageId,
-                    'type' => $msgType,
-                    'body' => $text,
-                    'status' => 'delivered',
-                    'metadata' => [
-                        'raw_payload' => $this->stripBinaryFromPayload($data),
-                        'is_from_me' => $isFromMe,
-                    ],
-                ]);
+                $isDuplicateRace = false;
+
+                try {
+                    $message = Message::create([
+                        'conversation_id' => $conversation->id,
+                        'sender_type' => $senderType,
+                        'platform_message_id' => $normalizedMessageId,
+                        'type' => $msgType,
+                        'body' => $text,
+                        'status' => 'delivered',
+                        'metadata' => [
+                            'raw_payload' => $this->stripBinaryFromPayload($data),
+                            'is_from_me' => $isFromMe,
+                        ],
+                    ]);
+                } catch (UniqueConstraintViolationException $e) {
+                    if ($normalizedMessageId === null) {
+                        throw $e;
+                    }
+
+                    $existingMessage = Message::where('conversation_id', $conversation->id)
+                        ->where('platform_message_id', $normalizedMessageId)
+                        ->firstOrFail();
+
+                    $isDuplicateRace = true;
+                }
+
+                if ($isDuplicateRace) {
+                    if ($bizId === $business->id) {
+                        $primaryConversationId = $conversation->id;
+                        $primaryMessageId = $existingMessage->id;
+                    }
+
+                    continue;
+                }
 
                 if ($storedMedia !== null) {
                     $message->attachments()->create([

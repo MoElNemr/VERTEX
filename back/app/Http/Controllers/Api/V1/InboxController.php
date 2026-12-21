@@ -22,6 +22,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
@@ -432,51 +433,98 @@ class InboxController extends Controller
             abort(403, 'غير مصرح بتحويل المحادثة لمتجر غير تابع لك.');
         }
 
-        $contact = $conversation->contact;
-        $targetContact = Contact::withoutGlobalScopes()->firstOrCreate([
-            'business_id' => $targetBusiness->id,
-            'platform' => $conversation->platform,
-            'platform_sender_id' => $contact->platform_sender_id,
-        ], [
-            'name' => $contact->name,
-            'phone' => $contact->phone,
-            'email' => $contact->email,
-            'avatar' => $contact->avatar,
-        ]);
+        $result = DB::transaction(function () use ($conversation, $targetBusiness): array {
+            $lockedSource = Conversation::withoutGlobalScope('business')
+                ->lockForUpdate()
+                ->findOrFail($conversation->id);
 
-        $existingTargetConversation = Conversation::withoutGlobalScopes()
-            ->where('business_id', $targetBusiness->id)
-            ->where('contact_id', $targetContact->id)
-            ->where('platform', $conversation->platform)
-            ->first();
+            $contact = Contact::withoutGlobalScopes()->findOrFail($lockedSource->contact_id);
 
-        if ($existingTargetConversation) {
-            $conversation->messages()->update([
-                'conversation_id' => $existingTargetConversation->id,
-            ]);
+            $targetContact = Contact::withoutGlobalScopes()
+                ->where([
+                    'business_id' => $targetBusiness->id,
+                    'platform' => $lockedSource->platform,
+                    'platform_sender_id' => $contact->platform_sender_id,
+                ])
+                ->lockForUpdate()
+                ->first();
 
-            $existingTargetConversation->update([
+            if ($targetContact) {
+                if ($targetContact->trashed()) {
+                    $targetContact->restore();
+                }
+            } else {
+                $targetContact = Contact::withoutGlobalScopes()->create([
+                    'business_id' => $targetBusiness->id,
+                    'platform' => $lockedSource->platform,
+                    'platform_sender_id' => $contact->platform_sender_id,
+                    'name' => $contact->name,
+                    'phone' => $contact->phone,
+                    'email' => $contact->email,
+                    'avatar' => $contact->avatar,
+                ]);
+            }
+
+            $existingTargetConversation = Conversation::withoutGlobalScopes()
+                ->where('business_id', $targetBusiness->id)
+                ->where('contact_id', $targetContact->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingTargetConversation && $existingTargetConversation->id !== $lockedSource->id) {
+                if ($existingTargetConversation->trashed()) {
+                    $existingTargetConversation->restore();
+                }
+
+                $collidingMessageIds = $existingTargetConversation->messages()
+                    ->whereNotNull('platform_message_id')
+                    ->pluck('platform_message_id');
+
+                if ($collidingMessageIds->isNotEmpty()) {
+                    $lockedSource->messages()
+                        ->whereIn('platform_message_id', $collidingMessageIds)
+                        ->delete();
+                }
+
+                $lockedSource->messages()->update([
+                    'conversation_id' => $existingTargetConversation->id,
+                ]);
+
+                $existingTargetConversation->update([
+                    'status' => 'open',
+                    'last_message_at' => now(),
+                ]);
+
+                $lockedSource->delete();
+
+                return [
+                    'target_conversation_id' => $existingTargetConversation->id,
+                    'merged' => true,
+                ];
+            }
+
+            $lockedSource->update([
+                'business_id' => $targetBusiness->id,
+                'contact_id' => $targetContact->id,
+                'assigned_to' => null,
                 'status' => 'open',
-                'last_message_at' => now(),
             ]);
 
-            $conversation->delete();
+            return [
+                'target_conversation_id' => $lockedSource->id,
+                'merged' => false,
+            ];
+        });
 
+        if ($result['merged']) {
             return response()->json([
-                'data' => ['target_conversation_id' => $existingTargetConversation->id],
+                'data' => ['target_conversation_id' => $result['target_conversation_id']],
                 'message' => 'تم نقل وتفعيل المحادثة في متجر '.$targetBusiness->name.' بنجاح.',
             ]);
         }
 
-        $conversation->update([
-            'business_id' => $targetBusiness->id,
-            'contact_id' => $targetContact->id,
-            'assigned_to' => null,
-            'status' => 'open',
-        ]);
-
         return response()->json([
-            'data' => ['target_conversation_id' => $conversation->id],
+            'data' => ['target_conversation_id' => $result['target_conversation_id']],
             'message' => 'تم تحويل المحادثة إلى متجر '.$targetBusiness->name.' بنجاح.',
         ]);
     }
