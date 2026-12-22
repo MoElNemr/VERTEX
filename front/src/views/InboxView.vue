@@ -13,8 +13,10 @@ import { useInbox } from '@/composables/useInbox';
 import { useMediaUpload } from '@/composables/useMediaUpload';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import { openExternalUrl } from '@/services/platform';
+import api from '@/services/api';
+import { showToast } from '@/services/notifications';
 import { useAuthStore } from '@/stores/auth';
-import { Loader2, MessageSquare, X } from 'lucide-vue-next';
+import { CheckCircle2, Loader2, MessageSquare, ShoppingBag, X, XCircle } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
 const isReadOnly = computed(() => authStore.isReadOnly);
@@ -97,6 +99,30 @@ const {
 });
 
 const activeImageModalUrl = ref(null);
+const busyPendingOrder = ref(false);
+
+const pendingOrder = computed(() => activeConv.value?.latest_pending_order || null);
+
+function summarizeOrderItems(items) {
+  if (!Array.isArray(items) || items.length === 0) return '—';
+  return items.map((item) => `${item?.name || 'منتج'} × ${item?.quantity || 1}`).join('، ');
+}
+
+async function handlePendingOrderStatus(status) {
+  if (!pendingOrder.value || busyPendingOrder.value || isReadOnly.value) return;
+  busyPendingOrder.value = true;
+  try {
+    await api.patch(`/orders/${pendingOrder.value.id}/status`, { status });
+    if (activeConv.value) {
+      activeConv.value = { ...activeConv.value, latest_pending_order: null };
+    }
+    showToast(status === 'confirmed' ? 'تم تأكيد الطلب بنجاح.' : 'تم إلغاء الطلب.', 'success');
+  } catch (err) {
+    showToast(err?.response?.data?.message || 'تعذر تحديث حالة الطلب.', 'error');
+  } finally {
+    busyPendingOrder.value = false;
+  }
+}
 
 function openImageModal(url) {
   activeImageModalUrl.value = url;
@@ -180,6 +206,55 @@ onIonViewWillEnter(() => {
               @open-transfer="openTransferModal"
               @update-status="updateStatus"
             />
+
+            <!-- Captured Pending Order Card -->
+            <div
+              v-if="pendingOrder"
+              class="shrink-0 mx-3 sm:mx-4 mt-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/30 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div class="min-w-0 flex items-start gap-2.5">
+                <ShoppingBag class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div class="min-w-0 text-xs">
+                  <p class="font-bold text-amber-900 dark:text-amber-100">
+                    طلب معلق #{{ pendingOrder.id }} — {{ pendingOrder.customer_name }}
+                    <span class="font-mono ms-1" dir="ltr">({{ Number(pendingOrder.total_amount || 0).toFixed(2) }} {{ pendingOrder.currency || 'EGP' }})</span>
+                  </p>
+                  <p class="text-amber-800/80 dark:text-amber-200/80 truncate">
+                    {{ summarizeOrderItems(pendingOrder.items) }}
+                    <span v-if="pendingOrder.customer_phone"> · {{ pendingOrder.customer_phone }}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  v-if="!isReadOnly"
+                  type="button"
+                  :disabled="busyPendingOrder"
+                  @click="handlePendingOrderStatus('confirmed')"
+                  class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>تأكيد الطلب</span>
+                </button>
+                <button
+                  v-if="!isReadOnly"
+                  type="button"
+                  :disabled="busyPendingOrder"
+                  @click="handlePendingOrderStatus('cancelled')"
+                  class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <XCircle class="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>إلغاء</span>
+                </button>
+                <router-link
+                  :to="{ name: 'orders.index' }"
+                  class="min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] inline-flex items-center"
+                >
+                  عرض
+                </router-link>
+              </div>
+            </div>
 
             <!-- Messages List -->
             <div ref="messagesContainer" class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">

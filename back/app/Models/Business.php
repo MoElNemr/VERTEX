@@ -14,6 +14,7 @@ class Business extends Model
         'user_id',
         'name',
         'logo',
+        'order_webhook_url',
     ];
 
     public function user()
@@ -76,6 +77,11 @@ class Business extends Model
     public function products()
     {
         return $this->hasMany(Product::class);
+    }
+
+    public function orders()
+    {
+        return $this->hasMany(Order::class);
     }
 
     public function aiSetting()

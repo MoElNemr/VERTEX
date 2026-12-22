@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\GuideController;
 use App\Http\Controllers\Api\V1\InboxController;
 use App\Http\Controllers\Api\V1\OAuthController;
+use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicController;
@@ -134,6 +135,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
             Route::patch('/products/{product}/toggle-active', [ProductController::class, 'toggleActive'])->name('products.toggle-active');
             Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+        });
+
+        // Orders & AI Order Capture
+        Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+        Route::get('/orders/export', [OrderController::class, 'export'])->name('orders.export');
+        Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+
+        Route::middleware('writable_subscription')->group(function (): void {
+            Route::post('/orders', [OrderController::class, 'store'])->name('orders.store');
+            Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
+            Route::patch('/orders/webhook-settings', [OrderController::class, 'updateWebhookSettings'])->name('orders.webhook-settings');
         });
 
         // Team Management

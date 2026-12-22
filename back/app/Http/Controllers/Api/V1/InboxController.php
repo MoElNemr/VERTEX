@@ -48,7 +48,7 @@ class InboxController extends Controller
         $isAgent = $actor instanceof TeamMember && $actor->roleForBusiness((int) $business->id) === 'agent';
 
         $conversationsQuery = Conversation::where('business_id', $business->id)
-            ->with(['contact', 'latestMessage', 'assignedAgent:id,name,role'])
+            ->with(['contact', 'latestMessage', 'assignedAgent:id,name,role', 'latestPendingOrder'])
             ->orderByDesc('last_message_at')
             ->orderByDesc('updated_at');
 
@@ -134,7 +134,7 @@ class InboxController extends Controller
 
         return response()->json([
             'data' => [
-                'conversation' => $conversation->load(['contact', 'assignedAgent:id,name,role']),
+                'conversation' => $conversation->load(['contact', 'assignedAgent:id,name,role', 'latestPendingOrder']),
                 'messages' => $messages,
                 'has_more' => $hasMore,
                 'oldest_id' => $messages->first()?->id,

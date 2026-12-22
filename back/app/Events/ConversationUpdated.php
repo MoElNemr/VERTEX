@@ -36,7 +36,7 @@ class ConversationUpdated implements ShouldBroadcastNow
     public function broadcastWith(): array
     {
         return [
-            'conversation' => $this->conversation->load(['contact', 'assignedAgent:id,name,role', 'latestMessage'])->toArray(),
+            'conversation' => $this->conversation->load(['contact', 'assignedAgent:id,name,role', 'latestMessage', 'latestPendingOrder'])->toArray(),
         ];
     }
 

@@ -60,4 +60,16 @@ class Conversation extends Model
     {
         return $this->hasOne(Message::class)->latestOfMany();
     }
+
+    public function orders()
+    {
+        return $this->hasMany(Order::class);
+    }
+
+    public function latestPendingOrder()
+    {
+        return $this->hasOne(Order::class)
+            ->where('status', 'pending')
+            ->latestOfMany();
+    }
 }

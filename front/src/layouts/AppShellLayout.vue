@@ -12,6 +12,7 @@ import {
   Inbox,
   Users,
   Package,
+  ShoppingBag,
   Store,
   Radio,
   ShieldCheck,
@@ -227,6 +228,15 @@ async function handleLogout() {
           >
             <Package class="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>كتالوج المنتجات</span>
+          </router-link>
+
+          <router-link
+            :to="{ name: 'orders.index' }"
+            class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition"
+            :class="isRouteActive('orders') ? 'bg-[var(--accent-primary)] text-white font-semibold shadow-sm shadow-indigo-500/25' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
+          >
+            <ShoppingBag class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>الطلبات</span>
           </router-link>
         </div>
 
@@ -471,6 +481,10 @@ async function handleLogout() {
           <router-link :to="{ name: 'products.index' }" @click="isMobileNavOpen = false" class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium">
             <Package class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
             <span>كتالوج المنتجات</span>
+          </router-link>
+          <router-link :to="{ name: 'orders.index' }" @click="isMobileNavOpen = false" class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] font-medium">
+            <ShoppingBag class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <span>الطلبات</span>
           </router-link>
           <router-link
             v-if="currentBusiness && authStore.canManageChannels"

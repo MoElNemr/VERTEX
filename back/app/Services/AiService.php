@@ -41,7 +41,12 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model);
+        $rawReply = $this->callGroq($history, $model);
+        if ($rawReply === null) {
+            return null;
+        }
+
+        return self::extractOrderFromReply($rawReply)['clean_reply'];
     }
 
     /**
@@ -62,7 +67,12 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model);
+        $rawReply = $this->callGroq($history, $model);
+        if ($rawReply === null) {
+            return null;
+        }
+
+        return self::extractOrderFromReply($rawReply)['clean_reply'];
     }
 
     /**
@@ -87,7 +97,12 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model);
+        $rawReply = $this->callGroq($history, $model);
+        if ($rawReply === null) {
+            return null;
+        }
+
+        return self::extractOrderFromReply($rawReply)['clean_reply'];
     }
 
     /**
@@ -174,6 +189,7 @@ class AiService
             if ($catalogPrompt !== null) {
                 $system .= "\n\n".$catalogPrompt;
             }
+            $system .= "\n\n".$this->buildOrderCaptureInstruction();
         }
 
         $history = [['role' => 'system', 'content' => $system]];
@@ -233,6 +249,120 @@ class AiService
             ."2. إذا سأل العميل عن منتج غير موجود في الكتالوج أو غير متوفر، أخبره بلباقة أنه غير متوفر حالياً.\n"
             ."3. لا تعد بخصومات أو منتجات أو مقاسات/ألوان غير مذكورة.\n"
             ."الكتالوج (JSON):\n".$json;
+    }
+
+    /**
+     * Instruction appended to the AI system prompt for structured order capture.
+     */
+    protected function buildOrderCaptureInstruction(): string
+    {
+        return "التقاط الطلبات التلقائي:\n"
+            ."عندما يزودك العميل ببيانات طلب واضحة (مثل: الاسم أو رقم الهاتف أو العنوان أو المنتج المطلوب والكمية)، أكد له تفاصيل الطلب بلباقة ثم أضف في نهاية ردك مباشرة كتلة JSON مخفية بالصيغة التالية فقط (لن تظهر للعميل):\n"
+            ."<order_json>{\"customer_name\":\"الاسم\",\"customer_phone\":\"الهاتف\",\"governorate\":\"المحافظة\",\"address\":\"العنوان\",\"items\":[{\"name\":\"اسم المنتج\",\"quantity\":1,\"price\":0}],\"total_amount\":0,\"currency\":\"EGP\",\"notes\":\"ملاحظات اختيارية\"}</order_json>\n"
+            .'لا تذكر أبداً وسم <order_json> في نص الرد للعميل، ولا تضفه إلا إذا أعطى العميل بيانات طلب حقيقية.';
+    }
+
+    /**
+     * Extract and ALWAYS strip any <order_json>...</order_json> block (including malformed/unclosed ones)
+     * from an AI reply without throwing exceptions.
+     *
+     * @return array{clean_reply: string, order: ?array<string, mixed>}
+     */
+    public static function extractOrderFromReply(string $rawReply): array
+    {
+        $order = null;
+
+        if (preg_match('/<order_json>(.*?)<\/order_json>/is', $rawReply, $matches) === 1) {
+            $jsonPayload = trim($matches[1]);
+            $decoded = json_decode($jsonPayload, true);
+
+            if (is_array($decoded) && json_last_error() === JSON_ERROR_NONE) {
+                $order = self::normalizeExtractedOrder($decoded);
+            }
+        }
+
+        // Always strip complete blocks first, then any malformed/unclosed trailing <order_json> tag.
+        $cleanReply = (string) preg_replace('/<order_json>.*?<\/order_json>/is', '', $rawReply);
+        $cleanReply = (string) preg_replace('/<order_json>.*$/is', '', $cleanReply);
+        $cleanReply = trim((string) preg_replace('/[ \t]{2,}/', ' ', $cleanReply));
+
+        return [
+            'clean_reply' => $cleanReply,
+            'order' => $order,
+        ];
+    }
+
+    /**
+     * Validate and normalize extracted order data.
+     *
+     * @param  array<string, mixed>  $decoded
+     * @return array<string, mixed>|null
+     */
+    protected static function normalizeExtractedOrder(array $decoded): ?array
+    {
+        $customerName = trim((string) ($decoded['customer_name'] ?? ''));
+        $customerPhone = trim((string) ($decoded['customer_phone'] ?? ''));
+        $governorate = trim((string) ($decoded['governorate'] ?? ''));
+        $address = trim((string) ($decoded['address'] ?? ''));
+        $notes = trim((string) ($decoded['notes'] ?? ''));
+        $currency = trim((string) ($decoded['currency'] ?? 'EGP')) ?: 'EGP';
+
+        $normalizedItems = [];
+        $rawItems = $decoded['items'] ?? [];
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $itemName = trim((string) ($item['name'] ?? ''));
+                if ($itemName === '') {
+                    continue;
+                }
+                $quantity = max(1, (int) ($item['quantity'] ?? 1));
+                $price = isset($item['price']) && is_numeric($item['price'])
+                    ? max(0.0, (float) $item['price'])
+                    : 0.0;
+
+                $normalizedItem = [
+                    'name' => $itemName,
+                    'quantity' => $quantity,
+                    'price' => round($price, 2),
+                ];
+
+                if (! empty($item['variant'])) {
+                    $normalizedItem['variant'] = trim((string) $item['variant']);
+                }
+
+                $normalizedItems[] = $normalizedItem;
+            }
+        }
+
+        $hasItems = $normalizedItems !== [];
+        $hasContact = $customerName !== '' && $customerPhone !== '';
+
+        if (! $hasItems && ! $hasContact) {
+            return null;
+        }
+
+        $computedTotal = 0.0;
+        foreach ($normalizedItems as $item) {
+            $computedTotal += $item['quantity'] * $item['price'];
+        }
+
+        $totalAmount = isset($decoded['total_amount']) && is_numeric($decoded['total_amount']) && (float) $decoded['total_amount'] > 0
+            ? round((float) $decoded['total_amount'], 2)
+            : round($computedTotal, 2);
+
+        return [
+            'customer_name' => $customerName,
+            'customer_phone' => $customerPhone !== '' ? $customerPhone : null,
+            'governorate' => $governorate !== '' ? $governorate : null,
+            'address' => $address !== '' ? $address : null,
+            'items' => $normalizedItems,
+            'total_amount' => $totalAmount,
+            'currency' => mb_substr($currency, 0, 10),
+            'notes' => $notes !== '' ? $notes : null,
+        ];
     }
 
     protected function trailingMessagesCoverInbound(Collection $messages, string $trimmedInbound): bool

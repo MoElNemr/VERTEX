@@ -18,6 +18,7 @@ const routes = [
   { path: '/inbox', name: 'inbox.index', component: () => import('@/views/InboxView.vue'), meta: { requiresAuth: true } },
   { path: '/contacts', name: 'contacts.index', component: () => import('@/views/ContactsView.vue'), meta: { requiresAuth: true } },
   { path: '/products', name: 'products.index', component: () => import('@/views/ProductsView.vue'), meta: { requiresAuth: true } },
+  { path: '/orders', name: 'orders.index', component: () => import('@/views/OrdersView.vue'), meta: { requiresAuth: true } },
   { path: '/guide', name: 'guide.index', component: () => import('@/views/GuideView.vue'), meta: { requiresAuth: true } },
 
   { path: '/businesses', name: 'businesses.index', component: () => import('@/views/BusinessesView.vue'), meta: { requiresAuth: true, requiresOwner: true } },

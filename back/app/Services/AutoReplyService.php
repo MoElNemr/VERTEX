@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\ConversationUpdated;
 use App\Events\MessageSent;
 use App\Jobs\ProcessBufferedAiReplyJob;
 use App\Jobs\SendOutboundMessageJob;
@@ -10,6 +11,7 @@ use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Order;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -400,7 +402,36 @@ class AutoReplyService
     public function dispatchBotReply(Conversation $conversation, string $text, string $reason, bool $isAi = false): Message
     {
         $contact = $conversation->contact;
-        $interpolatedText = $this->interpolate($text, $contact?->name, $conversation->platform);
+        $extracted = AiService::extractOrderFromReply($text);
+        $cleanText = $extracted['clean_reply'];
+        $interpolatedText = $this->interpolate($cleanText, $contact?->name, $conversation->platform);
+
+        if ($isAi && $extracted['order'] !== null) {
+            $orderData = $extracted['order'];
+            Order::withoutGlobalScopes()->create([
+                'business_id' => $conversation->business_id,
+                'conversation_id' => $conversation->id,
+                'contact_id' => $conversation->contact_id,
+                'customer_name' => $orderData['customer_name'] !== ''
+                    ? $orderData['customer_name']
+                    : ($contact?->name ?: 'عميل'),
+                'customer_phone' => $orderData['customer_phone'] ?? $contact?->phone,
+                'governorate' => $orderData['governorate'],
+                'address' => $orderData['address'],
+                'items' => $orderData['items'],
+                'total_amount' => $orderData['total_amount'],
+                'currency' => $orderData['currency'],
+                'status' => 'pending',
+                'notes' => $orderData['notes'],
+                'source_platform' => $conversation->platform,
+            ]);
+
+            try {
+                broadcast(new ConversationUpdated($conversation->fresh() ?? $conversation));
+            } catch (\Throwable $e) {
+                Log::warning("ConversationUpdated broadcast failed after order capture: {$e->getMessage()}");
+            }
+        }
 
         $message = $conversation->messages()->create([
             'sender_type' => 'bot',

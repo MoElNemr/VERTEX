@@ -5,10 +5,12 @@ namespace App\Providers;
 use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\Order;
 use App\Models\Product;
 use App\Policies\BusinessPolicy;
 use App\Policies\ContactPolicy;
 use App\Policies\ConversationPolicy;
+use App\Policies\OrderPolicy;
 use App\Policies\ProductPolicy;
 use App\Services\TenantContext;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Business::class, BusinessPolicy::class);
         Gate::policy(Conversation::class, ConversationPolicy::class);
         Gate::policy(Contact::class, ContactPolicy::class);
+        Gate::policy(Order::class, OrderPolicy::class);
         Gate::policy(Product::class, ProductPolicy::class);
 
         ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
