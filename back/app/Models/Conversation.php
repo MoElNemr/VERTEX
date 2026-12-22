@@ -24,6 +24,7 @@ class Conversation extends Model
         'assigned_to',
         'last_message_at',
         'first_response_at',
+        'followup_sent_at',
     ];
 
     protected $attributes = [
@@ -37,6 +38,7 @@ class Conversation extends Model
         'unread_count' => 'integer',
         'last_message_at' => 'datetime',
         'first_response_at' => 'datetime',
+        'followup_sent_at' => 'datetime',
     ];
 
     public function isAiPaused(): bool

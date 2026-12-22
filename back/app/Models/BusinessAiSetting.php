@@ -26,12 +26,17 @@ class BusinessAiSetting extends Model
         'system_prompt',
         'auto_reply_platforms',
         'reply_delay_seconds',
+        'followup_enabled',
+        'followup_delay_hours',
+        'followup_message',
     ];
 
     protected $attributes = [
         'provider' => 'groq',
         'ai_model' => 'llama-3.3-70b-versatile',
         'model' => 'llama-3.3-70b-versatile',
+        'followup_enabled' => false,
+        'followup_delay_hours' => 3,
     ];
 
     protected $hidden = [
@@ -46,6 +51,8 @@ class BusinessAiSetting extends Model
         'is_enabled' => 'boolean',
         'auto_reply_platforms' => 'array',
         'reply_delay_seconds' => 'integer',
+        'followup_enabled' => 'boolean',
+        'followup_delay_hours' => 'integer',
         'api_key' => 'encrypted',
     ];
 

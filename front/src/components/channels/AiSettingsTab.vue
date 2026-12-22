@@ -10,7 +10,7 @@ import BaseSelect from '@/components/ui/BaseSelect.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
 import { useAuthStore } from '@/stores/auth';
-import { Bot, CheckCircle2, Save, Sliders, Tag } from 'lucide-vue-next';
+import { Bot, CheckCircle2, Clock, Info, Save, Sliders, Tag } from 'lucide-vue-next';
 
 const props = defineProps({
   business: {
@@ -37,6 +37,9 @@ const aiForm = ref({
   work_end_hour: 18,
   auto_reply_platforms: ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'],
   reply_delay_seconds: 6,
+  followup_enabled: false,
+  followup_delay_hours: 3,
+  followup_message: '',
 });
 const aiErrors = ref({});
 const savingAi = ref(false);
@@ -90,6 +93,9 @@ watch(
         ? src.auto_reply_platforms
         : ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'],
       reply_delay_seconds: src.reply_delay_seconds ?? 6,
+      followup_enabled: Boolean(src.followup_enabled),
+      followup_delay_hours: src.followup_delay_hours ?? 3,
+      followup_message: src.followup_message || '',
     };
   },
   { immediate: true }
@@ -321,6 +327,71 @@ async function saveAiSettings() {
             <InputLabel for="work-end" value="نهاية العمل (0-23)" class="mb-1.5" />
             <TextInput id="work-end" v-model.number="aiForm.work_end_hour" type="number" min="0" max="23" />
           </div>
+        </div>
+      </BaseCard>
+
+      <BaseCard class="space-y-5">
+        <div class="border-b border-[var(--border-subtle)] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 border border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30 flex items-center justify-center shrink-0">
+              <Clock class="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-base font-semibold text-[var(--text-primary)]">المتابعة التلقائية للعملاء (Automated Follow-up)</h3>
+                <BaseBadge :tone="aiForm.followup_enabled ? 'success' : 'neutral'">
+                  {{ aiForm.followup_enabled ? 'مفعّلة' : 'معطّلة' }}
+                </BaseBadge>
+              </div>
+              <p class="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                إرسال رسالة تذكير تلقائية للعملاء الذين توقفوا عن الرد بعد رد البوت أو الموظف لزيادة معدل إتمام الطلبات.
+              </p>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between sm:justify-end gap-3 bg-[var(--bg-elevated)] px-4 py-2 rounded-2xl border border-[var(--border-subtle)] shrink-0">
+            <span class="text-sm font-semibold" :class="aiForm.followup_enabled ? 'text-emerald-700 dark:text-emerald-300' : 'text-[var(--text-secondary)]'">
+              تفعيل المتابعة التلقائية
+            </span>
+            <label class="relative inline-flex items-center justify-center min-w-[52px] min-h-[44px] cursor-pointer select-none">
+              <input v-model="aiForm.followup_enabled" type="checkbox" class="sr-only peer" aria-label="تفعيل المتابعة التلقائية" />
+              <div class="relative w-12 h-6 bg-slate-300 dark:bg-slate-700 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:start-[3px] after:bg-white after:shadow-sm after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <InputLabel for="followup-delay-hours" value="مدة الانتظار قبل المتابعة (بالساعات: 1 إلى 20)" class="mb-1.5" />
+            <TextInput
+              id="followup-delay-hours"
+              v-model.number="aiForm.followup_delay_hours"
+              type="number"
+              min="1"
+              max="20"
+              :invalid="Boolean(aiErrors.followup_delay_hours)"
+            />
+            <InputError class="mt-1" :message="aiErrors.followup_delay_hours" />
+          </div>
+
+          <div class="md:col-span-2">
+            <InputLabel for="followup-message" value="نص رسالة المتابعة المخصصة (اختياري)" class="mb-1.5" />
+            <textarea
+              id="followup-message"
+              v-model="aiForm.followup_message"
+              rows="3"
+              placeholder="أهلاً بك! لاحظنا توقف المحادثة، هل ما زلت مهتماً بالطلب أو لديك أي استفسار؟ نحن هنا لمساعدتك 😊"
+              class="w-full bg-[var(--bg-input)] border border-[var(--border-subtle)] rounded-xl p-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-amber-500/25 focus:border-amber-500 transition"
+            ></textarea>
+            <InputError class="mt-1" :message="aiErrors.followup_message" />
+          </div>
+        </div>
+
+        <div class="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
+          <Info class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            <strong>تنبيه سياسة Meta:</strong> لرسائل فيسبوك وإنستجرام، لن يتم إرسال المتابعة التلقائية إلا إذا كانت آخر رسالة من العميل خلال أقل من <strong>23 ساعة</strong> التزاماً بنافذة المراسلة الرسمية (24 ساعة) لدى Meta.
+          </span>
         </div>
       </BaseCard>
 

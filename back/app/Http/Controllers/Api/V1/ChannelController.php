@@ -48,6 +48,9 @@ class ChannelController extends Controller
                 'work_end_hour' => 18,
                 'auto_reply_platforms' => ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'],
                 'reply_delay_seconds' => 6,
+                'followup_enabled' => false,
+                'followup_delay_hours' => 3,
+                'followup_message' => null,
             ]
         );
 
@@ -446,6 +449,9 @@ class ChannelController extends Controller
                 'work_end_hour' => 18,
                 'auto_reply_platforms' => ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'],
                 'reply_delay_seconds' => 6,
+                'followup_enabled' => false,
+                'followup_delay_hours' => 3,
+                'followup_message' => null,
             ]
         );
 
@@ -475,11 +481,27 @@ class ChannelController extends Controller
             'auto_reply_platforms' => ['nullable', 'array'],
             'auto_reply_platforms.*' => ['string', 'in:whatsapp,facebook,instagram,telegram,tiktok'],
             'reply_delay_seconds' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'followup_enabled' => ['nullable', 'boolean'],
+            'followup_delay_hours' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'followup_message' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        $existingSetting = BusinessAiSetting::withoutGlobalScopes()
+            ->where('business_id', $business->id)
+            ->first();
 
         $enabled = $request->has('ai_enabled') ? (bool) $request->input('ai_enabled') : (bool) $request->input('is_enabled', false);
         $model = $request->input('ai_model') ?: ($request->input('model') ?: 'llama-3.3-70b-versatile');
         $instructions = $request->input('ai_instructions') ?: ($request->input('system_prompt') ?: '');
+        $followupEnabled = $request->has('followup_enabled')
+            ? (bool) $request->input('followup_enabled')
+            : (bool) ($existingSetting?->followup_enabled ?? false);
+        $followupDelayHours = $request->has('followup_delay_hours') && $request->input('followup_delay_hours') !== null
+            ? (int) $request->input('followup_delay_hours')
+            : (int) ($existingSetting?->followup_delay_hours ?? 3);
+        $followupMessage = $request->has('followup_message')
+            ? $request->input('followup_message')
+            : $existingSetting?->followup_message;
 
         $setting = BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
             ['business_id' => $business->id],
@@ -499,6 +521,9 @@ class ChannelController extends Controller
                     ? ($request->input('auto_reply_platforms') ?? [])
                     : ['whatsapp', 'facebook', 'instagram', 'telegram', 'tiktok'],
                 'reply_delay_seconds' => (int) ($request->input('reply_delay_seconds') ?? 6),
+                'followup_enabled' => $followupEnabled,
+                'followup_delay_hours' => $followupDelayHours,
+                'followup_message' => $followupMessage,
             ]
         );
 
