@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BusinessAiSetting;
 use App\Models\Conversation;
+use App\Models\Product;
 use App\Models\SystemSetting;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
@@ -35,7 +36,7 @@ class AiService
             ->reverse()
             ->values();
 
-        $history = $this->buildHistory($messages, $setting);
+        $history = $this->buildHistory($messages, $setting, (int) $conversation->business_id, true);
         $history[] = ['role' => 'user', 'content' => 'اقترح ردًا مناسبًا للوكيل للرسالة الأخيرة من العميل. أجب بالرد فقط دون شرح.'];
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
@@ -77,7 +78,7 @@ class AiService
             ->reverse()
             ->values();
 
-        $history = $this->buildHistory($messages, $setting);
+        $history = $this->buildHistory($messages, $setting, (int) $conversation->business_id, true);
 
         $trimmedInbound = trim((string) ($inboundMessage ?? ''));
         if ($trimmedInbound !== '' && ! $this->trailingMessagesCoverInbound($messages, $trimmedInbound)) {
@@ -157,11 +158,22 @@ class AiService
         return $this->callGroq($messages, $model);
     }
 
-    protected function buildHistory(Collection $messages, BusinessAiSetting $setting): array
-    {
+    protected function buildHistory(
+        Collection $messages,
+        BusinessAiSetting $setting,
+        ?int $businessId = null,
+        bool $includeCatalog = false
+    ): array {
         $system = $setting->ai_personality ?: 'أنت مساعد دعم عملاء مفيد ومهذب.';
         if ($setting->ai_instructions) {
             $system .= "\n".$setting->ai_instructions;
+        }
+
+        if ($includeCatalog && $businessId) {
+            $catalogPrompt = $this->buildProductCatalogPrompt($businessId);
+            if ($catalogPrompt !== null) {
+                $system .= "\n\n".$catalogPrompt;
+            }
         }
 
         $history = [['role' => 'system', 'content' => $system]];
@@ -179,6 +191,48 @@ class AiService
         }
 
         return $history;
+    }
+
+    /**
+     * Build a compact product catalog prompt containing only active in-stock products (capped at 100 items).
+     */
+    protected function buildProductCatalogPrompt(int $businessId): ?string
+    {
+        $products = Product::withoutGlobalScope('business')
+            ->where('business_id', $businessId)
+            ->activeInStock()
+            ->orderBy('id')
+            ->limit(100)
+            ->get(['id', 'name', 'price', 'currency', 'variants', 'stock_quantity']);
+
+        if ($products->isEmpty()) {
+            return null;
+        }
+
+        $catalogPayload = $products->map(function (Product $product): array {
+            $item = [
+                'id' => $product->id,
+                'name' => $product->name,
+                'price' => (float) $product->price,
+                'currency' => $product->currency ?: 'EGP',
+                'stock' => (int) $product->stock_quantity,
+            ];
+
+            if (! empty($product->variants)) {
+                $item['variants'] = $product->variants;
+            }
+
+            return $item;
+        })->values()->all();
+
+        $json = json_encode($catalogPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return "كتالوج المنتجات المتاحة حالياً في المخزون (استخدم هذه الأسعار والكميات فقط ولا تخترع أو تخمن منتجات غير موجودة أو أسعار غير مدرجة):\n"
+            ."قواعد صارمة:\n"
+            ."1. اعتمد فقط على الأسعار والكميات والخيارات المذكورة في الكتالوج أدناه.\n"
+            ."2. إذا سأل العميل عن منتج غير موجود في الكتالوج أو غير متوفر، أخبره بلباقة أنه غير متوفر حالياً.\n"
+            ."3. لا تعد بخصومات أو منتجات أو مقاسات/ألوان غير مذكورة.\n"
+            ."الكتالوج (JSON):\n".$json;
     }
 
     protected function trailingMessagesCoverInbound(Collection $messages, string $trimmedInbound): bool

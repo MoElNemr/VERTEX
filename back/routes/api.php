@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\GuideController;
 use App\Http\Controllers\Api\V1\InboxController;
 use App\Http\Controllers\Api\V1\OAuthController;
+use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\SubscriptionController;
@@ -122,6 +123,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::middleware('writable_subscription')->group(function (): void {
             Route::post('/contacts', [ContactController::class, 'store'])->name('contacts.store');
             Route::patch('/contacts/{contact}', [ContactController::class, 'update'])->name('contacts.update');
+        });
+
+        // Product Catalog
+        Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+        Route::get('/products/{product}', [ProductController::class, 'show'])->name('products.show');
+
+        Route::middleware('writable_subscription')->group(function (): void {
+            Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+            Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+            Route::patch('/products/{product}/toggle-active', [ProductController::class, 'toggleActive'])->name('products.toggle-active');
+            Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
         });
 
         // Team Management

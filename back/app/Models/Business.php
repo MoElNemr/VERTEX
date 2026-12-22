@@ -73,6 +73,11 @@ class Business extends Model
         return $this->hasMany(QuickReply::class);
     }
 
+    public function products()
+    {
+        return $this->hasMany(Product::class);
+    }
+
     public function aiSetting()
     {
         return $this->hasOne(BusinessAiSetting::class);
