@@ -246,6 +246,10 @@ class AiBillingService
 
             $owner->refresh();
             if (round((float) $owner->free_ai_balance + (float) $owner->wallet_balance, 4) <= 0) {
+                $existingPause = BusinessAiSetting::withoutGlobalScopes()
+                    ->where('business_id', $tenant->id)
+                    ->value('ai_paused_for_billing');
+
                 BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
                     ['business_id' => $tenant->id],
                     [
@@ -253,6 +257,14 @@ class AiBillingService
                         'ai_pause_reason' => 'insufficient_balance',
                     ]
                 );
+
+                if (! $existingPause) {
+                    app(PushNotificationService::class)->notifyBillingEvent(
+                        $owner,
+                        'نفاد رصيد الذكاء الاصطناعي',
+                        "تم إيقاف الرد التلقائي مؤقتاً لمتجر {$tenant->name}. يرجى شحن المحفظة للاستمرار."
+                    );
+                }
             }
 
             return $log;

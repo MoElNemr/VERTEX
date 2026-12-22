@@ -12,6 +12,7 @@ use App\Models\Subscription;
 use App\Models\WalletTopupRequest;
 use App\Models\WalletTransaction;
 use App\Services\FawryService;
+use App\Services\PushNotificationService;
 use App\Services\WalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -347,6 +348,12 @@ class SubscriptionController extends Controller
             });
 
             $freshUser = $user->fresh();
+
+            app(PushNotificationService::class)->notifyBillingEvent(
+                $freshUser,
+                "تم تفعيل باقة {$plan->name}",
+                "تم خصم {$amount} ج.م من محفظتك وتفعيل الاشتراك بنجاح."
+            );
 
             return response()->json([
                 'data' => [

@@ -87,4 +87,8 @@ return [
         'scopes' => env('TIKTOK_SCOPES'),
     ],
 
+    'firebase' => [
+        'credentials_path' => env('FIREBASE_CREDENTIALS'),
+    ],
+
 ];

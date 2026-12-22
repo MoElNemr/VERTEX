@@ -527,6 +527,15 @@ class FawryService
                             'fawry_reference_number' => $lockedTransaction->fawry_reference_number,
                         ]
                     );
+
+                    $owner = User::find((int) $lockedTransaction->user_id);
+                    if ($owner) {
+                        app(PushNotificationService::class)->notifyBillingEvent(
+                            $owner,
+                            'تم شحن محفظتك عبر فوري',
+                            "تم إضافة {$lockedTransaction->amount} ج.م إلى رصيد محفظتك بنجاح."
+                        );
+                    }
                 }
             } elseif ($lockedTransaction->type === 'subscription' && $lockedTransaction->plan_id) {
                 $user = $lockedTransaction->user;

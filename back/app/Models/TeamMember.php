@@ -20,6 +20,7 @@ class TeamMember extends Authenticatable
         'password',
         'role',
         'is_active',
+        'notification_preferences',
     ];
 
     protected $hidden = [
@@ -32,6 +33,7 @@ class TeamMember extends Authenticatable
         return [
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'notification_preferences' => 'array',
         ];
     }
 
@@ -65,6 +67,31 @@ class TeamMember extends Authenticatable
     public function assignedConversations()
     {
         return $this->hasMany(Conversation::class, 'assigned_to');
+    }
+
+    public function deviceTokens()
+    {
+        return $this->morphMany(DeviceToken::class, 'tokenable');
+    }
+
+    public function appNotifications()
+    {
+        return $this->morphMany(AppNotification::class, 'notifiable');
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function resolvedNotificationPreferences(): array
+    {
+        $stored = is_array($this->notification_preferences) ? $this->notification_preferences : [];
+        $resolved = [];
+
+        foreach (DeviceToken::DEFAULT_PREFERENCES as $key => $default) {
+            $resolved[$key] = array_key_exists($key, $stored) ? (bool) $stored[$key] : $default;
+        }
+
+        return $resolved;
     }
 
     /**

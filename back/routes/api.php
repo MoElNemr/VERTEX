@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ContactController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\GuideController;
 use App\Http\Controllers\Api\V1\InboxController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OAuthController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\ProductController;
@@ -81,6 +82,14 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::post('/businesses/{business}/switch', [BusinessController::class, 'switch'])->name('businesses.switch');
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('/guide', [GuideController::class, 'index'])->name('guide.index');
+
+        // Push Notifications & In-App Notification Center (User & TeamMember)
+        Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifications/devices', [NotificationController::class, 'registerDevice'])->name('notifications.devices.register');
+        Route::delete('/notifications/devices', [NotificationController::class, 'unregisterDevice'])->name('notifications.devices.unregister');
+        Route::patch('/notifications/preferences', [NotificationController::class, 'updatePreferences'])->name('notifications.preferences.update');
+        Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id')->name('notifications.read');
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 
         // Channels & AI (Read)
         Route::get('/businesses/{business}/channels', [ChannelController::class, 'index'])->name('channels.index');
@@ -202,6 +211,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('/settings/groq', [SuperAdminController::class, 'updateGroqSettings'])->name('settings.groq');
             Route::post('/settings/ai-pricing', [SuperAdminController::class, 'updateAiPricingSettings'])->name('settings.ai-pricing');
             Route::post('/settings/payment-gateways', [SuperAdminController::class, 'updateManualGatewaySettings'])->name('settings.payment-gateways');
+            Route::post('/settings/firebase', [SuperAdminController::class, 'updateFirebaseSettings'])->name('settings.firebase');
+            Route::post('/notifications/broadcast', [SuperAdminController::class, 'broadcastNotification'])->name('notifications.broadcast');
             Route::get('/topup-requests', [SuperAdminController::class, 'indexTopupRequests'])->name('topup-requests.index');
             Route::get('/topup-requests/{topupRequest}/receipt', [SuperAdminController::class, 'showTopupReceipt'])->name('topup-requests.receipt');
             Route::post('/topup-requests/{topupRequest}/approve', [SuperAdminController::class, 'approveTopupRequest'])->name('topup-requests.approve');

@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\AutoReplyService;
 use App\Services\MessageQuotaService;
+use App\Services\PushNotificationService;
 
 /**
  * Trait to handle automated auto-reply pipelines across all communication channels.
@@ -35,6 +36,8 @@ trait HandlesAiAutoReply
         if (! $owner) {
             return;
         }
+
+        app(PushNotificationService::class)->notifyNewCustomerMessage($conversation, $inboundMessage);
 
         if (! $owner->is_super_admin && ! $owner->activeSubscription()->exists()) {
             return;

@@ -416,9 +416,10 @@ class AutoReplyService
         $interpolatedText = $this->interpolate($cleanText, $contact?->name, $conversation->platform);
         $shouldBroadcastConversationUpdate = false;
 
+        $capturedOrder = null;
         if ($isAi && $extractedOrder['order'] !== null) {
             $orderData = $extractedOrder['order'];
-            Order::withoutGlobalScopes()->create([
+            $capturedOrder = Order::withoutGlobalScopes()->create([
                 'business_id' => $conversation->business_id,
                 'conversation_id' => $conversation->id,
                 'contact_id' => $conversation->contact_id,
@@ -438,6 +439,7 @@ class AutoReplyService
             ]);
 
             $shouldBroadcastConversationUpdate = true;
+            app(PushNotificationService::class)->notifyNewOrder($capturedOrder);
         }
 
         $conversationUpdates = [
@@ -465,6 +467,13 @@ class AutoReplyService
         ]);
 
         $conversation->update($conversationUpdates);
+
+        if ($isAi && $extractedEscalation['escalate']) {
+            app(PushNotificationService::class)->notifyHumanEscalation(
+                $conversation->fresh() ?? $conversation,
+                (string) $conversationUpdates['escalation_reason']
+            );
+        }
 
         if ($shouldBroadcastConversationUpdate) {
             try {

@@ -190,6 +190,7 @@ class SuperAdminService
 
         $manualGateways = app(WalletService::class)->getManualGatewaySettings();
         $appSettings['manual_gateways'] = $manualGateways;
+        $appSettings['firebase'] = app(PushNotificationService::class)->getMaskedConfig();
         $pendingTopupRequestsCount = WalletTopupRequest::where('status', 'pending')->count();
 
         return [

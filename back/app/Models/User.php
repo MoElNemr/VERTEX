@@ -23,6 +23,7 @@ class User extends Authenticatable
         'is_super_admin',
         'wallet_balance',
         'free_ai_balance',
+        'notification_preferences',
     ];
 
     protected $hidden = [
@@ -38,6 +39,7 @@ class User extends Authenticatable
             'is_super_admin' => 'boolean',
             'wallet_balance' => 'decimal:4',
             'free_ai_balance' => 'decimal:4',
+            'notification_preferences' => 'array',
         ];
     }
 
@@ -84,6 +86,31 @@ class User extends Authenticatable
     public function totalAiAvailable(): float
     {
         return round((float) $this->free_ai_balance + (float) $this->wallet_balance, 4);
+    }
+
+    public function deviceTokens()
+    {
+        return $this->morphMany(DeviceToken::class, 'tokenable');
+    }
+
+    public function appNotifications()
+    {
+        return $this->morphMany(AppNotification::class, 'notifiable');
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function resolvedNotificationPreferences(): array
+    {
+        $stored = is_array($this->notification_preferences) ? $this->notification_preferences : [];
+        $resolved = [];
+
+        foreach (DeviceToken::DEFAULT_PREFERENCES as $key => $default) {
+            $resolved[$key] = array_key_exists($key, $stored) ? (bool) $stored[$key] : $default;
+        }
+
+        return $resolved;
     }
 
     public function canCreateBusiness(): bool

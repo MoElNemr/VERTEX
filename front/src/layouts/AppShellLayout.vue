@@ -4,10 +4,18 @@ import { useRoute, useRouter } from 'vue-router';
 import { IonContent } from '@ionic/vue';
 import { useAuthStore } from '@/stores/auth';
 import { useBusinessStore } from '@/stores/business';
+import api from '@/services/api';
 import { showToast } from '@/services/notifications';
+import { navigateFromNotificationData } from '@/services/pushNotifications';
 import ApplicationLogo from '@/components/ApplicationLogo.vue';
+import NotificationPreferencesCard from '@/components/notifications/NotificationPreferencesCard.vue';
+import BaseModal from '@/components/ui/BaseModal.vue';
+import BaseBadge from '@/components/ui/BaseBadge.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
 import ThemeToggle from '@/components/ui/ThemeToggle.vue';
 import {
+  Bell,
+  CheckCheck,
   LayoutDashboard,
   Inbox,
   Users,
@@ -43,6 +51,86 @@ defineProps({
 });
 
 const emit = defineEmits(['business-switched']);
+
+const notifModalOpen = ref(false);
+const notifTab = ref('list');
+const notifLoading = ref(false);
+const notificationsList = ref([]);
+const unreadNotificationsCount = computed(() => Number(authStore.unreadNotificationsCount || 0));
+
+async function fetchNotifications() {
+  notifLoading.value = true;
+  try {
+    const { data } = await api.get('/notifications');
+    const payload = data?.data || {};
+    notificationsList.value = payload.notifications?.data || [];
+    if (payload.unread_count !== undefined) {
+      authStore.unreadNotificationsCount = Number(payload.unread_count || 0);
+    }
+    if (payload.preferences) {
+      authStore.notificationPreferences = payload.preferences;
+    }
+  } catch {
+    showToast('تعذر تحميل الإشعارات.', 'error');
+  } finally {
+    notifLoading.value = false;
+  }
+}
+
+function openNotificationsModal() {
+  notifTab.value = 'list';
+  notifModalOpen.value = true;
+  fetchNotifications();
+}
+
+async function markAllNotificationsRead() {
+  try {
+    await api.post('/notifications/read-all');
+    authStore.unreadNotificationsCount = 0;
+    notificationsList.value = notificationsList.value.map((n) => ({
+      ...n,
+      read_at: n.read_at || new Date().toISOString(),
+    }));
+    showToast('تم تحديد جميع الإشعارات كمقروءة.');
+  } catch {
+    showToast('تعذر تحديث حالة الإشعارات.', 'error');
+  }
+}
+
+async function handleNotificationClick(notif) {
+  try {
+    if (!notif.read_at) {
+      const { data } = await api.patch(`/notifications/${notif.id}/read`);
+      notif.read_at = new Date().toISOString();
+      if (data?.data?.unread_count !== undefined) {
+        authStore.unreadNotificationsCount = Number(data.data.unread_count || 0);
+      }
+    }
+  } catch {
+    // ignore read error and proceed to navigation
+  }
+  notifModalOpen.value = false;
+  await navigateFromNotificationData(notif.data || { type: notif.type, business_id: notif.business_id }, router, authStore);
+}
+
+function notifTypeLabel(type) {
+  const map = {
+    message: 'رسالة',
+    escalation: 'تصعيد عاجل',
+    order: 'طلب جديد',
+    billing: 'المحفظة',
+    broadcast: 'إعلان',
+  };
+  return map[type] || 'إشعار';
+}
+
+function notifTypeTone(type) {
+  if (type === 'escalation') return 'danger';
+  if (type === 'order') return 'success';
+  if (type === 'billing') return 'warning';
+  if (type === 'broadcast') return 'purple';
+  return 'primary';
+}
 
 const route = useRoute();
 const router = useRouter();
@@ -107,6 +195,22 @@ async function handleLogout() {
               <span class="text-xs font-mono text-[var(--text-muted)] block leading-tight">Cloud v2.4</span>
             </div>
           </router-link>
+
+          <button
+            type="button"
+            @click="openNotificationsModal"
+            aria-label="الإشعارات"
+            title="الإشعارات"
+            class="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition cursor-pointer shrink-0"
+          >
+            <Bell class="w-4 h-4" aria-hidden="true" />
+            <span
+              v-if="unreadNotificationsCount > 0"
+              class="absolute top-1.5 end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold flex items-center justify-center"
+            >
+              {{ unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount }}
+            </span>
+          </button>
 
           <button
             type="button"
@@ -411,6 +515,20 @@ async function handleLogout() {
         </router-link>
 
         <div class="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            @click="openNotificationsModal"
+            aria-label="الإشعارات"
+            class="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer shrink-0"
+          >
+            <Bell class="w-5 h-5" aria-hidden="true" />
+            <span
+              v-if="unreadNotificationsCount > 0"
+              class="absolute top-1.5 end-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold flex items-center justify-center"
+            >
+              {{ unreadNotificationsCount > 99 ? '99+' : unreadNotificationsCount }}
+            </span>
+          </button>
           <ThemeToggle variant="compact" />
           <div class="hidden xs:flex sm:flex items-center gap-1.5 min-w-0 max-w-[120px] px-2.5 py-1.5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true"></span>
@@ -707,5 +825,70 @@ async function handleLogout() {
         </button>
       </div>
     </nav>
+
+    <!-- In-App Notification Center Modal -->
+    <BaseModal :show="notifModalOpen" max-width="lg" title="مركز الإشعارات" @close="notifModalOpen = false">
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+          <div class="flex items-center gap-1.5">
+            <button
+              type="button"
+              @click="notifTab = 'list'"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition"
+              :class="notifTab === 'list' ? 'bg-[var(--accent-primary)] text-white' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'"
+            >
+              الإشعارات ({{ unreadNotificationsCount }})
+            </button>
+            <button
+              type="button"
+              @click="notifTab = 'prefs'"
+              class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition"
+              :class="notifTab === 'prefs' ? 'bg-[var(--accent-primary)] text-white' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'"
+            >
+              التفضيلات
+            </button>
+          </div>
+          <BaseButton
+            v-if="notifTab === 'list' && unreadNotificationsCount > 0"
+            size="sm"
+            variant="soft"
+            @click="markAllNotificationsRead"
+          >
+            <CheckCheck class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>قراءة الكل</span>
+          </BaseButton>
+        </div>
+
+        <div v-if="notifTab === 'list'" class="max-h-[60vh] overflow-y-auto space-y-2">
+          <div v-if="notifLoading" class="py-8 text-center text-sm text-[var(--text-secondary)]">
+            جاري التحميل...
+          </div>
+          <div v-else-if="notificationsList.length === 0" class="py-10 text-center text-sm text-[var(--text-secondary)]">
+            لا توجد إشعارات حالياً.
+          </div>
+          <button
+            v-for="notif in notificationsList"
+            :key="notif.id"
+            type="button"
+            @click="handleNotificationClick(notif)"
+            class="w-full text-start p-3.5 rounded-xl border transition cursor-pointer space-y-1.5"
+            :class="notif.read_at
+              ? 'bg-[var(--bg-surface)] border-[var(--border-subtle)] opacity-80'
+              : 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]/40'"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <BaseBadge :tone="notifTypeTone(notif.type)">{{ notifTypeLabel(notif.type) }}</BaseBadge>
+              <span class="text-[11px] font-mono text-[var(--text-muted)]">
+                {{ notif.created_at ? new Date(notif.created_at).toLocaleString('ar-EG') : '' }}
+              </span>
+            </div>
+            <div class="text-sm font-bold text-[var(--text-primary)]">{{ notif.title }}</div>
+            <div class="text-xs text-[var(--text-secondary)] leading-relaxed">{{ notif.body }}</div>
+          </button>
+        </div>
+
+        <NotificationPreferencesCard v-else />
+      </div>
+    </BaseModal>
   </div>
 </template>

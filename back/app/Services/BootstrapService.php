@@ -102,6 +102,8 @@ class BootstrapService
                 'total_ai_available' => round($walletBalance + $freeAiBalance, 4),
                 'currency' => 'EGP',
             ],
+            'unread_notifications_count' => $actor->appNotifications()->whereNull('read_at')->count(),
+            'notification_preferences' => $actor->resolvedNotificationPreferences(),
             'message_quota' => $this->quotaService->getQuotaSummary($subscriptionOwner),
             'google_auth_enabled' => $this->googleAuthService->isEnabled(),
         ];

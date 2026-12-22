@@ -8,6 +8,7 @@ use App\Jobs\SendOrderWebhookJob;
 use App\Models\Business;
 use App\Models\Conversation;
 use App\Models\Order;
+use App\Services\PushNotificationService;
 use App\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -135,6 +136,7 @@ class OrderController extends Controller
         }
 
         $this->broadcastConversationIfLinked($order);
+        app(PushNotificationService::class)->notifyNewOrder($order);
 
         return response()->json([
             'data' => ['order' => $order->load(['contact:id,name,phone,platform', 'conversation:id,platform,status', 'assignedAgent:id,name'])],

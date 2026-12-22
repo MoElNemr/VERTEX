@@ -1202,6 +1202,16 @@ export function useInbox({
     }
   });
 
+  watch(
+    () => route.query.conversation_id,
+    async (newId) => {
+      if (!newId) return;
+      if (activeConv.value && String(activeConv.value.id) === String(newId)) return;
+      const found = conversationsList.value.find((c) => String(c.id) === String(newId));
+      await selectConversation(found || { id: Number(newId), contact: {}, platform: 'whatsapp' });
+    }
+  );
+
   return {
     business,
     isReadOnly,

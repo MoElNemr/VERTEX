@@ -12,6 +12,7 @@ import BaseCard from '@/components/ui/BaseCard.vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import SkeletonLoader from '@/components/ui/SkeletonLoader.vue';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
+import NotificationPreferencesCard from '@/components/notifications/NotificationPreferencesCard.vue';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
 import { useAuthStore } from '@/stores/auth';
@@ -254,6 +255,11 @@ onMounted(() => {
               </div>
             </form>
           </section>
+        </BaseCard>
+
+        <!-- Notification Preferences -->
+        <BaseCard>
+          <NotificationPreferencesCard />
         </BaseCard>
 
         <!-- Update Password -->

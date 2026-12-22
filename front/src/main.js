@@ -5,6 +5,7 @@ import App from './App.vue';
 import router from './router';
 import { registerApiHandlers } from './services/api';
 import { hideNativeSplash, initNativePlatform } from './services/platform';
+import { initPushNotifications } from './services/pushNotifications';
 import { useAuthStore } from './stores/auth';
 import { useThemeStore } from './stores/theme';
 import './assets/main.css';
@@ -43,6 +44,9 @@ async function bootstrap() {
   await router.isReady();
   await initNativePlatform(router, themeStore.isDark);
   app.mount('#app');
+  if (authStore.isAuthenticated) {
+    initPushNotifications(router, authStore);
+  }
   await hideNativeSplash();
 }
 

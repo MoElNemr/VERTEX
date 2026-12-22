@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import api from '@/services/api';
 import { connectEcho, disconnectEcho } from '@/services/echo';
+import { unregisterPushNotifications } from '@/services/pushNotifications';
 import {
   clearSessionStorage,
   hydrateStorage,
@@ -25,6 +26,14 @@ export const useAuthStore = defineStore('auth', {
     hasAi: false,
     subscriptionState: { is_active: true, is_read_only: false },
     wallet: { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' },
+    unreadNotificationsCount: 0,
+    notificationPreferences: {
+      messages: true,
+      escalations: true,
+      orders: true,
+      billing: true,
+      broadcasts: true,
+    },
     messageQuota: null,
     googleAuthEnabled: false,
     bootstrapped: false,
@@ -72,6 +81,10 @@ export const useAuthStore = defineStore('auth', {
       this.hasAi = Boolean(payload.has_ai);
       this.subscriptionState = payload.subscription_state || { is_active: true, is_read_only: false };
       this.wallet = payload.wallet || { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' };
+      this.unreadNotificationsCount = Number(payload.unread_notifications_count ?? this.unreadNotificationsCount ?? 0);
+      if (payload.notification_preferences) {
+        this.notificationPreferences = payload.notification_preferences;
+      }
       this.messageQuota = payload.message_quota || null;
       this.googleAuthEnabled = Boolean(payload.google_auth_enabled);
 
@@ -120,6 +133,7 @@ export const useAuthStore = defineStore('auth', {
       this.currentBusiness = null;
       this.messageQuota = null;
       this.wallet = { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' };
+      this.unreadNotificationsCount = 0;
       this.subscriptionState = { is_active: true, is_read_only: false };
       disconnectEcho();
       await clearSessionStorage();
@@ -128,6 +142,7 @@ export const useAuthStore = defineStore('auth', {
     async logout() {
       try {
         if (this.token) {
+          await unregisterPushNotifications();
           await api.post('/auth/logout');
         }
       } catch {

@@ -3,16 +3,19 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendPushNotificationJob;
 use App\Models\AddonPack;
 use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SystemSetting;
+use App\Models\TeamMember;
 use App\Models\User;
 use App\Models\WalletTopupRequest;
 use App\Services\AiBillingService;
 use App\Services\BootstrapService;
 use App\Services\GoogleAuthService;
 use App\Services\MetaOAuthService;
+use App\Services\PushNotificationService;
 use App\Services\SuperAdminService;
 use App\Services\TenantContext;
 use App\Services\TikTokOAuthService;
@@ -867,6 +870,15 @@ class SuperAdminController extends Controller
             ], 422);
         }
 
+        $owner = User::find((int) $approved->user_id);
+        if ($owner) {
+            app(PushNotificationService::class)->notifyBillingEvent(
+                $owner,
+                'تم اعتماد طلب شحن المحفظة',
+                "تم اعتماد مبلغ {$approved->amount_egp} ج.م وإضافته إلى رصيد محفظتك."
+            );
+        }
+
         return response()->json([
             'data' => ['topupRequest' => $approved],
             'message' => 'تم اعتماد طلب الشحن وإضافة المبلغ لمحفظة المالك بنجاح.',
@@ -904,6 +916,15 @@ class SuperAdminController extends Controller
             return response()->json([
                 'message' => 'تمت مراجعة هذا الطلب مسبقاً ولا يمكن رفضه مرة أخرى.',
             ], 422);
+        }
+
+        $owner = User::find((int) $rejected->user_id);
+        if ($owner) {
+            app(PushNotificationService::class)->notifyBillingEvent(
+                $owner,
+                'تم رفض طلب شحن المحفظة',
+                $rejected->admin_notes ? "السبب: {$rejected->admin_notes}" : 'تم رفض طلب الشحن. يرجى مراجعة البيانات والمحاولة مجدداً.'
+            );
         }
 
         return response()->json([
@@ -1106,6 +1127,98 @@ class SuperAdminController extends Controller
                 'providers' => $providers,
             ],
             'message' => 'تم فحص إعدادات OAuth للمزودين بنجاح.',
+        ]);
+    }
+
+    /**
+     * Save encrypted Firebase Cloud Messaging (HTTP v1) service account credentials.
+     */
+    public function updateFirebaseSettings(Request $request, PushNotificationService $pushService): JsonResponse
+    {
+        $validated = $request->validate([
+            'service_account_json' => ['nullable', 'string'],
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $rawJson = trim((string) ($validated['service_account_json'] ?? ''));
+        if ($rawJson !== '') {
+            $decoded = json_decode($rawJson, true);
+            if (! is_array($decoded) || json_last_error() !== JSON_ERROR_NONE) {
+                return response()->json([
+                    'message' => 'ملف Firebase Service Account JSON غير صالح.',
+                ], 422);
+            }
+
+            if (empty($decoded['project_id']) || empty($decoded['client_email']) || empty($decoded['private_key'])) {
+                return response()->json([
+                    'message' => 'يجب أن يحتوي JSON على الحقول: project_id و client_email و private_key.',
+                ], 422);
+            }
+
+            SystemSetting::set('firebase_service_account_json', json_encode($decoded), 'firebase');
+        }
+
+        SystemSetting::set('firebase_push_enabled', (bool) $validated['enabled'], 'firebase');
+
+        return response()->json([
+            'data' => ['firebase' => $pushService->getMaskedConfig()],
+            'message' => 'تم حفظ إعدادات Firebase Cloud Messaging بنجاح.',
+        ]);
+    }
+
+    /**
+     * Send a custom push & in-app broadcast notification from Super Admin.
+     */
+    public function broadcastNotification(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'body' => ['required', 'string', 'max:2000'],
+            'target' => ['required', 'in:all,owners,team,user'],
+            'target_user_id' => ['nullable', 'integer', 'exists:users,id', 'required_if:target,user'],
+            'deep_link_route' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $target = (string) $validated['target'];
+        $descriptors = [];
+
+        if ($target === 'user') {
+            $descriptors[] = ['type' => User::class, 'id' => (int) $validated['target_user_id']];
+        } else {
+            if (in_array($target, ['all', 'owners'], true)) {
+                foreach (User::pluck('id') as $userId) {
+                    $descriptors[] = ['type' => User::class, 'id' => (int) $userId];
+                }
+            }
+
+            if (in_array($target, ['all', 'team'], true)) {
+                foreach (TeamMember::where('is_active', true)->pluck('id') as $memberId) {
+                    $descriptors[] = ['type' => TeamMember::class, 'id' => (int) $memberId];
+                }
+            }
+        }
+
+        $data = [
+            'type' => 'broadcast',
+            'route' => trim((string) ($validated['deep_link_route'] ?? '')) ?: '/dashboard',
+        ];
+
+        if ($descriptors !== []) {
+            SendPushNotificationJob::dispatch(
+                $descriptors,
+                'broadcast',
+                trim((string) $validated['title']),
+                trim((string) $validated['body']),
+                $data,
+                null,
+                'broadcasts',
+                true
+            );
+        }
+
+        return response()->json([
+            'data' => ['recipients_count' => count($descriptors)],
+            'message' => 'تم إرسال الإشعار العام للطابور بنجاح.',
         ]);
     }
 

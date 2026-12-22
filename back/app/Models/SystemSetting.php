@@ -14,6 +14,7 @@ class SystemSetting extends Model
         'tiktok_client_secret',
         'google_client_secret',
         'fawry_security_key',
+        'firebase_service_account_json',
     ];
 
     protected $fillable = [

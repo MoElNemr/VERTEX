@@ -1131,6 +1131,56 @@
               </div>
             </form>
           </BaseCard>
+
+          <!-- FIREBASE CLOUD MESSAGING (FCM v1) -->
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 dark:bg-amber-500/20 dark:border-amber-500/30 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <Sparkles class="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
+                    <span>إشعارات Android (Firebase FCM v1)</span>
+                    <BaseBadge :tone="appSettings.firebase?.configured && firebaseForm.enabled ? 'success' : 'warning'">
+                      {{ appSettings.firebase?.configured && firebaseForm.enabled ? 'مفعّل' : 'غير مُعدّ' }}
+                    </BaseBadge>
+                  </h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">
+                    يُخزّن ملف Service Account JSON مشفّراً في قاعدة البيانات لإرسال إشعارات FCM HTTP v1.
+                  </p>
+                </div>
+              </div>
+              <label class="inline-flex items-center gap-2 text-sm font-medium text-[var(--text-primary)] cursor-pointer">
+                <input v-model="firebaseForm.enabled" type="checkbox" class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-emerald-600 focus:ring-0 w-5 h-5 cursor-pointer" />
+                <span>تفعيل FCM Push</span>
+              </label>
+            </div>
+
+            <div v-if="appSettings.firebase?.configured" class="p-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono flex flex-wrap items-center gap-4" dir="ltr">
+              <span>Project: <strong>{{ appSettings.firebase.project_id }}</strong></span>
+              <span>Client: <strong>{{ appSettings.firebase.client_email_preview }}</strong></span>
+            </div>
+
+            <form @submit.prevent="submitFirebaseForm" class="space-y-4">
+              <div>
+                <InputLabel for="fb-sa-json" value="Service Account JSON (اتركه فارغاً للإبقاء على الحالي)" class="mb-1.5" />
+                <textarea
+                  id="fb-sa-json"
+                  v-model="firebaseForm.service_account_json"
+                  rows="5"
+                  dir="ltr"
+                  placeholder='{"type":"service_account","project_id":"...","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}'
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+                ></textarea>
+              </div>
+              <div class="flex justify-end">
+                <BaseButton type="submit" :loading="savingApp === 'firebase'" class="w-full sm:w-auto">
+                  {{ savingApp === 'firebase' ? 'جاري الحفظ...' : 'حفظ إعدادات Firebase FCM v1' }}
+                </BaseButton>
+              </div>
+            </form>
+          </BaseCard>
         </div>
 
         <!-- 6. TAB: BUSINESSES (Mobile Cards + Desktop Compact Table) -->
@@ -1746,6 +1796,68 @@
               </tbody>
             </table>
           </div>
+        </BaseCard>
+
+        <!-- 9.75. TAB: PUSH BROADCASTS -->
+        <BaseCard v-else-if="activeTab === 'broadcasts'" class="space-y-5 text-start">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">إرسال إشعار عام (Push &amp; In-App Broadcast)</h2>
+            <p class="text-sm text-[var(--text-secondary)] mt-0.5">
+              أرسل إشعاراً فورياً عبر Firebase FCM ومركز الإشعارات داخل التطبيق إلى شريحة محددة.
+            </p>
+          </div>
+
+          <form @submit.prevent="submitBroadcastForm" class="space-y-4 max-w-2xl">
+            <div>
+              <InputLabel for="bc-title" value="عنوان الإشعار" class="mb-1.5" />
+              <TextInput id="bc-title" v-model="broadcastForm.title" type="text" placeholder="مثال: تحديث جديد في VERTEX" required />
+            </div>
+
+            <div>
+              <InputLabel for="bc-body" value="نص الرسالة" class="mb-1.5" />
+              <textarea
+                id="bc-body"
+                v-model="broadcastForm.body"
+                rows="3"
+                required
+                placeholder="اكتب نص الإشعار هنا..."
+                class="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-primary)]"
+              ></textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <InputLabel for="bc-target" value="الجمهور المستهدف" class="mb-1.5" />
+                <BaseSelect id="bc-target" v-model="broadcastForm.target">
+                  <option value="all">الجميع (الملاك + الفريق)</option>
+                  <option value="owners">أصحاب المتاجر فقط</option>
+                  <option value="team">أعضاء الفريق فقط</option>
+                  <option value="user">مستخدم محدد</option>
+                </BaseSelect>
+              </div>
+
+              <div v-if="broadcastForm.target === 'user'">
+                <InputLabel for="bc-user" value="اختر المستخدم" class="mb-1.5" />
+                <BaseSelect id="bc-user" v-model="broadcastForm.target_user_id" required>
+                  <option value="">— اختر مستخدماً —</option>
+                  <option v-for="u in allUsersSimple" :key="'bc-u-' + u.id" :value="u.id">
+                    {{ u.name }} ({{ u.email }})
+                  </option>
+                </BaseSelect>
+              </div>
+
+              <div :class="broadcastForm.target === 'user' ? 'sm:col-span-2' : ''">
+                <InputLabel for="bc-route" value="المسار عند الضغط (اختياري)" class="mb-1.5" />
+                <TextInput id="bc-route" v-model="broadcastForm.deep_link_route" type="text" dir="ltr" placeholder="/dashboard" class="font-mono" />
+              </div>
+            </div>
+
+            <div class="pt-2">
+              <BaseButton type="submit" :loading="sendingBroadcast">
+                <span>{{ sendingBroadcast ? 'جاري الإرسال...' : 'إرسال الإشعار الآن' }}</span>
+              </BaseButton>
+            </div>
+          </form>
         </BaseCard>
 
         <!-- 10. TAB: WHATSAPP LIVE SESSIONS -->
@@ -2500,6 +2612,7 @@ const tabs = computed(() => [
   { id: 'users', label: 'المستخدمون', icon: Users, badge: users.value.total || 0 },
   { id: 'plans', label: 'باقات التسعير', icon: CreditCard, badge: plans.value.length },
   { id: 'topups', label: 'طلبات الشحن', icon: Clock, badge: pendingTopupRequestsCount.value },
+  { id: 'broadcasts', label: 'الإشعارات والبث', icon: Sparkles },
   { id: 'transactions', label: 'المعاملات المالية', icon: Clock, badge: paymentTransactions.value.length },
   { id: 'sessions', label: 'جلسات واتساب', icon: Radio, badge: liveSessionsList.value.length },
 ]);
@@ -2509,6 +2622,18 @@ const manualGatewaysForm = reactive({
   instapay_name: '',
   vodafone_cash_number: '',
 });
+const firebaseForm = reactive({
+  service_account_json: '',
+  enabled: true,
+});
+const broadcastForm = reactive({
+  title: '',
+  body: '',
+  target: 'all',
+  target_user_id: '',
+  deep_link_route: '/dashboard',
+});
+const sendingBroadcast = ref(false);
 const pendingTopupRequestsCount = ref(0);
 const topupRequestsList = ref([]);
 const topupFilterStatus = ref('');
@@ -2570,6 +2695,8 @@ const hydrateAppForms = (settings) => {
   manualGatewaysForm.instapay_address = settings.manual_gateways?.instapay_address || '';
   manualGatewaysForm.instapay_name = settings.manual_gateways?.instapay_name || '';
   manualGatewaysForm.vodafone_cash_number = settings.manual_gateways?.vodafone_cash_number || '';
+  firebaseForm.enabled = settings.firebase?.enabled !== undefined ? Boolean(settings.firebase.enabled) : true;
+  firebaseForm.service_account_json = '';
 };
 
 const fetchOverview = async (overrides = {}) => {
@@ -2824,6 +2951,47 @@ const submitManualGatewaysForm = async () => {
     showToast(err.response?.data?.message || 'فشل حفظ بيانات بوابات الشحن اليدوي.', 'error');
   } finally {
     savingApp.value = '';
+  }
+};
+
+const submitFirebaseForm = async () => {
+  savingApp.value = 'firebase';
+  try {
+    const { data } = await api.post('/admin/settings/firebase', {
+      service_account_json: firebaseForm.service_account_json || null,
+      enabled: Boolean(firebaseForm.enabled),
+    });
+    firebaseForm.service_account_json = '';
+    showToast(data.message || 'تم حفظ إعدادات Firebase FCM v1 بنجاح.', 'success');
+    await fetchOverview();
+  } catch (err) {
+    showToast(err.response?.data?.message || 'فشل حفظ إعدادات Firebase.', 'error');
+  } finally {
+    savingApp.value = '';
+  }
+};
+
+const submitBroadcastForm = async () => {
+  if (!broadcastForm.title.trim() || !broadcastForm.body.trim()) return;
+  sendingBroadcast.value = true;
+  try {
+    const payload = {
+      title: broadcastForm.title.trim(),
+      body: broadcastForm.body.trim(),
+      target: broadcastForm.target,
+      deep_link_route: broadcastForm.deep_link_route.trim() || null,
+    };
+    if (broadcastForm.target === 'user') {
+      payload.target_user_id = Number(broadcastForm.target_user_id);
+    }
+    const { data } = await api.post('/admin/notifications/broadcast', payload);
+    showToast(data.message || 'تم إرسال الإشعار العام بنجاح.', 'success');
+    broadcastForm.title = '';
+    broadcastForm.body = '';
+  } catch (err) {
+    showToast(err.response?.data?.message || 'تعذر إرسال الإشعار العام.', 'error');
+  } finally {
+    sendingBroadcast.value = false;
   }
 };
 
