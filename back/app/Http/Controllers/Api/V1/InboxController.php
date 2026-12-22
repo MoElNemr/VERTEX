@@ -56,10 +56,6 @@ class InboxController extends Controller
             $conversationsQuery->where('assigned_to', $actor->id);
         }
 
-        if ($request->filled('platform') && $request->input('platform') !== 'all') {
-            $conversationsQuery->where('platform', $request->input('platform'));
-        }
-
         if ($request->filled('status') && $request->input('status') !== 'all') {
             $conversationsQuery->where('status', $request->input('status'));
         }
@@ -74,6 +70,18 @@ class InboxController extends Controller
                     $mQ->where('body', 'like', "%{$search}%");
                 });
             });
+        }
+
+        $platformCounts = (clone $conversationsQuery)
+            ->toBase()
+            ->reorder()
+            ->selectRaw('platform, COUNT(*) as aggregate')
+            ->groupBy('platform')
+            ->pluck('aggregate', 'platform')
+            ->map(fn ($count): int => (int) $count);
+
+        if ($request->filled('platform') && $request->input('platform') !== 'all') {
+            $conversationsQuery->where('platform', $request->input('platform'));
         }
 
         $paginator = $conversationsQuery->paginate(30)->withQueryString();
@@ -96,6 +104,7 @@ class InboxController extends Controller
                 'otherBusinesses' => $otherBusinesses,
                 'teamMembers' => $teamMembers,
                 'quickReplies' => $quickReplies,
+                'platformCounts' => $platformCounts,
             ])
             ->response();
     }

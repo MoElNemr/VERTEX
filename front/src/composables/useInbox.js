@@ -122,6 +122,7 @@ export function useInbox({
   const otherBusinesses = ref([]);
   const teamMembers = ref([]);
   const quickReplies = ref([]);
+  const platformCounts = ref({});
   const conversationsList = ref([]);
   const convPagination = ref({ current_page: 1, last_page: 1, has_more: false, total: 0 });
   const isLoadingMoreConvs = ref(false);
@@ -166,6 +167,13 @@ export function useInbox({
   let lastTypingSentAt = 0;
 
   function getPlatformCount(platformId) {
+    const counts = platformCounts.value;
+    if (counts && Object.keys(counts).length > 0) {
+      if (platformId === 'all') {
+        return Object.values(counts).reduce((sum, n) => sum + Number(n || 0), 0);
+      }
+      return Number(counts[platformId] || 0);
+    }
     if (platformId === 'all') {
       return conversationsList.value.length;
     }
@@ -216,6 +224,7 @@ export function useInbox({
       otherBusinesses.value = data.otherBusinesses || [];
       teamMembers.value = data.teamMembers || [];
       quickReplies.value = data.quickReplies || [];
+      platformCounts.value = data.platformCounts || {};
       conversationsList.value = data.data || [];
       convPagination.value = parsePagination(data);
 
@@ -265,13 +274,16 @@ export function useInbox({
     }
   }
 
-  async function refreshConversationsSilently() {
+  async function refreshConversationsSilently({ showLoader = false } = {}) {
     convPagination.value.current_page = 1;
     if (inboxAbortController) {
       inboxAbortController.abort();
     }
     inboxAbortController = new AbortController();
     const requestId = ++loadInboxRequestId;
+    if (showLoader) {
+      loadingInbox.value = true;
+    }
 
     try {
       const { data } = await api.get('/inbox', {
@@ -281,11 +293,19 @@ export function useInbox({
       if (requestId !== loadInboxRequestId) {
         return;
       }
+      platformCounts.value = data.platformCounts || {};
       conversationsList.value = data.data || [];
       convPagination.value = parsePagination(data);
     } catch (err) {
       if (isCanceledError(err)) {
         return;
+      }
+      if (showLoader && requestId === loadInboxRequestId) {
+        showToast(err?.response?.data?.message || 'تعذر تحميل المحادثات.', 'error');
+      }
+    } finally {
+      if (showLoader && requestId === loadInboxRequestId) {
+        loadingInbox.value = false;
       }
     }
   }
@@ -299,7 +319,7 @@ export function useInbox({
     searchQuery.value = '';
     await nextTick();
     suppressFilterWatch = false;
-    await refreshConversationsSilently();
+    await refreshConversationsSilently({ showLoader: true });
   }
 
   watch([selectedPlatform, selectedStatus], () => {
@@ -310,7 +330,7 @@ export function useInbox({
       clearTimeout(searchTimer);
       searchTimer = null;
     }
-    refreshConversationsSilently();
+    refreshConversationsSilently({ showLoader: true });
   });
 
   watch(searchQuery, () => {
@@ -320,9 +340,10 @@ export function useInbox({
     if (searchTimer) {
       clearTimeout(searchTimer);
     }
+    loadingInbox.value = true;
     searchTimer = setTimeout(() => {
       searchTimer = null;
-      refreshConversationsSilently();
+      refreshConversationsSilently({ showLoader: true });
     }, 350);
   });
 

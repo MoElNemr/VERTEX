@@ -601,7 +601,7 @@ async function handleLogout() {
         </router-link>
       </div>
 
-      <header v-if="$slots.header" class="shrink-0 bg-[var(--bg-surface-glass)] border-b border-[var(--border-subtle)] backdrop-blur-md">
+      <header v-if="$slots.header" class="relative z-30 shrink-0 bg-[var(--bg-surface-glass)] border-b border-[var(--border-subtle)] backdrop-blur-md">
         <div class="max-w-7xl mx-auto px-4 py-3.5 sm:px-6 lg:px-8">
           <slot name="header" />
         </div>

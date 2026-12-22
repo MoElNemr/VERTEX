@@ -130,7 +130,12 @@ const emit = defineEmits([
 
       <!-- Search Input -->
       <div class="relative">
-        <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+        <Loader2
+          v-if="props.loadingInbox && props.searchQuery"
+          class="w-4 h-4 text-[var(--accent-primary)] animate-spin absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+          aria-hidden="true"
+        />
+        <Search v-else class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
         <input
           :value="props.searchQuery"
           type="search"
@@ -151,7 +156,7 @@ const emit = defineEmits([
       </div>
 
       <!-- Platform Filter Chips -->
-      <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="تصفية حسب المنصة">
+      <div class="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="تصفية حسب المنصة">
         <button
           v-for="p in platformList"
           :key="p.id"

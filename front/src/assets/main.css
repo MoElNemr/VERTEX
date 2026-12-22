@@ -182,6 +182,29 @@ ion-content.vertex-ion-content {
   --padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
 }
 
+select,
+select option,
+select optgroup {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (min-width: 768px) {
   ion-content.vertex-ion-content {
     --padding-bottom: 0px;
