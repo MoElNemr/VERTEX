@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\Conversation;
 use App\Models\Product;
@@ -20,9 +21,12 @@ class AiService
 
     protected string $apiUrl;
 
-    public function __construct()
+    protected AiBillingService $billingService;
+
+    public function __construct(?AiBillingService $billingService = null)
     {
         $this->apiUrl = (string) (config('services.groq.url') ?: 'https://api.groq.com/openai/v1');
+        $this->billingService = $billingService ?? app(AiBillingService::class);
     }
 
     /**
@@ -43,7 +47,7 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        $rawReply = $this->callGroq($history, $model);
+        $rawReply = $this->callGroq($history, $model, (int) $conversation->business_id);
         if ($rawReply === null) {
             return null;
         }
@@ -69,7 +73,7 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        $rawReply = $this->callGroq($history, $model);
+        $rawReply = $this->callGroq($history, $model, (int) $conversation->business_id);
         if ($rawReply === null) {
             return null;
         }
@@ -100,7 +104,7 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        return $this->callGroq($history, $model);
+        return $this->callGroq($history, $model, (int) $conversation->business_id);
     }
 
     /**
@@ -161,7 +165,7 @@ class AiService
     /**
      * Generate an AI reply for an inbound comment on social media (Meta / TikTok).
      */
-    public function generateCommentReply(string $commentText, ?string $commenterName, string $platform, ?BusinessAiSetting $setting = null): ?string
+    public function generateCommentReply(string $commentText, ?string $commenterName, string $platform, ?BusinessAiSetting $setting = null, ?int $tenantId = null): ?string
     {
         $systemPrompt = "أنت مساعد ذكي ومحترف لخدمة عملاء متجر عبر الإنترنت. مهمتك الرد على تعليق العميل على منصة {$platform} بلباقة، احترافية، وود.\n";
         if ($setting && $setting->ai_personality) {
@@ -180,8 +184,9 @@ class AiService
         ];
 
         $model = $setting?->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
+        $effectiveTenantId = $tenantId ?? ($setting?->business_id ? (int) $setting->business_id : null);
 
-        return $this->callGroq($messages, $model);
+        return $this->callGroq($messages, $model, $effectiveTenantId);
     }
 
     protected function buildHistory(
@@ -494,8 +499,15 @@ class AiService
     /**
      * Call Groq Cloud API directly using the centralized Super Admin configuration.
      */
-    public function callGroq(array $messages, string $model = 'llama-3.3-70b-versatile'): ?string
+    public function callGroq(array $messages, string $model = 'llama-3.3-70b-versatile', ?int $tenantId = null): ?string
     {
+        if ($tenantId !== null) {
+            $tenant = Business::withoutGlobalScopes()->find($tenantId);
+            if ($tenant && ! $this->billingService->preFlightCheck($tenant)) {
+                return null;
+            }
+        }
+
         $resolvedKey = $this->resolveCentralGroqKey();
         if ($resolvedKey === null) {
             return null;
@@ -514,7 +526,15 @@ class AiService
                 ]);
 
             if ($response->successful()) {
-                return $response->json('choices.0.message.content');
+                $content = $response->json('choices.0.message.content');
+
+                if ($tenantId !== null && $content !== null) {
+                    $promptTokens = max(0, (int) $response->json('usage.prompt_tokens', 0));
+                    $completionTokens = max(0, (int) $response->json('usage.completion_tokens', 0));
+                    $this->billingService->deductAndLog($tenantId, $resolvedModel, $promptTokens, $completionTokens);
+                }
+
+                return $content;
             }
 
             Log::warning('Groq API error: '.$response->body());

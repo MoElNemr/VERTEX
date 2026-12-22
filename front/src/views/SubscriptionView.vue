@@ -91,13 +91,14 @@ function closeChargeModal() {
 
 function addonTypeLabel(type) {
   if (type === 'ai_quota') return 'ردود ذكاء اصطناعي';
+  if (type === 'ai_wallet') return 'رصيد محفظة AI (ج.م)';
   if (type === 'message_quota') return 'رسائل اعتيادية';
   if (type === 'extra_business') return 'متاجر إضافية';
   return 'إضافة فورية';
 }
 
 function addonTypeIcon(type) {
-  if (type === 'ai_quota') return Sparkles;
+  if (type === 'ai_quota' || type === 'ai_wallet') return Sparkles;
   if (type === 'message_quota') return MessageSquarePlus;
   return Store;
 }

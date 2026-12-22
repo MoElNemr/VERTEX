@@ -45,6 +45,22 @@ class AddonPackSeeder extends Seeder
                 'price' => 250.00,
                 'is_active' => true,
             ],
+            [
+                'slug' => 'ai-wallet-50',
+                'name' => 'شحن محفظة AI (+50 ج.م)',
+                'type' => 'ai_wallet',
+                'quantity' => 50,
+                'price' => 50.00,
+                'is_active' => true,
+            ],
+            [
+                'slug' => 'ai-wallet-200',
+                'name' => 'شحن محفظة AI (+200 ج.م)',
+                'type' => 'ai_wallet',
+                'quantity' => 200,
+                'price' => 200.00,
+                'is_active' => true,
+            ],
         ];
 
         foreach ($packs as $pack) {

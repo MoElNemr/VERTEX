@@ -161,6 +161,10 @@ class AutoReplyService
             return false;
         }
 
+        if (! app(AiBillingService::class)->preFlightCheck($business)) {
+            return false;
+        }
+
         return true;
     }
 
@@ -288,11 +292,15 @@ class AutoReplyService
                 return false;
             }
 
+            if (! app(AiBillingService::class)->preFlightCheck($business)) {
+                return false;
+            }
+
             if (! $this->acquireCommentLock($platform, $commentId)) {
                 return false;
             }
 
-            $aiReplyText = $this->aiService->generateCommentReply($commentText, $commenterName, $platform, $business->aiSetting);
+            $aiReplyText = $this->aiService->generateCommentReply($commentText, $commenterName, $platform, $business->aiSetting, (int) $business->id);
             if (! $aiReplyText) {
                 $this->releaseCommentLock($platform, $commentId);
 

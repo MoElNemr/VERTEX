@@ -9,8 +9,10 @@ use App\Models\Message;
 use App\Models\Plan;
 use App\Models\QuickReply;
 use App\Models\Subscription;
+use App\Models\SystemSetting;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Services\AiBillingService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
@@ -28,6 +30,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Standard 3,000 Messages',
                 'max_businesses' => null,
                 'monthly_message_quota' => 3000,
+                'included_ai_credit_egp' => 50.0000,
                 'price_monthly' => 29.00,
                 'price_yearly' => 290.00,
                 'is_active' => true,
@@ -40,10 +43,24 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Premium Unlimited',
                 'max_businesses' => null,
                 'monthly_message_quota' => null,
+                'included_ai_credit_egp' => 200.0000,
                 'price_monthly' => 99.00,
                 'price_yearly' => 990.00,
                 'is_active' => true,
             ]
+        );
+
+        SystemSetting::firstOrCreate(
+            ['key' => 'usd_to_egp_rate'],
+            ['value' => (string) AiBillingService::DEFAULT_USD_TO_EGP_RATE, 'group' => 'ai_pricing']
+        );
+        SystemSetting::firstOrCreate(
+            ['key' => 'ai_markup_percentage'],
+            ['value' => (string) AiBillingService::DEFAULT_MARKUP_PERCENTAGE, 'group' => 'ai_pricing']
+        );
+        SystemSetting::firstOrCreate(
+            ['key' => 'ai_model_prices'],
+            ['value' => json_encode(AiBillingService::DEFAULT_MODEL_PRICES), 'group' => 'ai_pricing']
         );
 
         // 2. إنشاء حساب المالك الرئيسي

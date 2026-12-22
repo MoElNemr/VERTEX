@@ -23,11 +23,13 @@ import { useThemeStore } from '@/stores/theme';
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 import {
   Activity,
+  AlertTriangle,
   ArrowUpRight,
   BarChart3,
   CheckCircle2,
   ChevronRight,
   Clock,
+  CreditCard,
   Layers,
   Loader2,
   MessageSquare,
@@ -35,6 +37,7 @@ import {
   Send,
   Sparkles,
   Users,
+  Wallet,
   Zap,
 } from 'lucide-vue-next';
 
@@ -89,6 +92,16 @@ const payload = ref({
     by_platform: {},
     by_team_member: [],
   },
+  ai_wallet: {
+    free_ai_balance: 0,
+    paid_ai_balance: 0,
+    total_ai_balance: 0,
+    currency: 'EGP',
+    is_empty: false,
+    ai_paused_for_billing: false,
+    ai_pause_reason: null,
+    usage_logs: [],
+  },
   teamPerformance: [],
 });
 
@@ -98,6 +111,33 @@ const business = computed(() => payload.value.business || authStore.currentBusin
 const stats = computed(() => payload.value.stats || {});
 const marketing = computed(() => payload.value.marketing || {});
 const revenue = computed(() => payload.value.revenue || {});
+const aiWallet = computed(() => payload.value.ai_wallet || {
+  free_ai_balance: 0,
+  paid_ai_balance: 0,
+  total_ai_balance: 0,
+  currency: 'EGP',
+  is_empty: false,
+  ai_paused_for_billing: false,
+  ai_pause_reason: null,
+  usage_logs: [],
+});
+const aiWalletEmpty = computed(() => Number(aiWallet.value.total_ai_balance || 0) <= 0);
+const aiUsageLogs = computed(() => aiWallet.value.usage_logs || []);
+const formatEgp = (val, decimals = 4) => Number(val || 0).toLocaleString('en-US', {
+  minimumFractionDigits: Math.min(2, decimals),
+  maximumFractionDigits: decimals,
+});
+const deductedFromLabel = (source) => {
+  if (source === 'free') return 'مجاني';
+  if (source === 'paid') return 'مدفوع';
+  if (source === 'split') return 'مشترك';
+  return source || '—';
+};
+const deductedFromTone = (source) => {
+  if (source === 'free') return 'purple';
+  if (source === 'paid') return 'primary';
+  return 'warning';
+};
 const quota = computed(() => payload.value.quota || {});
 const channelsCount = computed(() => payload.value.channelsCount || 0);
 const autoRepliesCount = computed(() => payload.value.autoRepliesCount || 0);
@@ -415,6 +455,36 @@ onMounted(() => {
       </div>
 
       <div v-else class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 w-full">
+        <!-- 0. ZERO AI WALLET BALANCE WARNING BANNER -->
+        <div
+          v-if="aiWalletEmpty"
+          role="alert"
+          class="rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/35 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center text-amber-700 dark:text-amber-300 shrink-0">
+              <AlertTriangle class="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div class="space-y-1">
+              <h2 class="text-sm sm:text-base font-bold text-amber-900 dark:text-amber-200">
+                تم إيقاف الرد التلقائي بالذكاء الاصطناعي مؤقتاً بسبب نفاد الرصيد
+              </h2>
+              <p class="text-xs sm:text-sm text-amber-800/90 dark:text-amber-200/80">
+                رصيد محفظة AI الحالي هو <strong class="font-mono" dir="ltr">0.00 EGP</strong>. اشحن رصيدك لاستئناف الردود الذكية والتلخيص فوراً.
+              </p>
+            </div>
+          </div>
+
+          <router-link
+            v-if="authStore.isOwner"
+            :to="{ name: 'subscription.index' }"
+            class="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white transition shadow-sm whitespace-nowrap shrink-0"
+          >
+            <CreditCard class="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>شحن الرصيد الآن</span>
+          </router-link>
+        </div>
+
         <!-- 1. HIGH-DENSITY KPI STRIP -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           <!-- Contacts -->
@@ -557,6 +627,130 @@ onMounted(() => {
             </div>
           </BaseCard>
         </div>
+
+        <!-- 1.75. AI PREPAID WALLET & USAGE LOGS -->
+        <BaseCard class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <Wallet class="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex flex-wrap items-center gap-2">
+                  <span>محفظة الذكاء الاصطناعي (AI Wallet)</span>
+                  <BaseBadge :tone="aiWalletEmpty ? 'warning' : 'success'">
+                    {{ aiWalletEmpty ? 'رصيد منتهي' : 'نشط' }}
+                  </BaseBadge>
+                </h2>
+                <p class="text-xs text-[var(--text-secondary)] mt-0.5">
+                  يُخصم الاستهلاك الفعلي من الرصيد المجاني أولاً ثم الرصيد المدفوع تلقائياً
+                </p>
+              </div>
+            </div>
+
+            <router-link
+              v-if="authStore.isOwner"
+              :to="{ name: 'subscription.index' }"
+              class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white transition shadow-sm whitespace-nowrap self-start sm:self-auto"
+            >
+              <CreditCard class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>شحن الرصيد</span>
+            </router-link>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+              <span class="text-xs font-medium text-[var(--text-secondary)]">الرصيد المجاني (من الباقة)</span>
+              <div class="text-xl sm:text-2xl font-black font-mono text-purple-700 dark:text-purple-300 tabular-nums" dir="ltr">
+                {{ formatEgp(aiWallet.free_ai_balance, 4) }} <span class="text-xs font-semibold text-[var(--text-muted)]">EGP</span>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+              <span class="text-xs font-medium text-[var(--text-secondary)]">الرصيد المدفوع (المشحون)</span>
+              <div class="text-xl sm:text-2xl font-black font-mono text-indigo-700 dark:text-indigo-300 tabular-nums" dir="ltr">
+                {{ formatEgp(aiWallet.paid_ai_balance, 4) }} <span class="text-xs font-semibold text-[var(--text-muted)]">EGP</span>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl border space-y-1.5" :class="aiWalletEmpty ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-500/40' : 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-500/30'">
+              <span class="text-xs font-medium text-[var(--text-secondary)]">إجمالي الرصيد المتاح</span>
+              <div class="text-xl sm:text-2xl font-black font-mono tabular-nums" :class="aiWalletEmpty ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'" dir="ltr">
+                {{ formatEgp(aiWallet.total_ai_balance, 4) }} <span class="text-xs font-semibold text-[var(--text-muted)]">EGP</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <h3 class="text-sm font-semibold text-[var(--text-primary)]">سجل استهلاك الذكاء الاصطناعي</h3>
+
+            <div v-if="aiUsageLogs.length === 0" class="py-8 text-center text-sm text-[var(--text-secondary)] bg-[var(--bg-elevated)] rounded-xl border border-[var(--border-subtle)]">
+              لا توجد عمليات استهلاك مسجّلة حتى الآن.
+            </div>
+
+            <template v-else>
+              <!-- Mobile Usage Cards -->
+              <div class="md:hidden space-y-2.5">
+                <div
+                  v-for="log in aiUsageLogs"
+                  :key="'ai-log-m-' + log.id"
+                  class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2 text-xs"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-bold text-[var(--text-primary)] truncate" dir="ltr">{{ log.model }}</span>
+                    <BaseBadge :tone="deductedFromTone(log.deducted_from)">
+                      {{ deductedFromLabel(log.deducted_from) }}
+                    </BaseBadge>
+                  </div>
+                  <div class="flex items-center justify-between text-[var(--text-secondary)]">
+                    <span class="font-mono" dir="ltr">in: {{ log.prompt_tokens }} / out: {{ log.completion_tokens }}</span>
+                    <span class="font-mono font-bold text-[var(--text-primary)]" dir="ltr">{{ formatEgp(log.charged_cost_egp, 4) }} EGP</span>
+                  </div>
+                  <div class="flex items-center justify-between text-[var(--text-muted)]">
+                    <span class="font-mono" dir="ltr">{{ Number(log.exchange_rate).toFixed(2) }} × (1 + {{ Number(log.markup_percentage).toFixed(1) }}%)</span>
+                    <span class="font-mono">{{ log.created_at ? new Date(log.created_at).toLocaleString('ar-EG') : '—' }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Desktop Usage Table -->
+              <div class="hidden md:block overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
+                <table class="w-full text-xs text-start">
+                  <thead class="bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-b border-[var(--border-subtle)]">
+                    <tr>
+                      <th class="py-2.5 px-3 text-start">الموديل</th>
+                      <th class="py-2.5 px-3 text-center">إرسال (Prompt)</th>
+                      <th class="py-2.5 px-3 text-center">استقبال (Completion)</th>
+                      <th class="py-2.5 px-3 text-center">سعر الصرف / الهامش</th>
+                      <th class="py-2.5 px-3 text-center">التكلفة (EGP)</th>
+                      <th class="py-2.5 px-3 text-center">الخصم من</th>
+                      <th class="py-2.5 px-3 text-end">الوقت</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--border-subtle)]">
+                    <tr v-for="log in aiUsageLogs" :key="'ai-log-' + log.id" class="hover:bg-[var(--bg-elevated)]/70 transition">
+                      <td class="py-2.5 px-3 font-mono font-semibold text-[var(--text-primary)]" dir="ltr">{{ log.model }}</td>
+                      <td class="py-2.5 px-3 text-center font-mono text-[var(--text-secondary)]">{{ Number(log.prompt_tokens || 0).toLocaleString() }}</td>
+                      <td class="py-2.5 px-3 text-center font-mono text-[var(--text-secondary)]">{{ Number(log.completion_tokens || 0).toLocaleString() }}</td>
+                      <td class="py-2.5 px-3 text-center font-mono text-[var(--text-secondary)]" dir="ltr">
+                        {{ Number(log.exchange_rate || 0).toFixed(2) }} / +{{ Number(log.markup_percentage || 0).toFixed(1) }}%
+                      </td>
+                      <td class="py-2.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]" dir="ltr">{{ formatEgp(log.charged_cost_egp, 4) }}</td>
+                      <td class="py-2.5 px-3 text-center">
+                        <BaseBadge :tone="deductedFromTone(log.deducted_from)">
+                          {{ deductedFromLabel(log.deducted_from) }}
+                        </BaseBadge>
+                      </td>
+                      <td class="py-2.5 px-3 text-end font-mono text-[var(--text-muted)]">
+                        {{ log.created_at ? new Date(log.created_at).toLocaleString('ar-EG') : '—' }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+          </div>
+        </BaseCard>
 
         <!-- 2. CHART & PLATFORM DISTRIBUTION -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">

@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Services\AiBillingService;
 use App\Services\BootstrapService;
 use App\Services\GoogleAuthService;
 use App\Services\MetaOAuthService;
@@ -295,6 +296,7 @@ class SuperAdminController extends Controller
             'monthly_message_quota' => ['nullable', 'integer', 'min:0'],
             'monthly_ai_quota' => ['nullable', 'integer', 'min:0'],
             'daily_summarize_limit' => ['nullable', 'integer', 'min:0'],
+            'included_ai_credit_egp' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'price_monthly' => ['required', 'numeric', 'min:0'],
             'price_yearly' => ['required', 'numeric', 'min:0'],
             'features' => ['nullable', 'array'],
@@ -316,6 +318,9 @@ class SuperAdminController extends Controller
                 'monthly_message_quota' => $this->superAdminService->nullableInt($validated['monthly_message_quota'] ?? null),
                 'monthly_ai_quota' => $this->superAdminService->nullableInt($validated['monthly_ai_quota'] ?? null),
                 'daily_summarize_limit' => $dailySummarizeLimit,
+                'included_ai_credit_egp' => array_key_exists('included_ai_credit_egp', $validated) && $validated['included_ai_credit_egp'] !== null
+                    ? round((float) $validated['included_ai_credit_egp'], 4)
+                    : 50.0000,
                 'price_monthly' => $validated['price_monthly'],
                 'price_yearly' => $validated['price_yearly'],
                 'features' => $validated['features'] ?? [],
@@ -351,6 +356,7 @@ class SuperAdminController extends Controller
             'monthly_message_quota' => ['nullable', 'integer', 'min:0'],
             'monthly_ai_quota' => ['nullable', 'integer', 'min:0'],
             'daily_summarize_limit' => ['nullable', 'integer', 'min:0'],
+            'included_ai_credit_egp' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'price_monthly' => ['required', 'numeric', 'min:0'],
             'price_yearly' => ['required', 'numeric', 'min:0'],
             'features' => ['nullable', 'array'],
@@ -375,6 +381,9 @@ class SuperAdminController extends Controller
                 'monthly_message_quota' => $this->superAdminService->nullableInt($validated['monthly_message_quota'] ?? null),
                 'monthly_ai_quota' => $this->superAdminService->nullableInt($validated['monthly_ai_quota'] ?? null),
                 'daily_summarize_limit' => $dailySummarizeLimit,
+                'included_ai_credit_egp' => array_key_exists('included_ai_credit_egp', $validated) && $validated['included_ai_credit_egp'] !== null
+                    ? round((float) $validated['included_ai_credit_egp'], 4)
+                    : (float) ($plan->included_ai_credit_egp ?? 50.0000),
                 'price_monthly' => $validated['price_monthly'],
                 'price_yearly' => $validated['price_yearly'],
                 'features' => $validated['features'] ?? [],
@@ -637,6 +646,63 @@ class SuperAdminController extends Controller
         return response()->json([
             'data' => ['updated' => true],
             'message' => 'تم حفظ وتحديث إعدادات Groq للذكاء الاصطناعي بنجاح.',
+        ]);
+    }
+
+    /**
+     * Update dynamic AI token pricing, exchange rate, and markup percentage.
+     */
+    public function updateAiPricingSettings(Request $request, AiBillingService $billingService): JsonResponse
+    {
+        $validated = $request->validate([
+            'usd_to_egp_rate' => ['required', 'numeric', 'min:0.01', 'max:10000'],
+            'ai_markup_percentage' => ['required', 'numeric', 'min:0', 'max:1000'],
+            'models' => ['required', 'array', 'min:1'],
+            'models.*.input_price_per_1m_usd' => ['required', 'numeric', 'min:0', 'max:10000'],
+            'models.*.output_price_per_1m_usd' => ['required', 'numeric', 'min:0', 'max:10000'],
+        ]);
+
+        $pricing = $billingService->updatePricingSettings(
+            (float) $validated['usd_to_egp_rate'],
+            (float) $validated['ai_markup_percentage'],
+            $validated['models']
+        );
+
+        return response()->json([
+            'data' => ['aiPricing' => $pricing],
+            'message' => 'تم حفظ إعدادات تسعير الذكاء الاصطناعي وسعر الصرف بنجاح.',
+        ]);
+    }
+
+    /**
+     * Manually add or set free/paid AI wallet balance for a tenant business.
+     */
+    public function adjustBusinessAiWallet(
+        Request $request,
+        Business $business,
+        AiBillingService $billingService
+    ): JsonResponse {
+        $validated = $request->validate([
+            'balance_type' => ['required', 'in:free,paid'],
+            'operation' => ['required', 'in:add,set'],
+            'amount' => ['required', 'numeric', 'min:-999999', 'max:999999'],
+        ]);
+
+        $updated = $billingService->adjustBalance(
+            (int) $business->id,
+            (string) $validated['balance_type'],
+            (string) $validated['operation'],
+            (float) $validated['amount']
+        );
+
+        $typeLabel = $validated['balance_type'] === 'free' ? 'المجاني' : 'المدفوع';
+
+        return response()->json([
+            'data' => [
+                'business' => $updated->only(['id', 'name', 'free_ai_balance', 'paid_ai_balance']),
+                'total_ai_balance' => $updated->totalAiBalance(),
+            ],
+            'message' => "تم تحديث الرصيد {$typeLabel} لمحفظة AI لمتجر {$updated->name} بنجاح.",
         ]);
     }
 

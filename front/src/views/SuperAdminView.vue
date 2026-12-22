@@ -950,6 +950,61 @@
             </form>
           </BaseCard>
 
+          <!-- DYNAMIC AI PRICING & WALLET SETTINGS -->
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 dark:bg-emerald-500/20 dark:border-emerald-500/30 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <CreditCard class="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">حاسبة تسعير الذكاء الاصطناعي الديناميكية</h2>
+                  <p class="text-sm text-[var(--text-secondary)] mt-0.5">تحكم في سعر الصرف وهامش الربح وأسعار الموديلات لكل مليون توكن بدون تعديل الكود</p>
+                </div>
+              </div>
+            </div>
+
+            <form @submit.prevent="submitAiPricingForm" class="space-y-4">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <InputLabel for="ai-usd-egp" value="سعر صرف الدولار مقابل الجنيه (USD → EGP)" class="mb-1.5" />
+                  <TextInput id="ai-usd-egp" v-model="aiPricingForm.usd_to_egp_rate" type="number" step="0.01" min="0.01" class="font-mono" dir="ltr" required />
+                </div>
+                <div>
+                  <InputLabel for="ai-markup-pct" value="نسبة هامش الربح الإضافي (%)" class="mb-1.5" />
+                  <TextInput id="ai-markup-pct" v-model="aiPricingForm.ai_markup_percentage" type="number" step="0.01" min="0" class="font-mono" dir="ltr" required />
+                </div>
+              </div>
+
+              <div class="space-y-3">
+                <div
+                  v-for="(modelPrice, modelKey) in aiPricingForm.models"
+                  :key="'ai-model-price-' + modelKey"
+                  class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] grid grid-cols-1 md:grid-cols-3 gap-3 items-end"
+                >
+                  <div>
+                    <div class="text-xs text-[var(--text-secondary)] mb-1">الموديل</div>
+                    <div class="text-sm font-mono font-bold text-[var(--text-primary)] truncate" dir="ltr">{{ modelKey }}</div>
+                  </div>
+                  <div>
+                    <InputLabel :for="'in-' + modelKey" value="سعر الإرسال / 1M توكن (USD)" class="mb-1" />
+                    <TextInput :id="'in-' + modelKey" v-model="modelPrice.input_price_per_1m_usd" type="number" step="0.0001" min="0" class="font-mono" dir="ltr" required />
+                  </div>
+                  <div>
+                    <InputLabel :for="'out-' + modelKey" value="سعر الاستقبال / 1M توكن (USD)" class="mb-1" />
+                    <TextInput :id="'out-' + modelKey" v-model="modelPrice.output_price_per_1m_usd" type="number" step="0.0001" min="0" class="font-mono" dir="ltr" required />
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-1 flex justify-end">
+                <BaseButton type="submit" :loading="savingApp === 'ai_pricing'" class="w-full sm:w-auto">
+                  {{ savingApp === 'ai_pricing' ? 'جاري الحفظ...' : 'حفظ تسعير الذكاء الاصطناعي' }}
+                </BaseButton>
+              </div>
+            </form>
+          </BaseCard>
+
           <!-- FAWRY PAYMENT GATEWAY -->
           <BaseCard class="space-y-5 text-start">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
@@ -1104,10 +1159,18 @@
                   <span class="font-mono text-[var(--text-muted)]">{{ b.created_at ? new Date(b.created_at).toLocaleDateString('ar-EG') : '—' }}</span>
                 </div>
 
+                <div class="flex items-center justify-between gap-2 text-xs font-mono bg-[var(--bg-surface)] px-3 py-2 rounded-lg border border-[var(--border-subtle)]" dir="ltr">
+                  <span class="text-purple-700 dark:text-purple-300">Free: {{ Number(b.free_ai_balance || 0).toFixed(2) }}</span>
+                  <span class="text-indigo-700 dark:text-indigo-300">Paid: {{ Number(b.paid_ai_balance || 0).toFixed(2) }} EGP</span>
+                </div>
+
                 <div class="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
                   <BaseButton class="flex-1" size="sm" :loading="impersonatingId === b.id" @click="impersonateBusiness(b.id)">
                     <LogIn class="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>دخول للمتجر</span>
+                  </BaseButton>
+                  <BaseButton size="sm" variant="soft" @click="openWalletModal(b)">
+                    <span>رصيد AI</span>
                   </BaseButton>
                   <button
                     type="button"
@@ -1142,6 +1205,7 @@
                     <th class="py-3 px-3 text-center">قنوات الربط</th>
                     <th class="py-3 px-3 text-center">العملاء</th>
                     <th class="py-3 px-3 text-center">المحادثات</th>
+                    <th class="py-3 px-3 text-center">محفظة AI (ج.م)</th>
                     <th class="py-3 px-3 text-center">تاريخ الإنشاء</th>
                     <th class="py-3 px-3 text-end">إجراءات</th>
                   </tr>
@@ -1166,11 +1230,18 @@
                     </td>
                     <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.contacts_count || 0 }}</td>
                     <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.conversations_count || 0 }}</td>
+                    <td class="py-3.5 px-3 text-center font-mono text-xs" dir="ltr">
+                      <div class="text-purple-700 dark:text-purple-300 font-semibold">F: {{ Number(b.free_ai_balance || 0).toFixed(2) }}</div>
+                      <div class="text-indigo-700 dark:text-indigo-300 font-semibold">P: {{ Number(b.paid_ai_balance || 0).toFixed(2) }}</div>
+                    </td>
                     <td class="py-3.5 px-3 text-center font-mono text-xs text-[var(--text-secondary)]">
                       {{ b.created_at ? new Date(b.created_at).toLocaleDateString('ar-EG') : '—' }}
                     </td>
                     <td class="py-3.5 px-3 text-end">
                       <div class="flex items-center justify-end gap-2">
+                        <BaseButton size="sm" variant="soft" @click="openWalletModal(b)" title="تعديل رصيد محفظة AI">
+                          <span>رصيد AI</span>
+                        </BaseButton>
                         <BaseButton size="sm" :loading="impersonatingId === b.id" @click="impersonateBusiness(b.id)" title="دخول لإدارة المتجر">
                           <LogIn class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>دخول</span>
@@ -1891,6 +1962,19 @@
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div class="sm:col-span-2">
+              <InputLabel for="plan-ai-credit" value="رصيد AI المجاني المشمول بالباقة (ج.م)" class="mb-1.5" />
+              <TextInput
+                id="plan-ai-credit"
+                v-model="planForm.included_ai_credit_egp"
+                type="number"
+                step="0.01"
+                min="0"
+                class="font-mono"
+                dir="ltr"
+                placeholder="مثال: 50"
+              />
+            </div>
             <label class="flex items-center justify-between min-h-[52px] p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] cursor-pointer">
               <span class="text-sm font-semibold text-[var(--text-primary)]">الباقة مفعلة للبيع</span>
               <input type="checkbox" v-model="planForm.is_active" class="rounded bg-[var(--bg-input)] border-[var(--border-strong)] text-emerald-600 focus:ring-0 w-5 h-5 cursor-pointer" />
@@ -1908,6 +1992,57 @@
             <BaseButton variant="secondary" @click="planModalOpen = false">إلغاء</BaseButton>
             <BaseButton type="submit" form="admin-plan-form" :loading="savingModal">
               {{ savingModal ? 'جاري الحفظ...' : (planModalMode === 'create' ? 'إنشاء الباقة' : 'حفظ التعديلات') }}
+            </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
+
+      <!-- Manual AI Wallet Balance Modal -->
+      <BaseModal
+        :show="walletModalOpen"
+        :title="walletTargetBusiness ? `تعديل محفظة AI: ${walletTargetBusiness.name}` : 'تعديل محفظة AI'"
+        @close="walletModalOpen = false"
+      >
+        <form id="admin-ai-wallet-form" @submit.prevent="submitWalletForm" class="space-y-4">
+          <div v-if="walletTargetBusiness" class="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono" dir="ltr">
+            <div>
+              <span class="text-[var(--text-secondary)] block">Free Balance</span>
+              <span class="text-base font-bold text-purple-700 dark:text-purple-300">{{ Number(walletTargetBusiness.free_ai_balance || 0).toFixed(4) }} EGP</span>
+            </div>
+            <div>
+              <span class="text-[var(--text-secondary)] block">Paid Balance</span>
+              <span class="text-base font-bold text-indigo-700 dark:text-indigo-300">{{ Number(walletTargetBusiness.paid_ai_balance || 0).toFixed(4) }} EGP</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <InputLabel for="wallet-balance-type" value="نوع الرصيد" class="mb-1.5" />
+              <BaseSelect id="wallet-balance-type" v-model="walletForm.balance_type">
+                <option value="paid">رصيد مدفوع (Paid)</option>
+                <option value="free">رصيد مجاني (Free)</option>
+              </BaseSelect>
+            </div>
+            <div>
+              <InputLabel for="wallet-operation" value="العملية" class="mb-1.5" />
+              <BaseSelect id="wallet-operation" v-model="walletForm.operation">
+                <option value="add">إضافة / خصم (+/-)</option>
+                <option value="set">تعيين قيمة محددة (=)</option>
+              </BaseSelect>
+            </div>
+          </div>
+
+          <div>
+            <InputLabel for="wallet-amount" value="المبلغ (ج.م)" class="mb-1.5" />
+            <TextInput id="wallet-amount" v-model="walletForm.amount" type="number" step="0.01" class="font-mono" dir="ltr" required />
+          </div>
+        </form>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="walletModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="admin-ai-wallet-form" :loading="savingModal">
+              {{ savingModal ? 'جاري التحديث...' : 'تحديث الرصيد' }}
             </BaseButton>
           </div>
         </template>
@@ -2026,6 +2161,21 @@ const metaScopePreset = ref('production');
 const tiktokForm = reactive({ client_key: '', client_secret: '', scopes: '' });
 const googleForm = reactive({ client_id: '', client_secret: '', enabled: false });
 const groqForm = reactive({ api_key: '', model: 'llama-3.3-70b-versatile', enabled: false });
+const aiPricingForm = reactive({
+  usd_to_egp_rate: 54,
+  ai_markup_percentage: 15,
+  models: {
+    'llama-3.1-8b-instant': { input_price_per_1m_usd: 0.05, output_price_per_1m_usd: 0.08 },
+    'llama-3.3-70b-versatile': { input_price_per_1m_usd: 0.59, output_price_per_1m_usd: 0.79 },
+  },
+});
+const walletModalOpen = ref(false);
+const walletTargetBusiness = ref(null);
+const walletForm = reactive({
+  balance_type: 'paid',
+  operation: 'add',
+  amount: 50,
+});
 const fawryForm = reactive({ merchant_code: '', security_key: '', merchant_wallet: '', mode: 'sandbox' });
 
 const checkingOAuthHealth = ref(false);
@@ -2114,6 +2264,7 @@ const planForm = reactive({
   monthly_message_quota: '',
   monthly_ai_quota: '',
   daily_summarize_limit: '',
+  included_ai_credit_egp: 50,
   is_active: true,
   is_trial_default: false,
 });
@@ -2204,6 +2355,11 @@ const fetchOverview = async (overrides = {}) => {
     if (payload.allUsersSimple) allUsersSimple.value = payload.allUsersSimple;
     if (payload.paymentTransactions) paymentTransactions.value = payload.paymentTransactions;
     if (payload.appSettings) hydrateAppForms(payload.appSettings);
+    if (payload.aiPricing) {
+      aiPricingForm.usd_to_egp_rate = payload.aiPricing.usd_to_egp_rate ?? 54;
+      aiPricingForm.ai_markup_percentage = payload.aiPricing.ai_markup_percentage ?? 15;
+      aiPricingForm.models = JSON.parse(JSON.stringify(payload.aiPricing.models || aiPricingForm.models));
+    }
     initialized.value = true;
   } catch (err) {
     showToast(err.response?.data?.message || 'تعذر تحميل بيانات لوحة المشرف العام.', 'error');
@@ -2351,6 +2507,54 @@ const submitGroqForm = async () => {
     showToast(err.response?.data?.message || 'فشل حفظ إعدادات Groq AI.', 'error');
   } finally {
     savingApp.value = '';
+  }
+};
+
+const submitAiPricingForm = async () => {
+  savingApp.value = 'ai_pricing';
+  try {
+    const { data } = await api.post('/admin/settings/ai-pricing', {
+      usd_to_egp_rate: Number(aiPricingForm.usd_to_egp_rate),
+      ai_markup_percentage: Number(aiPricingForm.ai_markup_percentage),
+      models: aiPricingForm.models,
+    });
+    showToast(data.message || 'تم حفظ تسعير الذكاء الاصطناعي بنجاح.', 'success');
+    if (data.data?.aiPricing) {
+      aiPricingForm.usd_to_egp_rate = data.data.aiPricing.usd_to_egp_rate;
+      aiPricingForm.ai_markup_percentage = data.data.aiPricing.ai_markup_percentage;
+      aiPricingForm.models = JSON.parse(JSON.stringify(data.data.aiPricing.models));
+    }
+  } catch (err) {
+    showToast(err.response?.data?.message || 'فشل حفظ تسعير الذكاء الاصطناعي.', 'error');
+  } finally {
+    savingApp.value = '';
+  }
+};
+
+const openWalletModal = (business) => {
+  walletTargetBusiness.value = business;
+  walletForm.balance_type = 'paid';
+  walletForm.operation = 'add';
+  walletForm.amount = 50;
+  walletModalOpen.value = true;
+};
+
+const submitWalletForm = async () => {
+  if (!walletTargetBusiness.value) return;
+  savingModal.value = true;
+  try {
+    const { data } = await api.post(`/admin/businesses/${walletTargetBusiness.value.id}/ai-wallet`, {
+      balance_type: walletForm.balance_type,
+      operation: walletForm.operation,
+      amount: Number(walletForm.amount),
+    });
+    showToast(data.message || 'تم تحديث رصيد محفظة AI بنجاح.', 'success');
+    walletModalOpen.value = false;
+    await fetchOverview();
+  } catch (err) {
+    showToast(err.response?.data?.message || 'تعذر تحديث رصيد محفظة AI.', 'error');
+  } finally {
+    savingModal.value = false;
   }
 };
 
@@ -2548,6 +2752,7 @@ const openCreatePlanModal = () => {
     monthly_message_quota: '',
     monthly_ai_quota: '',
     daily_summarize_limit: '',
+    included_ai_credit_egp: 50,
     is_active: true,
     is_trial_default: false,
   });
@@ -2568,6 +2773,7 @@ const openEditPlanModal = (plan) => {
     monthly_message_quota: plan.monthly_message_quota ?? '',
     monthly_ai_quota: plan.monthly_ai_quota ?? '',
     daily_summarize_limit: plan.daily_summarize_limit ?? '',
+    included_ai_credit_egp: plan.included_ai_credit_egp ?? 50,
     is_active: Boolean(plan.is_active),
     is_trial_default: Boolean(plan.is_trial_default),
   });
@@ -2589,6 +2795,7 @@ const submitPlanForm = async () => {
       monthly_message_quota: nullableInt(planForm.monthly_message_quota),
       monthly_ai_quota: nullableInt(planForm.monthly_ai_quota),
       daily_summarize_limit: nullableInt(planForm.daily_summarize_limit),
+      included_ai_credit_egp: planForm.included_ai_credit_egp === '' ? 50 : Number(planForm.included_ai_credit_egp),
       is_active: Boolean(planForm.is_active),
       is_trial_default: Boolean(planForm.is_trial_default),
     };

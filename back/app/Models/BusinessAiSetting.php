@@ -29,6 +29,8 @@ class BusinessAiSetting extends Model
         'followup_enabled',
         'followup_delay_hours',
         'followup_message',
+        'ai_paused_for_billing',
+        'ai_pause_reason',
     ];
 
     protected $attributes = [
@@ -37,6 +39,7 @@ class BusinessAiSetting extends Model
         'model' => 'llama-3.3-70b-versatile',
         'followup_enabled' => false,
         'followup_delay_hours' => 3,
+        'ai_paused_for_billing' => false,
     ];
 
     protected $hidden = [
@@ -53,6 +56,7 @@ class BusinessAiSetting extends Model
         'reply_delay_seconds' => 'integer',
         'followup_enabled' => 'boolean',
         'followup_delay_hours' => 'integer',
+        'ai_paused_for_billing' => 'boolean',
         'api_key' => 'encrypted',
     ];
 

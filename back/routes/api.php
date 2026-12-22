@@ -166,6 +166,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::middleware(['api_super_admin'])->prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/overview', [SuperAdminController::class, 'overview'])->name('overview');
             Route::post('/businesses/{business}/impersonate', [SuperAdminController::class, 'impersonateBusiness'])->name('businesses.impersonate');
+            Route::post('/businesses/{business}/ai-wallet', [SuperAdminController::class, 'adjustBusinessAiWallet'])->name('businesses.ai-wallet');
             Route::post('/whatsapp/{sessionId}/restart', [SuperAdminController::class, 'restartWhatsAppSession'])->name('whatsapp.restart');
 
             Route::post('/users', [SuperAdminController::class, 'storeUser'])->name('users.store');
@@ -192,6 +193,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('/settings/tiktok', [SuperAdminController::class, 'updateTikTokSettings'])->name('settings.tiktok');
             Route::post('/settings/google', [SuperAdminController::class, 'updateGoogleSettings'])->name('settings.google');
             Route::post('/settings/groq', [SuperAdminController::class, 'updateGroqSettings'])->name('settings.groq');
+            Route::post('/settings/ai-pricing', [SuperAdminController::class, 'updateAiPricingSettings'])->name('settings.ai-pricing');
             Route::post('/settings/oauth-health', [SuperAdminController::class, 'oauthHealth'])->name('settings.oauth-health');
 
             Route::post('/system/optimize', [SuperAdminController::class, 'clearSystemCache'])->name('system.optimize');

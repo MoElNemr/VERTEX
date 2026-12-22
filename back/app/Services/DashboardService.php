@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\AiUsageLog;
 use App\Models\Business;
+use App\Models\BusinessAiSetting;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -248,9 +250,50 @@ class DashboardService
             ];
         });
 
+        $freshBusiness = Business::withoutGlobalScopes()
+            ->whereKey($business->id)
+            ->first(['id', 'name', 'free_ai_balance', 'paid_ai_balance']) ?? $business;
+
+        $aiSetting = BusinessAiSetting::withoutGlobalScopes()
+            ->where('business_id', $business->id)
+            ->first(['ai_paused_for_billing', 'ai_pause_reason']);
+
+        $freeBalance = round((float) ($freshBusiness->free_ai_balance ?? 0), 4);
+        $paidBalance = round((float) ($freshBusiness->paid_ai_balance ?? 0), 4);
+        $totalAiBalance = round($freeBalance + $paidBalance, 4);
+
+        $usageLogs = AiUsageLog::where('tenant_id', $business->id)
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get()
+            ->map(fn (AiUsageLog $log): array => [
+                'id' => $log->id,
+                'model' => $log->model,
+                'prompt_tokens' => (int) $log->prompt_tokens,
+                'completion_tokens' => (int) $log->completion_tokens,
+                'raw_cost_usd' => (float) $log->raw_cost_usd,
+                'exchange_rate' => (float) $log->exchange_rate,
+                'markup_percentage' => (float) $log->markup_percentage,
+                'charged_cost_egp' => (float) $log->charged_cost_egp,
+                'deducted_from' => $log->deducted_from,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
+
         return [
-            'business' => $business->only(['id', 'name']),
+            'business' => $freshBusiness->only(['id', 'name']),
             'quota' => app(MessageQuotaService::class)->getQuotaSummary($business->user),
+            'ai_wallet' => [
+                'free_ai_balance' => $freeBalance,
+                'paid_ai_balance' => $paidBalance,
+                'total_ai_balance' => $totalAiBalance,
+                'currency' => 'EGP',
+                'is_empty' => $totalAiBalance <= 0,
+                'ai_paused_for_billing' => (bool) ($aiSetting?->ai_paused_for_billing ?? false),
+                'ai_pause_reason' => $aiSetting?->ai_pause_reason,
+                'usage_logs' => $usageLogs,
+            ],
             ...$cachedMetrics,
         ];
     }

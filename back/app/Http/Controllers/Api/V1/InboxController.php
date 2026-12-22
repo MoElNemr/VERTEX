@@ -14,6 +14,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\QuickReply;
 use App\Models\TeamMember;
+use App\Services\AiBillingService;
 use App\Services\AiService;
 use App\Services\MediaStorageService;
 use App\Services\MessageQuotaService;
@@ -591,6 +592,13 @@ class InboxController extends Controller
             ], 402);
         }
 
+        if ($conversation->business && ! app(AiBillingService::class)->preFlightCheck($conversation->business)) {
+            return response()->json([
+                'message' => 'رصيد محفظة الذكاء الاصطناعي غير كافٍ. يرجى شحن الرصيد للمتابعة.',
+                'code' => 'AI_INSUFFICIENT_BALANCE',
+            ], 402);
+        }
+
         $suggestion = app(AiService::class)->suggestReply($conversation, $setting);
         if ($suggestion === null || trim($suggestion) === '') {
             return response()->json([
@@ -643,6 +651,13 @@ class InboxController extends Controller
                 'ai_model' => 'llama-3.3-70b-versatile',
                 'ai_personality' => '',
             ]);
+
+        if ($conversation->business && ! app(AiBillingService::class)->preFlightCheck($conversation->business)) {
+            return response()->json([
+                'message' => 'رصيد محفظة الذكاء الاصطناعي غير كافٍ. يرجى شحن الرصيد للمتابعة.',
+                'code' => 'AI_INSUFFICIENT_BALANCE',
+            ], 402);
+        }
 
         $summary = app(AiService::class)->summarize($conversation, $setting);
         if ($summary === null || trim($summary) === '') {

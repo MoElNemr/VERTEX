@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\BusinessAiSetting;
 use App\Models\Conversation;
+use App\Services\AiBillingService;
 use App\Services\AiService;
 use App\Services\AutoReplyService;
 use App\Services\MessageQuotaService;
@@ -80,6 +81,10 @@ class ProcessBufferedAiReplyJob implements ShouldQueue
         }
 
         if (! $quotaService->canSendAi($owner, 1)) {
+            return;
+        }
+
+        if (! app(AiBillingService::class)->preFlightCheck($business)) {
             return;
         }
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AddonPack;
+use App\Models\Business;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -408,22 +409,38 @@ class FawryService
                 $pack = $addonPackId ? AddonPack::find((int) $addonPackId) : null;
 
                 if ($pack) {
-                    $subscription = Subscription::where('user_id', $lockedTransaction->user_id)
-                        ->whereIn('status', ['active', 'trial'])
-                        ->where(function ($query): void {
-                            $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
-                        })
-                        ->latest('id')
-                        ->lockForUpdate()
-                        ->first();
+                    if ($pack->type === 'ai_wallet') {
+                        $business = Business::withoutGlobalScopes()
+                            ->where('user_id', $lockedTransaction->user_id)
+                            ->orderBy('id')
+                            ->first();
 
-                    if ($subscription) {
-                        if ($pack->type === 'ai_quota' && $subscription->ai_messages_limit !== null) {
-                            $subscription->increment('ai_messages_limit', $pack->quantity);
-                        } elseif ($pack->type === 'message_quota' && $subscription->messages_limit !== null) {
-                            $subscription->increment('messages_limit', $pack->quantity);
-                        } elseif ($pack->type === 'extra_business') {
-                            $subscription->increment('extra_businesses_limit', $pack->quantity);
+                        if ($business) {
+                            app(AiBillingService::class)->adjustBalance(
+                                (int) $business->id,
+                                'paid',
+                                'add',
+                                (float) $pack->quantity
+                            );
+                        }
+                    } else {
+                        $subscription = Subscription::where('user_id', $lockedTransaction->user_id)
+                            ->whereIn('status', ['active', 'trial'])
+                            ->where(function ($query): void {
+                                $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                            })
+                            ->latest('id')
+                            ->lockForUpdate()
+                            ->first();
+
+                        if ($subscription) {
+                            if ($pack->type === 'ai_quota' && $subscription->ai_messages_limit !== null) {
+                                $subscription->increment('ai_messages_limit', $pack->quantity);
+                            } elseif ($pack->type === 'message_quota' && $subscription->messages_limit !== null) {
+                                $subscription->increment('messages_limit', $pack->quantity);
+                            } elseif ($pack->type === 'extra_business') {
+                                $subscription->increment('extra_businesses_limit', $pack->quantity);
+                            }
                         }
                     }
                 }

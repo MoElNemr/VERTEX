@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AiBillingService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -54,6 +55,18 @@ class Subscription extends Model
         static::saving(function (Subscription $sub) {
             if (empty($sub->quota_resets_at)) {
                 $sub->quota_resets_at = now()->addMonth();
+            }
+        });
+
+        static::created(function (Subscription $sub): void {
+            if ($sub->isActive()) {
+                $plan = $sub->relationLoaded('plan') ? $sub->plan : Plan::find($sub->plan_id);
+                if ($plan) {
+                    app(AiBillingService::class)->creditPlanFreeBalanceForUser(
+                        (int) $sub->user_id,
+                        (float) ($plan->included_ai_credit_egp ?? 0)
+                    );
+                }
             }
         });
     }

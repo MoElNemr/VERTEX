@@ -13,6 +13,7 @@ class AddonPack extends Model
 
     public const TYPES = [
         'ai_quota',
+        'ai_wallet',
         'message_quota',
         'extra_business',
     ];

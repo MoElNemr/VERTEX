@@ -217,6 +217,7 @@ class SuperAdminService
             'plans' => $plans,
             'allUsersSimple' => $allUsersSimple,
             'appSettings' => $appSettings,
+            'aiPricing' => app(AiBillingService::class)->getPricingSettings(),
             'fawrySettings' => $appSettings['fawry'],
             'paymentTransactions' => $paymentTransactions,
             'filters' => [
