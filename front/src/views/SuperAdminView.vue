@@ -428,6 +428,80 @@
 
         <!-- 5. TAB: APPS & API INTEGRATIONS -->
         <div v-else-if="activeTab === 'apps'" class="space-y-6">
+          <!-- OAUTH HEALTH CHECK -->
+          <BaseCard class="space-y-4 text-start">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Activity class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>فحص صحة إعدادات OAuth (Meta, TikTok, Google)</span>
+                </h2>
+                <p class="text-sm text-[var(--text-secondary)] mt-0.5">
+                  يتحقق من صحة روابط إعادة التوجيه، وجود وتشفير المفاتيح السرية، والنطاقات الفعّالة دون كشف أي أسرار
+                </p>
+              </div>
+              <BaseButton
+                variant="secondary"
+                :loading="checkingOAuthHealth"
+                @click="runOAuthHealthCheck"
+                class="w-full sm:w-auto"
+              >
+                <RefreshCw v-if="!checkingOAuthHealth" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{{ checkingOAuthHealth ? 'جاري الفحص...' : 'فحص صحة OAuth' }}</span>
+              </BaseButton>
+            </div>
+
+            <div v-if="oauthHealthResult" class="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-2">
+              <div
+                v-for="item in oauthHealthCards"
+                :key="item.key"
+                class="p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-bold text-[var(--text-primary)]">{{ item.label }}</span>
+                  <BaseBadge :tone="item.data.status === 'healthy' ? 'success' : item.data.status === 'warning' ? 'warning' : 'neutral'">
+                    {{ item.data.status === 'healthy' ? 'سليم' : item.data.status === 'warning' ? 'تحذير' : 'غير مكتمل' }}
+                  </BaseBadge>
+                </div>
+
+                <div class="space-y-1 text-xs text-[var(--text-secondary)]">
+                  <div class="flex items-center justify-between">
+                    <span>المفتاح السري:</span>
+                    <span :class="item.data.secret_encrypted ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : item.data.has_secret ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-rose-700 dark:text-rose-300 font-semibold'">
+                      {{ item.data.secret_encrypted ? 'مشفّر ✓' : item.data.has_secret ? 'موجود (غير مشفّر)' : 'مفقود' }}
+                    </span>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span>Redirect URI:</span>
+                    <span :class="item.data.redirect_uri_valid ? 'text-emerald-700 dark:text-emerald-300 font-semibold' : 'text-rose-700 dark:text-rose-300 font-semibold'">
+                      {{ item.data.redirect_uri_valid ? (item.data.uses_https ? 'HTTPS صالح ✓' : 'HTTP صالح') : 'غير صالح' }}
+                    </span>
+                  </div>
+                  <div v-if="item.key === 'meta'" class="flex items-center justify-between">
+                    <span>وضع الربط:</span>
+                    <span class="font-mono text-[var(--text-primary)]">
+                      {{ item.data.uses_config_id ? 'config_id' : item.data.oauth_mode }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-if="item.data.active_scopes?.length" class="flex flex-wrap gap-1 pt-1" dir="ltr">
+                  <span
+                    v-for="scope in item.data.active_scopes"
+                    :key="item.key + '-' + scope"
+                    class="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px] font-mono text-[var(--text-secondary)]"
+                  >
+                    {{ scope }}
+                  </span>
+                </div>
+
+                <ul v-if="item.data.issues?.length" class="space-y-1 pt-1 border-t border-[var(--border-subtle)] text-xs text-amber-700 dark:text-amber-300">
+                  <li v-for="(issue, idx) in item.data.issues" :key="idx">• {{ issue }}</li>
+                </ul>
+              </div>
+            </div>
+          </BaseCard>
+
           <!-- META APP -->
           <BaseCard class="space-y-5 text-start">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
@@ -498,7 +572,54 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                <div>
+                  <InputLabel for="meta-config-id" value="معرف إعداد Login for Business (config_id - اختياري)" class="mb-1.5" />
+                  <TextInput
+                    id="meta-config-id"
+                    v-model="metaForm.config_id"
+                    type="text"
+                    class="font-mono"
+                    dir="ltr"
+                    placeholder="e.g. 123456789012345"
+                  />
+                  <p class="text-[11px] text-[var(--text-muted)] mt-1">
+                    عند تعبئته يُمرّر config_id بدلاً من scope الخام في رابط OAuth.
+                  </p>
+                </div>
+
+                <div>
+                  <InputLabel for="meta-oauth-mode" value="وضع Meta OAuth" class="mb-1.5" />
+                  <BaseSelect id="meta-oauth-mode" v-model="metaForm.oauth_mode">
+                    <option value="production">إنتاج (Production — كامل الصلاحيات)</option>
+                    <option value="development">تطوير (Development — صلاحيات أساسية آمنة)</option>
+                  </BaseSelect>
+                </div>
+
+                <div>
+                  <InputLabel for="meta-scope-preset" value="قالب الصلاحيات (Scope Preset)" class="mb-1.5" />
+                  <BaseSelect id="meta-scope-preset" v-model="metaScopePreset" @change="applyMetaScopePreset">
+                    <option value="config_id" :disabled="!metaForm.config_id">استخدام Business config_id</option>
+                    <option value="production">إنتاج قياسي (Messenger &amp; Instagram)</option>
+                    <option value="development">تطوير مصغّر (public_profile, email, pages_show_list)</option>
+                    <option value="custom">مخصص (Custom Scopes)</option>
+                  </BaseSelect>
+                </div>
+              </div>
+
+              <div v-if="!metaForm.config_id">
+                <InputLabel for="meta-scopes" value="نطاقات الصلاحيات (Meta Scopes - مفصولة بفاصلة)" class="mb-1.5" />
+                <TextInput
+                  id="meta-scopes"
+                  v-model="metaForm.scopes"
+                  type="text"
+                  class="font-mono text-indigo-700 dark:text-indigo-200"
+                  dir="ltr"
+                  placeholder="اتركه فارغاً لاستخدام نطاقات الوضع المحدد أعلاه"
+                />
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
                 <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
                   <div class="flex items-center justify-between text-xs">
                     <span class="text-[var(--text-secondary)]">رابط الويب هوك (Webhook Callback URL):</span>
@@ -513,7 +634,7 @@
 
                 <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="text-[var(--text-secondary)]">رابط إعادة التوجيه (OAuth Redirect URI):</span>
+                    <span class="text-[var(--text-secondary)]">رابط إعادة التوجيه (Channel Callback URI):</span>
                     <button type="button" @click="copyText(appSettings.meta?.redirect_uri, 'meta_redir')" class="min-h-[44px] px-2.5 text-[var(--accent-primary)] hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
                       <Check v-if="copiedItem === 'meta_redir'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                       <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
@@ -522,6 +643,28 @@
                   </div>
                   <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.meta?.redirect_uri }}</div>
                 </div>
+
+                <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-[var(--text-secondary)]">رابط تسجيل الدخول (Facebook Login URI):</span>
+                    <button type="button" @click="copyText(appSettings.meta?.login_redirect_uri, 'meta_login_redir')" class="min-h-[44px] px-2.5 text-[var(--accent-primary)] hover:opacity-80 font-semibold inline-flex items-center gap-1 cursor-pointer">
+                      <Check v-if="copiedItem === 'meta_login_redir'" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                      <Copy v-else class="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{{ copiedItem === 'meta_login_redir' ? 'تم النسخ' : 'نسخ' }}</span>
+                    </button>
+                  </div>
+                  <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.meta?.login_redirect_uri }}</div>
+                </div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] space-y-1.5">
+                <div class="font-semibold text-[var(--text-primary)]">قائمة التحقق لتطبيق Meta Business App:</div>
+                <ul class="space-y-1 list-disc list-inside">
+                  <li>أضف كلا الرابطين أعلاه في <span class="font-mono" dir="ltr">Valid OAuth Redirect URIs</span>.</li>
+                  <li>لـ Facebook Login for Business: أنشئ Configuration وانسخ <span class="font-mono" dir="ltr">config_id</span> إلى الحقل أعلاه.</li>
+                  <li>في وضع التطوير: أضف الحسابات التجريبية ضمن <span class="font-mono" dir="ltr">App Roles → Testers</span>.</li>
+                  <li>للوضع الإنتاجي: أكمل <span class="font-mono" dir="ltr">App Review</span> لصلاحيات Messenger و Instagram ثم فعّل Live Mode.</li>
+                </ul>
               </div>
 
               <div class="pt-1 flex justify-end">
@@ -585,15 +728,35 @@
                 </div>
 
                 <div>
-                  <InputLabel for="tt-scopes" value="نطاقات الصلاحيات (TikTok Scopes)" class="mb-1.5" />
+                  <InputLabel for="tt-scopes" value="نطاقات الصلاحيات الإضافية (TikTok Scopes)" class="mb-1.5" />
                   <TextInput
                     id="tt-scopes"
                     v-model="tiktokForm.scopes"
                     type="text"
                     class="font-mono text-cyan-700 dark:text-cyan-200"
                     dir="ltr"
-                    placeholder="user.info.basic,im.message"
+                    placeholder="user.info.profile,im.chat"
                   />
+                </div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] space-y-2">
+                <div class="text-xs font-semibold text-[var(--text-primary)]">مفاتيح النطاقات الاختيارية (يتم تضمين <span class="font-mono" dir="ltr">user.info.basic</span> دائماً بشكل افتراضي آمن):</div>
+                <div class="flex flex-wrap gap-3">
+                  <label
+                    v-for="optScope in tiktokOptionalScopes"
+                    :key="optScope.value"
+                    class="inline-flex items-center gap-2 text-xs text-[var(--text-primary)] cursor-pointer select-none px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="hasTikTokScope(optScope.value)"
+                      @change="toggleTikTokScope(optScope.value)"
+                      class="rounded border-[var(--border-strong)] text-cyan-600 focus:ring-0 w-4 h-4 cursor-pointer"
+                    />
+                    <span class="font-mono" dir="ltr">{{ optScope.value }}</span>
+                    <span class="text-[var(--text-muted)]">({{ optScope.label }})</span>
+                  </label>
                 </div>
               </div>
 
@@ -621,6 +784,15 @@
                   </div>
                   <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.tiktok?.webhook_url }}</div>
                 </div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] space-y-1.5">
+                <div class="font-semibold text-[var(--text-primary)]">قائمة التحقق لتطبيق TikTok Login Kit:</div>
+                <ul class="space-y-1 list-disc list-inside">
+                  <li>أضف رابط <span class="font-mono" dir="ltr">Redirect URI</span> المطابق تماماً في <span class="font-mono" dir="ltr">Login Kit → Redirect URI</span>.</li>
+                  <li>في وضع Sandbox: أضف الحسابات التجريبية ضمن <span class="font-mono" dir="ltr">Sandbox → Target Users</span>.</li>
+                  <li>لا تفعّل <span class="font-mono" dir="ltr">im.chat</span> أو <span class="font-mono" dir="ltr">comment.list</span> إلا بعد اعتمادها في بوابة مطوري TikTok.</li>
+                </ul>
               </div>
 
               <div class="pt-1 flex justify-end">
@@ -695,6 +867,15 @@
                   </button>
                 </div>
                 <div class="text-xs font-mono text-[var(--text-primary)] truncate select-all" dir="ltr">{{ appSettings.google?.redirect_uri }}</div>
+              </div>
+
+              <div class="p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] space-y-1.5">
+                <div class="font-semibold text-[var(--text-primary)]">قائمة التحقق لشاشة موافقة Google OAuth Consent Screen:</div>
+                <ul class="space-y-1 list-disc list-inside">
+                  <li>أضف رابط <span class="font-mono" dir="ltr">Authorized Redirect URI</span> أعلاه في Google Cloud Console.</li>
+                  <li>فعّل النطاقات الأساسية فقط: <span class="font-mono" dir="ltr">openid, email, profile</span>.</li>
+                  <li>في وضع Testing: أضف البريد الإلكتروني للمختبرين ضمن <span class="font-mono" dir="ltr">Test Users</span> أو انشر التطبيق (Publish App).</li>
+                </ul>
               </div>
 
               <div class="pt-1 flex justify-end">
@@ -1840,11 +2021,68 @@ let businessesSearchTimer = null;
 let usersSearchTimer = null;
 
 // App configuration forms
-const metaForm = reactive({ app_id: '', app_secret: '', verify_token: '' });
+const metaForm = reactive({ app_id: '', app_secret: '', config_id: '', oauth_mode: 'production', scopes: '', verify_token: '' });
+const metaScopePreset = ref('production');
 const tiktokForm = reactive({ client_key: '', client_secret: '', scopes: '' });
 const googleForm = reactive({ client_id: '', client_secret: '', enabled: false });
 const groqForm = reactive({ api_key: '', model: 'llama-3.3-70b-versatile', enabled: false });
 const fawryForm = reactive({ merchant_code: '', security_key: '', merchant_wallet: '', mode: 'sandbox' });
+
+const checkingOAuthHealth = ref(false);
+const oauthHealthResult = ref(null);
+
+const tiktokOptionalScopes = [
+  { value: 'user.info.profile', label: 'بيانات الملف الشخصي' },
+  { value: 'im.chat', label: 'رسائل Direct' },
+  { value: 'comment.list', label: 'التعليقات' },
+];
+
+const oauthHealthCards = computed(() => {
+  const providers = oauthHealthResult.value?.providers || {};
+  return [
+    { key: 'meta', label: 'Meta (FB & IG)', data: providers.meta || {} },
+    { key: 'tiktok', label: 'TikTok Login Kit', data: providers.tiktok || {} },
+    { key: 'google', label: 'Google OAuth', data: providers.google || {} },
+  ].filter((item) => Object.keys(item.data).length > 0);
+});
+
+const parseCsvScopes = (raw) => String(raw || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+const hasTikTokScope = (scope) => parseCsvScopes(tiktokForm.scopes).includes(scope);
+
+const toggleTikTokScope = (scope) => {
+  const current = parseCsvScopes(tiktokForm.scopes).filter((s) => s !== 'user.info.basic');
+  const idx = current.indexOf(scope);
+  if (idx >= 0) {
+    current.splice(idx, 1);
+  } else {
+    current.push(scope);
+  }
+  tiktokForm.scopes = current.join(',');
+};
+
+const applyMetaScopePreset = () => {
+  if (metaScopePreset.value === 'development') {
+    metaForm.oauth_mode = 'development';
+    metaForm.scopes = (appSettings.value.meta?.dev_scopes || ['public_profile', 'email', 'pages_show_list']).join(',');
+  } else if (metaScopePreset.value === 'production') {
+    metaForm.oauth_mode = 'production';
+    metaForm.scopes = '';
+  }
+};
+
+const runOAuthHealthCheck = async () => {
+  checkingOAuthHealth.value = true;
+  try {
+    const { data } = await api.post('/admin/settings/oauth-health');
+    oauthHealthResult.value = data.data || null;
+    showToast(data.message || 'تم فحص إعدادات OAuth بنجاح.', 'success');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'تعذر فحص إعدادات OAuth.', 'error');
+  } finally {
+    checkingOAuthHealth.value = false;
+  }
+};
 
 // Modal states
 const userModalOpen = ref(false);
@@ -1913,7 +2151,17 @@ const hydrateAppForms = (settings) => {
   appSettings.value = settings;
   metaForm.app_id = settings.meta?.app_id || '';
   metaForm.app_secret = '';
+  metaForm.config_id = settings.meta?.config_id || '';
+  metaForm.oauth_mode = settings.meta?.oauth_mode || 'production';
+  metaForm.scopes = settings.meta?.scopes || '';
   metaForm.verify_token = settings.meta?.verify_token || '';
+  if (metaForm.config_id) {
+    metaScopePreset.value = 'config_id';
+  } else if (metaForm.scopes) {
+    metaScopePreset.value = 'custom';
+  } else {
+    metaScopePreset.value = metaForm.oauth_mode === 'development' ? 'development' : 'production';
+  }
 
   tiktokForm.client_key = settings.tiktok?.client_key || '';
   tiktokForm.client_secret = '';

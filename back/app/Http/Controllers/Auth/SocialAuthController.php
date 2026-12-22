@@ -44,9 +44,15 @@ class SocialAuthController extends Controller
         };
 
         if ($request->has('error')) {
-            $errorDescription = $request->query('error_description', $request->query('error', 'تم إلغاء تسجيل الدخول عبر فيسبوك.'));
+            $errorCode = $request->query('error_code', $request->query('error'));
+            $errorDesc = $request->query('error_description');
 
-            return $errorRedirect((string) $errorDescription);
+            return $errorRedirect($this->handoffService->diagnoseProviderError(
+                'facebook',
+                is_scalar($errorCode) ? (string) $errorCode : null,
+                null,
+                is_scalar($errorDesc) ? (string) $errorDesc : null
+            ));
         }
 
         if (! $isApiFlow) {
@@ -126,7 +132,7 @@ class SocialAuthController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            return $errorRedirect('حدث خطأ أثناء تسجيل الدخول عبر فيسبوك: '.$e->getMessage());
+            return $errorRedirect($this->handoffService->diagnoseProviderError('facebook', null, $e->getMessage()));
         }
     }
 
@@ -151,9 +157,15 @@ class SocialAuthController extends Controller
         };
 
         if ($request->has('error')) {
-            $errorDescription = $request->query('error_description', $request->query('error', 'تم إلغاء تسجيل الدخول عبر Google.'));
+            $errorCode = $request->query('error');
+            $errorDesc = $request->query('error_description');
 
-            return $errorRedirect((string) $errorDescription);
+            return $errorRedirect($this->handoffService->diagnoseProviderError(
+                'google',
+                is_scalar($errorCode) ? (string) $errorCode : null,
+                null,
+                is_scalar($errorDesc) ? (string) $errorDesc : null
+            ));
         }
 
         if (! $isApiFlow) {
@@ -219,7 +231,7 @@ class SocialAuthController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            return $errorRedirect('حدث خطأ أثناء تسجيل الدخول عبر Google: '.$e->getMessage());
+            return $errorRedirect($this->handoffService->diagnoseProviderError('google', null, $e->getMessage()));
         }
     }
 }

@@ -65,7 +65,7 @@ class TikTokIntegrationTest extends TestCase
         $this->assertStringContainsString('code_challenge=', $targetUrl);
         $this->assertStringContainsString('code_challenge_method=S256', $targetUrl);
         $this->assertStringContainsString('user.info.basic', $targetUrl);
-        $this->assertStringContainsString('user.info.profile', $targetUrl);
+        $this->assertStringNotContainsString('user.info.profile', $targetUrl);
         $this->assertStringNotContainsString('comment.list', $targetUrl);
         $this->assertStringNotContainsString('im.chat', $targetUrl);
     }

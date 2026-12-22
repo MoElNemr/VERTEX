@@ -82,17 +82,21 @@ class MetaOAuthController extends Controller
         }
 
         if ($request->has('error') || $request->has('error_code') || $request->has('error_message')) {
-            $errorDesc = $request->input('error_description')
-                ?? $request->input('error_message')
-                ?? $request->input('error')
-                ?? ('Error code: '.$request->input('error_code'));
+            $errorCode = $request->input('error_code') ?? $request->input('error');
+            $errorMessage = $request->input('error_message');
+            $errorDesc = $request->input('error_description');
 
             Log::warning('Meta OAuth authorization rejected or cancelled', [
                 'error' => $request->all(),
                 'business_id' => $businessId,
             ]);
 
-            return $redirectError('تم إلغاء أو رفض عملية الربط عبر ميتا: '.$errorDesc);
+            return $redirectError($this->handoffService->diagnoseProviderError(
+                'meta',
+                $errorCode !== null ? (string) $errorCode : null,
+                $errorMessage !== null ? (string) $errorMessage : null,
+                $errorDesc !== null ? (string) $errorDesc : null
+            ));
         }
 
         $code = (string) $request->input('code');
@@ -137,7 +141,7 @@ class MetaOAuthController extends Controller
                 'business_id' => $business->id,
             ]);
 
-            return $redirectError('حدث خطأ أثناء الاتصال بميتا: '.$e->getMessage());
+            return $redirectError($this->handoffService->diagnoseProviderError('meta', null, $e->getMessage()));
         }
     }
 

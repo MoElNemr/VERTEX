@@ -125,15 +125,25 @@ class SuperAdminService
         $groqKey = (string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key') ?: '');
         $fawryKey = (string) (SystemSetting::get('fawry_security_key') ?: config('services.fawry.security_key') ?: '');
 
+        $metaOAuthService = app(MetaOAuthService::class);
+        $tiktokOAuthService = app(TikTokOAuthService::class);
+
         $appSettings = [
             'meta' => [
                 'app_id' => (string) SystemSetting::get('meta_app_id', config('services.meta.client_id') ?? config('services.meta.app_id') ?? ''),
                 'app_secret' => '',
                 'has_app_secret' => $metaSecret !== '',
                 'app_secret_preview' => $this->maskSecret($metaSecret),
+                'config_id' => (string) ($metaOAuthService->getConfigId() ?? ''),
+                'oauth_mode' => $metaOAuthService->getOAuthMode(),
+                'scopes' => (string) SystemSetting::get('meta_scopes', config('services.meta.scopes') ?? ''),
+                'active_scopes' => $metaOAuthService->getScopes(),
+                'default_scopes' => MetaOAuthService::SCOPES,
+                'dev_scopes' => MetaOAuthService::DEV_SCOPES,
                 'verify_token' => (string) SystemSetting::get('meta_webhook_verify_token', config('services.meta.verify_token') ?? ''),
                 'webhook_url' => url('/webhooks/meta'),
-                'redirect_uri' => url('/channels/meta/callback'),
+                'redirect_uri' => $metaOAuthService->getDefaultRedirectUri(),
+                'login_redirect_uri' => route('auth.facebook.callback'),
             ],
             'tiktok' => [
                 'client_key' => (string) SystemSetting::get('tiktok_client_key', config('services.tiktok.client_key') ?? ''),
@@ -141,7 +151,9 @@ class SuperAdminService
                 'has_client_secret' => $tiktokSecret !== '',
                 'client_secret_preview' => $this->maskSecret($tiktokSecret),
                 'scopes' => (string) SystemSetting::get('tiktok_scopes', config('services.tiktok.scopes') ?? ''),
-                'redirect_uri' => url('/channels/tiktok/callback'),
+                'active_scopes' => $tiktokOAuthService->getScopes(),
+                'optional_scopes' => TikTokOAuthService::OPTIONAL_SCOPES,
+                'redirect_uri' => $tiktokOAuthService->getDefaultRedirectUri(),
                 'webhook_url' => url('/webhooks/tiktok'),
             ],
             'google' => [
@@ -150,7 +162,7 @@ class SuperAdminService
                 'has_client_secret' => $googleSecret !== '',
                 'client_secret_preview' => $this->maskSecret($googleSecret),
                 'enabled' => filter_var(SystemSetting::get('google_auth_enabled', false), FILTER_VALIDATE_BOOLEAN),
-                'redirect_uri' => url('/auth/google/callback'),
+                'redirect_uri' => app(GoogleAuthService::class)->getRedirectUri(),
             ],
             'groq' => [
                 'api_key' => '',

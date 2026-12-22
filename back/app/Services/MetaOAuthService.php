@@ -24,6 +24,12 @@ class MetaOAuthService
         'email',
     ];
 
+    public const DEV_SCOPES = [
+        'public_profile',
+        'email',
+        'pages_show_list',
+    ];
+
     public const SCOPES = [
         'pages_show_list',
         'pages_read_engagement',
@@ -77,6 +83,26 @@ class MetaOAuthService
     }
 
     /**
+     * Get configured Facebook Login for Business config_id.
+     */
+    public function getConfigId(): ?string
+    {
+        $configId = trim((string) (SystemSetting::get('meta_config_id') ?: config('services.meta.config_id') ?: ''));
+
+        return $configId !== '' ? $configId : null;
+    }
+
+    /**
+     * Get configured Meta OAuth mode ('development' or 'production').
+     */
+    public function getOAuthMode(): string
+    {
+        $mode = strtolower(trim((string) SystemSetting::get('meta_oauth_mode', 'production')));
+
+        return $mode === 'development' ? 'development' : 'production';
+    }
+
+    /**
      * Get default redirect URI.
      */
     public function getDefaultRedirectUri(): string
@@ -92,21 +118,48 @@ class MetaOAuthService
      */
     public function getScopes(): array
     {
-        $custom = config('services.meta.scopes');
-
-        if (is_string($custom) && trim($custom) !== '') {
-            return array_values(array_filter(array_map('trim', explode(',', $custom))));
+        $settingScopes = SystemSetting::get('meta_scopes');
+        $parsedSetting = $this->parseScopes($settingScopes);
+        if (! empty($parsedSetting)) {
+            return $parsedSetting;
         }
 
-        if (is_array($custom) && ! empty($custom)) {
-            return $custom;
+        $configScopes = $this->parseScopes(config('services.meta.scopes'));
+        if (! empty($configScopes)) {
+            return $configScopes;
+        }
+
+        if ($this->getOAuthMode() === 'development') {
+            return self::DEV_SCOPES;
         }
 
         return self::SCOPES;
     }
 
     /**
+     * Parse scopes from a comma-separated string or array.
+     *
+     * @return array<int, string>
+     */
+    protected function parseScopes(mixed $raw): array
+    {
+        if (is_string($raw) && trim($raw) !== '') {
+            return array_values(array_unique(array_filter(array_map('trim', explode(',', $raw)))));
+        }
+
+        if (is_array($raw) && ! empty($raw)) {
+            return array_values(array_unique(array_filter(array_map(
+                fn (mixed $item): string => trim((string) $item),
+                $raw
+            ))));
+        }
+
+        return [];
+    }
+
+    /**
      * Build the Meta OAuth dialog redirect URL.
+     * When meta_config_id is configured (and explicit scopes are not forced), passes config_id instead of raw scope.
      *
      * @param  array<int, string>|null  $scopes
      */
@@ -114,19 +167,27 @@ class MetaOAuthService
         string $state,
         ?string $redirectUri = null,
         ?array $scopes = null,
-        bool $rerequest = true
+        bool $rerequest = true,
+        ?bool $useConfigId = null
     ): string {
         $clientId = $this->getClientId();
         $targetRedirectUri = $redirectUri ?: $this->getDefaultRedirectUri();
-        $effectiveScopes = $scopes ?? $this->getScopes();
+        $configId = $this->getConfigId();
+        $shouldUseConfigId = $useConfigId ?? ($scopes === null && $configId !== null);
 
         $params = [
             'client_id' => $clientId,
             'redirect_uri' => $targetRedirectUri,
             'state' => $state,
-            'scope' => implode(',', $effectiveScopes),
             'response_type' => 'code',
         ];
+
+        if ($shouldUseConfigId && $configId !== null) {
+            $params['config_id'] = $configId;
+        } else {
+            $effectiveScopes = $scopes ?? $this->getScopes();
+            $params['scope'] = implode(',', $effectiveScopes);
+        }
 
         if ($rerequest) {
             $params['auth_type'] = 'rerequest';

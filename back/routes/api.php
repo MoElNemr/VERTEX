@@ -159,6 +159,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('/settings/tiktok', [SuperAdminController::class, 'updateTikTokSettings'])->name('settings.tiktok');
             Route::post('/settings/google', [SuperAdminController::class, 'updateGoogleSettings'])->name('settings.google');
             Route::post('/settings/groq', [SuperAdminController::class, 'updateGroqSettings'])->name('settings.groq');
+            Route::post('/settings/oauth-health', [SuperAdminController::class, 'oauthHealth'])->name('settings.oauth-health');
 
             Route::post('/system/optimize', [SuperAdminController::class, 'clearSystemCache'])->name('system.optimize');
         });

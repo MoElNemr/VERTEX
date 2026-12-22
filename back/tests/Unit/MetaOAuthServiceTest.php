@@ -2,14 +2,18 @@
 
 namespace Tests\Unit;
 
+use App\Models\SystemSetting;
 use App\Services\MetaOAuthService;
 use Exception;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class MetaOAuthServiceTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected MetaOAuthService $service;
 
     protected function setUp(): void
@@ -68,6 +72,32 @@ class MetaOAuthServiceTest extends TestCase
 
         $url = $this->service->getAuthorizationUrl('st');
         $this->assertStringContainsString('scope=pages_show_list%2Cpages_messaging', $url);
+    }
+
+    public function test_get_authorization_url_uses_config_id_and_omits_scope_when_set(): void
+    {
+        SystemSetting::set('meta_config_id', '987654321012345', 'meta');
+
+        $url = $this->service->getAuthorizationUrl('state_cfg_123');
+        $this->assertStringContainsString('config_id=987654321012345', $url);
+        $this->assertStringNotContainsString('scope=', $url);
+
+        // Explicit login scopes still pass scope and omit config_id
+        $loginUrl = $this->service->getAuthorizationUrl('state_login_123', null, MetaOAuthService::LOGIN_SCOPES, false);
+        $this->assertStringNotContainsString('config_id=', $loginUrl);
+        $this->assertStringContainsString('scope=public_profile%2Cemail', $loginUrl);
+    }
+
+    public function test_get_scopes_reads_system_setting_and_respects_oauth_mode(): void
+    {
+        SystemSetting::set('meta_oauth_mode', 'development', 'meta');
+        $this->assertEquals(MetaOAuthService::DEV_SCOPES, $this->service->getScopes());
+
+        SystemSetting::set('meta_scopes', 'public_profile,pages_show_list', 'meta');
+        $this->assertEquals(['public_profile', 'pages_show_list'], $this->service->getScopes());
+
+        $url = $this->service->getAuthorizationUrl('state_dev_1');
+        $this->assertStringContainsString('scope=public_profile%2Cpages_show_list', $url);
     }
 
     public function test_exchange_code_for_token_success(): void

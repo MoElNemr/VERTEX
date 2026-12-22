@@ -10,9 +10,18 @@ use Illuminate\Support\Str;
 
 class TikTokOAuthService
 {
+    public const BASE_SCOPES = [
+        'user.info.basic',
+    ];
+
+    public const OPTIONAL_SCOPES = [
+        'user.info.profile',
+        'im.chat',
+        'comment.list',
+    ];
+
     public const SCOPES = [
         'user.info.basic',
-        'user.info.profile',
     ];
 
     public function getClientKey(): ?string

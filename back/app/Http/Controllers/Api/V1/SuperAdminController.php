@@ -8,11 +8,16 @@ use App\Models\Plan;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\BootstrapService;
+use App\Services\GoogleAuthService;
+use App\Services\MetaOAuthService;
 use App\Services\SuperAdminService;
 use App\Services\TenantContext;
+use App\Services\TikTokOAuthService;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -433,6 +438,9 @@ class SuperAdminController extends Controller
         $validated = $request->validate([
             'app_id' => ['nullable', 'string', 'max:255'],
             'app_secret' => ['nullable', 'string', 'max:255'],
+            'config_id' => ['nullable', 'string', 'max:255'],
+            'oauth_mode' => ['nullable', 'in:development,production'],
+            'scopes' => ['nullable', 'string', 'max:2000'],
             'verify_token' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -441,6 +449,18 @@ class SuperAdminController extends Controller
         $newSecret = trim((string) ($validated['app_secret'] ?? ''));
         if ($newSecret !== '') {
             SystemSetting::set('meta_app_secret', $newSecret, 'meta');
+        }
+
+        if (array_key_exists('config_id', $validated)) {
+            SystemSetting::set('meta_config_id', trim((string) ($validated['config_id'] ?? '')), 'meta');
+        }
+
+        if (array_key_exists('oauth_mode', $validated) && ! empty($validated['oauth_mode'])) {
+            SystemSetting::set('meta_oauth_mode', (string) $validated['oauth_mode'], 'meta');
+        }
+
+        if (array_key_exists('scopes', $validated)) {
+            SystemSetting::set('meta_scopes', trim((string) ($validated['scopes'] ?? '')), 'meta');
         }
 
         $verifyToken = trim((string) ($validated['verify_token'] ?? ''));
@@ -558,6 +578,175 @@ class SuperAdminController extends Controller
         return response()->json([
             'data' => ['updated' => true],
             'message' => 'تم حفظ وتحديث إعدادات بوابة فوري بنجاح.',
+        ]);
+    }
+
+    /**
+     * Validate OAuth configuration health across Meta, TikTok, and Google without exposing secrets.
+     */
+    public function oauthHealth(
+        MetaOAuthService $metaService,
+        TikTokOAuthService $tiktokService,
+        GoogleAuthService $googleService
+    ): JsonResponse {
+        $isSecretEncrypted = function (string $key): bool {
+            $row = SystemSetting::where('key', $key)->first();
+            if (! $row || $row->value === null || $row->value === '') {
+                return false;
+            }
+
+            try {
+                Crypt::decryptString($row->value);
+
+                return true;
+            } catch (DecryptException) {
+                return false;
+            }
+        };
+
+        $validateUrl = function (string $uri): array {
+            $isValid = filter_var($uri, FILTER_VALIDATE_URL) !== false
+                && in_array(strtolower((string) parse_url($uri, PHP_URL_SCHEME)), ['http', 'https'], true);
+            $usesHttps = strtolower((string) parse_url($uri, PHP_URL_SCHEME)) === 'https';
+
+            return ['valid' => $isValid, 'https' => $usesHttps];
+        };
+
+        $resolveStatus = function (bool $configured, array $issues): string {
+            if (! $configured) {
+                return 'incomplete';
+            }
+
+            return empty($issues) ? 'healthy' : 'warning';
+        };
+
+        // Meta
+        $metaAppId = (string) ($metaService->getClientId() ?? '');
+        $metaSecret = (string) ($metaService->getClientSecret() ?? '');
+        $metaConfigId = $metaService->getConfigId();
+        $metaMode = $metaService->getOAuthMode();
+        $metaRedirect = $metaService->getDefaultRedirectUri();
+        $metaUrlCheck = $validateUrl($metaRedirect);
+        $metaEncrypted = $isSecretEncrypted('meta_app_secret');
+        $metaScopes = $metaService->getScopes();
+        $metaConfigured = $metaAppId !== '' && $metaSecret !== '';
+        $metaIssues = [];
+
+        if ($metaAppId === '') {
+            $metaIssues[] = 'لم يتم تعيين Meta App ID.';
+        }
+        if ($metaSecret === '') {
+            $metaIssues[] = 'لم يتم تعيين Meta App Secret.';
+        } elseif (! $metaEncrypted && SystemSetting::where('key', 'meta_app_secret')->exists()) {
+            $metaIssues[] = 'المفتاح السري Meta App Secret مخزّن في قاعدة البيانات بدون تشفير. أعد حفظه من النموذج لتشفيره.';
+        }
+        if (! $metaUrlCheck['valid']) {
+            $metaIssues[] = 'رابط Redirect URI الخاص بـ Meta غير صالح.';
+        } elseif (! $metaUrlCheck['https'] && app()->environment('production')) {
+            $metaIssues[] = 'تطبيق Meta يتطلب رابط Redirect URI يبدأ بـ HTTPS في بيئة الإنتاج.';
+        }
+
+        // TikTok
+        $ttKey = (string) ($tiktokService->getClientKey() ?? '');
+        $ttSecret = (string) ($tiktokService->getClientSecret() ?? '');
+        $ttRedirect = $tiktokService->getDefaultRedirectUri();
+        $ttUrlCheck = $validateUrl($ttRedirect);
+        $ttEncrypted = $isSecretEncrypted('tiktok_client_secret');
+        $ttScopes = $tiktokService->getScopes();
+        $ttConfigured = $ttKey !== '' && $ttSecret !== '';
+        $ttIssues = [];
+
+        if ($ttKey === '') {
+            $ttIssues[] = 'لم يتم تعيين TikTok Client Key.';
+        }
+        if ($ttSecret === '') {
+            $ttIssues[] = 'لم يتم تعيين TikTok Client Secret.';
+        } elseif (! $ttEncrypted && SystemSetting::where('key', 'tiktok_client_secret')->exists()) {
+            $ttIssues[] = 'المفتاح السري TikTok Client Secret مخزّن بدون تشفير. أعد حفظه من النموذج لتشفيره.';
+        }
+        if (! $ttUrlCheck['valid']) {
+            $ttIssues[] = 'رابط Redirect URI الخاص بـ TikTok غير صالح.';
+        } elseif (! $ttUrlCheck['https'] && app()->environment('production')) {
+            $ttIssues[] = 'تطبيق TikTok يتطلب رابط Redirect URI يبدأ بـ HTTPS في بيئة الإنتاج.';
+        }
+
+        // Google
+        $ggClientId = (string) ($googleService->getClientId() ?? '');
+        $ggSecret = (string) ($googleService->getClientSecret() ?? '');
+        $ggEnabled = $googleService->isEnabled();
+        $ggRedirect = $googleService->getRedirectUri();
+        $ggUrlCheck = $validateUrl($ggRedirect);
+        $ggEncrypted = $isSecretEncrypted('google_client_secret');
+        $ggConfigured = $ggClientId !== '' && $ggSecret !== '';
+        $ggIssues = [];
+
+        if ($ggClientId === '') {
+            $ggIssues[] = 'لم يتم تعيين Google Client ID.';
+        }
+        if ($ggSecret === '') {
+            $ggIssues[] = 'لم يتم تعيين Google Client Secret.';
+        } elseif (! $ggEncrypted && SystemSetting::where('key', 'google_client_secret')->exists()) {
+            $ggIssues[] = 'المفتاح السري Google Client Secret مخزّن بدون تشفير. أعد حفظه من النموذج لتشفيره.';
+        }
+        if (! $ggUrlCheck['valid']) {
+            $ggIssues[] = 'رابط Redirect URI الخاص بـ Google غير صالح.';
+        } elseif (! $ggUrlCheck['https'] && app()->environment('production')) {
+            $ggIssues[] = 'تطبيق Google يتطلب رابط Redirect URI يبدأ بـ HTTPS في بيئة الإنتاج.';
+        }
+
+        $providers = [
+            'meta' => [
+                'status' => $resolveStatus($metaConfigured, $metaIssues),
+                'configured' => $metaConfigured,
+                'has_secret' => $metaSecret !== '',
+                'secret_encrypted' => $metaEncrypted,
+                'redirect_uri' => $metaRedirect,
+                'login_redirect_uri' => route('auth.facebook.callback'),
+                'redirect_uri_valid' => $metaUrlCheck['valid'],
+                'uses_https' => $metaUrlCheck['https'],
+                'config_id_set' => $metaConfigId !== null,
+                'uses_config_id' => $metaConfigId !== null,
+                'oauth_mode' => $metaMode,
+                'active_scopes' => $metaScopes,
+                'issues' => $metaIssues,
+            ],
+            'tiktok' => [
+                'status' => $resolveStatus($ttConfigured, $ttIssues),
+                'configured' => $ttConfigured,
+                'has_secret' => $ttSecret !== '',
+                'secret_encrypted' => $ttEncrypted,
+                'redirect_uri' => $ttRedirect,
+                'redirect_uri_valid' => $ttUrlCheck['valid'],
+                'uses_https' => $ttUrlCheck['https'],
+                'active_scopes' => $ttScopes,
+                'issues' => $ttIssues,
+            ],
+            'google' => [
+                'status' => $resolveStatus($ggConfigured, $ggIssues),
+                'configured' => $ggConfigured,
+                'enabled' => $ggEnabled,
+                'has_secret' => $ggSecret !== '',
+                'secret_encrypted' => $ggEncrypted,
+                'redirect_uri' => $ggRedirect,
+                'redirect_uri_valid' => $ggUrlCheck['valid'],
+                'uses_https' => $ggUrlCheck['https'],
+                'active_scopes' => ['openid', 'email', 'profile'],
+                'issues' => $ggIssues,
+            ],
+        ];
+
+        $statuses = array_column($providers, 'status');
+        $overallStatus = in_array('incomplete', $statuses, true)
+            ? 'incomplete'
+            : (in_array('warning', $statuses, true) ? 'warning' : 'healthy');
+
+        return response()->json([
+            'data' => [
+                'status' => $overallStatus,
+                'checked_at' => now()->toIso8601String(),
+                'providers' => $providers,
+            ],
+            'message' => 'تم فحص إعدادات OAuth للمزودين بنجاح.',
         ]);
     }
 

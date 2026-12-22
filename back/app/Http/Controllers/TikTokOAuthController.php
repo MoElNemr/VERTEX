@@ -79,9 +79,20 @@ class TikTokOAuthController extends Controller
         }
 
         if ($request->has('error')) {
-            $errorDesc = $request->input('error_description') ?? $request->input('error');
+            $errorCode = $request->input('error');
+            $errorDesc = $request->input('error_description');
 
-            return $redirectError('تم إلغاء أو رفض عملية الربط عبر تيك توك: '.$errorDesc);
+            Log::warning('TikTok OAuth authorization rejected or cancelled', [
+                'error' => $request->all(),
+                'business_id' => $businessId,
+            ]);
+
+            return $redirectError($this->handoffService->diagnoseProviderError(
+                'tiktok',
+                $errorCode !== null ? (string) $errorCode : null,
+                null,
+                $errorDesc !== null ? (string) $errorDesc : null
+            ));
         }
 
         $code = (string) $request->input('code');
@@ -146,7 +157,7 @@ class TikTokOAuthController extends Controller
                 'business_id' => $business->id,
             ]);
 
-            return $redirectError('حدث خطأ أثناء ربط حساب تيك توك: '.$e->getMessage());
+            return $redirectError($this->handoffService->diagnoseProviderError('tiktok', null, $e->getMessage()));
         }
     }
 }
