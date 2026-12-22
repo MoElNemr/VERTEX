@@ -402,12 +402,14 @@ class AutoReplyService
     public function dispatchBotReply(Conversation $conversation, string $text, string $reason, bool $isAi = false): Message
     {
         $contact = $conversation->contact;
-        $extracted = AiService::extractOrderFromReply($text);
-        $cleanText = $extracted['clean_reply'];
+        $extractedOrder = AiService::extractOrderFromReply($text);
+        $extractedEscalation = AiService::extractEscalationFromReply($extractedOrder['clean_reply']);
+        $cleanText = $extractedEscalation['clean_reply'];
         $interpolatedText = $this->interpolate($cleanText, $contact?->name, $conversation->platform);
+        $shouldBroadcastConversationUpdate = false;
 
-        if ($isAi && $extracted['order'] !== null) {
-            $orderData = $extracted['order'];
+        if ($isAi && $extractedOrder['order'] !== null) {
+            $orderData = $extractedOrder['order'];
             Order::withoutGlobalScopes()->create([
                 'business_id' => $conversation->business_id,
                 'conversation_id' => $conversation->id,
@@ -426,11 +428,20 @@ class AutoReplyService
                 'source_platform' => $conversation->platform,
             ]);
 
-            try {
-                broadcast(new ConversationUpdated($conversation->fresh() ?? $conversation));
-            } catch (\Throwable $e) {
-                Log::warning("ConversationUpdated broadcast failed after order capture: {$e->getMessage()}");
-            }
+            $shouldBroadcastConversationUpdate = true;
+        }
+
+        $conversationUpdates = [
+            'status' => 'open',
+            'last_message_at' => now(),
+            'first_response_at' => $conversation->first_response_at ?? now(),
+        ];
+
+        if ($isAi && $extractedEscalation['escalate']) {
+            $conversationUpdates['needs_human_attention'] = true;
+            $conversationUpdates['escalation_reason'] = $extractedEscalation['reason'] ?? 'complaint';
+            $conversationUpdates['ai_paused_until'] = now()->addHours(4);
+            $shouldBroadcastConversationUpdate = true;
         }
 
         $message = $conversation->messages()->create([
@@ -444,11 +455,15 @@ class AutoReplyService
             ],
         ]);
 
-        $conversation->update([
-            'status' => 'open',
-            'last_message_at' => now(),
-            'first_response_at' => $conversation->first_response_at ?? now(),
-        ]);
+        $conversation->update($conversationUpdates);
+
+        if ($shouldBroadcastConversationUpdate) {
+            try {
+                broadcast(new ConversationUpdated($conversation->fresh() ?? $conversation));
+            } catch (\Throwable $e) {
+                Log::warning("ConversationUpdated broadcast failed in dispatchBotReply: {$e->getMessage()}");
+            }
+        }
 
         try {
             broadcast(new MessageSent($conversation, $message));

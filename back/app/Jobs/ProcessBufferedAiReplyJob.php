@@ -83,7 +83,7 @@ class ProcessBufferedAiReplyJob implements ShouldQueue
             return;
         }
 
-        $replyText = $aiService->autoReply($conversation, $aiSetting, $mergedText);
+        $replyText = $aiService->autoReplyRaw($conversation, $aiSetting, $mergedText);
         if ($replyText === null || trim($replyText) === '') {
             return;
         }

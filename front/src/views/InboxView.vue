@@ -9,14 +9,14 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
 import BaseSelect from '@/components/ui/BaseSelect.vue';
 import { useAudioPlayer } from '@/composables/useAudioPlayer';
-import { useInbox } from '@/composables/useInbox';
+import { getEscalationReasonLabel, useInbox } from '@/composables/useInbox';
 import { useMediaUpload } from '@/composables/useMediaUpload';
 import AppShellLayout from '@/layouts/AppShellLayout.vue';
 import { openExternalUrl } from '@/services/platform';
 import api from '@/services/api';
 import { showToast } from '@/services/notifications';
 import { useAuthStore } from '@/stores/auth';
-import { CheckCircle2, Loader2, MessageSquare, ShoppingBag, X, XCircle } from 'lucide-vue-next';
+import { AlertTriangle, CheckCircle2, Loader2, MessageSquare, ShoppingBag, X, XCircle } from 'lucide-vue-next';
 
 const authStore = useAuthStore();
 const isReadOnly = computed(() => authStore.isReadOnly);
@@ -55,6 +55,7 @@ const {
   selectedTargetBusinessId,
   isTransferring,
   isTogglingAi,
+  isResolvingEscalation,
   messages,
   hasOlderMessages,
   isLoadingOlderMessages,
@@ -84,6 +85,7 @@ const {
   retryMessage,
   notifyTyping,
   toggleConversationAi,
+  resolveEscalation,
   insertQuickReply,
   suggestAiReply,
   summarizeConversation,
@@ -206,6 +208,37 @@ onIonViewWillEnter(() => {
               @open-transfer="openTransferModal"
               @update-status="updateStatus"
             />
+
+            <!-- Human Escalation Alert Banner -->
+            <div
+              v-if="activeConv.needs_human_attention"
+              class="shrink-0 mx-3 sm:mx-4 mt-2.5 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-500/40 flex flex-wrap items-center justify-between gap-2.5"
+              role="alert"
+            >
+              <div class="min-w-0 flex items-start gap-2.5">
+                <AlertTriangle class="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div class="min-w-0 text-xs">
+                  <p class="font-bold text-rose-900 dark:text-rose-100">
+                    هذه المحادثة تحتاج تدخل بشري — {{ getEscalationReasonLabel(activeConv.escalation_reason) }}
+                  </p>
+                  <p class="text-rose-800/80 dark:text-rose-200/80">
+                    تم إيقاف الرد التلقائي للذكاء الاصطناعي مؤقتاً حتى يتدخل أحد أعضاء الفريق.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                v-if="!isReadOnly"
+                type="button"
+                :disabled="isResolvingEscalation"
+                @click="resolveEscalation"
+                class="min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+              >
+                <Loader2 v-if="isResolvingEscalation" class="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                <CheckCircle2 v-else class="w-3.5 h-3.5" aria-hidden="true" />
+                <span>تم التعامل / استئناف الـ AI</span>
+              </button>
+            </div>
 
             <!-- Captured Pending Order Card -->
             <div

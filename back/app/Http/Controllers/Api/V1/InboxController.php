@@ -49,6 +49,7 @@ class InboxController extends Controller
 
         $conversationsQuery = Conversation::where('business_id', $business->id)
             ->with(['contact', 'latestMessage', 'assignedAgent:id,name,role', 'latestPendingOrder'])
+            ->orderByDesc('needs_human_attention')
             ->orderByDesc('last_message_at')
             ->orderByDesc('updated_at');
 
@@ -351,6 +352,33 @@ class InboxController extends Controller
                 'ai_paused_until' => $conversation->ai_paused_until,
                 'conversation' => $conversation->load(['contact', 'assignedAgent:id,name,role']),
             ],
+        ]);
+    }
+
+    /**
+     * Resolve human escalation flag and resume AI auto-reply on the conversation.
+     */
+    public function resolveEscalation(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorizeActor('toggleAi', $conversation, $request);
+
+        $conversation->update([
+            'needs_human_attention' => false,
+            'escalation_reason' => null,
+            'ai_paused_until' => null,
+        ]);
+
+        try {
+            broadcast(new ConversationUpdated($conversation->fresh() ?? $conversation));
+        } catch (\Throwable $e) {
+            Log::warning('Broadcast failed in Api\V1\InboxController::resolveEscalation: '.$e->getMessage());
+        }
+
+        return response()->json([
+            'data' => [
+                'conversation' => $conversation->fresh(['contact', 'assignedAgent:id,name,role', 'latestPendingOrder']),
+            ],
+            'message' => 'تم التعامل مع التصعيد واستئناف الذكاء الاصطناعي.',
         ]);
     }
 

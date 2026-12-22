@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Storage;
  */
 class AiService
 {
+    public const ESCALATION_REASONS = ['angry', 'complaint', 'payment_receipt'];
+
     protected string $apiUrl;
 
     public function __construct()
@@ -46,7 +48,7 @@ class AiService
             return null;
         }
 
-        return self::extractOrderFromReply($rawReply)['clean_reply'];
+        return self::stripControlTags($rawReply);
     }
 
     /**
@@ -72,13 +74,14 @@ class AiService
             return null;
         }
 
-        return self::extractOrderFromReply($rawReply)['clean_reply'];
+        return self::stripControlTags($rawReply);
     }
 
     /**
-     * Generate an auto-reply for an inbound message using the latest 15 messages without duplicating trailing customer messages.
+     * Generate a raw auto-reply (preserving internal control tags such as <order_json> and <escalate />)
+     * for pipeline processors like AutoReplyService::dispatchBotReply().
      */
-    public function autoReply(Conversation $conversation, BusinessAiSetting $setting, ?string $inboundMessage = null): ?string
+    public function autoReplyRaw(Conversation $conversation, BusinessAiSetting $setting, ?string $inboundMessage = null): ?string
     {
         $messages = $conversation->messages()
             ->orderByDesc('created_at')
@@ -97,12 +100,20 @@ class AiService
 
         $model = $setting->ai_model ?: SystemSetting::get('groq_model', 'llama-3.3-70b-versatile');
 
-        $rawReply = $this->callGroq($history, $model);
+        return $this->callGroq($history, $model);
+    }
+
+    /**
+     * Generate an auto-reply for an inbound message using the latest 15 messages without duplicating trailing customer messages.
+     */
+    public function autoReply(Conversation $conversation, BusinessAiSetting $setting, ?string $inboundMessage = null): ?string
+    {
+        $rawReply = $this->autoReplyRaw($conversation, $setting, $inboundMessage);
         if ($rawReply === null) {
             return null;
         }
 
-        return self::extractOrderFromReply($rawReply)['clean_reply'];
+        return self::stripControlTags($rawReply);
     }
 
     /**
@@ -190,6 +201,7 @@ class AiService
                 $system .= "\n\n".$catalogPrompt;
             }
             $system .= "\n\n".$this->buildOrderCaptureInstruction();
+            $system .= "\n\n".$this->buildEscalationInstruction();
         }
 
         $history = [['role' => 'system', 'content' => $system]];
@@ -260,6 +272,69 @@ class AiService
             ."عندما يزودك العميل ببيانات طلب واضحة (مثل: الاسم أو رقم الهاتف أو العنوان أو المنتج المطلوب والكمية)، أكد له تفاصيل الطلب بلباقة ثم أضف في نهاية ردك مباشرة كتلة JSON مخفية بالصيغة التالية فقط (لن تظهر للعميل):\n"
             ."<order_json>{\"customer_name\":\"الاسم\",\"customer_phone\":\"الهاتف\",\"governorate\":\"المحافظة\",\"address\":\"العنوان\",\"items\":[{\"name\":\"اسم المنتج\",\"quantity\":1,\"price\":0}],\"total_amount\":0,\"currency\":\"EGP\",\"notes\":\"ملاحظات اختيارية\"}</order_json>\n"
             .'لا تذكر أبداً وسم <order_json> في نص الرد للعميل، ولا تضفه إلا إذا أعطى العميل بيانات طلب حقيقية.';
+    }
+
+    /**
+     * Instruction appended to the AI system prompt for smart human escalation.
+     */
+    protected function buildEscalationInstruction(): string
+    {
+        return "التصعيد الذكي للدعم البشري:\n"
+            ."إذا كان العميل غاضباً أو منزعجاً بشدة، أو يقدم شكوى رسمية/مشكلة في طلب، أو يرسل إيصال دفع/تحويل بنكي أو فودافون كاش يحتاج مراجعة، أجب باعتذار لطيف ومطمئن وأخبره أن أحد ممثلي خدمة العملاء سيتابع معه حالاً، ثم أضف في نهاية ردك مباشرة الوسم المخفي التالي (لن يظهر للعميل):\n"
+            ."<escalate reason=\"angry|complaint|payment_receipt\" />\n"
+            ."اختر سبباً واحداً فقط من: angry (عميل غاضب)، complaint (شكوى)، payment_receipt (إيصال دفع أو تحويل).\n"
+            .'لا تذكر أبداً وسم <escalate> في نص الرد للعميل، ولا تضفه إلا عند وجود حالة تصعيد حقيقية.';
+    }
+
+    /**
+     * Strip all internal AI control tags (<order_json> and <escalate>) from a reply.
+     */
+    public static function stripControlTags(string $rawReply): string
+    {
+        $clean = self::extractOrderFromReply($rawReply)['clean_reply'];
+
+        return self::extractEscalationFromReply($clean)['clean_reply'];
+    }
+
+    /**
+     * Extract and ALWAYS strip any <escalate ... /> tag (including malformed/unclosed ones)
+     * from an AI reply without throwing exceptions.
+     *
+     * @return array{clean_reply: string, escalate: bool, reason: ?string}
+     */
+    public static function extractEscalationFromReply(string $reply): array
+    {
+        $escalate = false;
+        $reason = null;
+
+        if (preg_match('/<escalate\b([^>]*)\/?>(?:<\/escalate>)?/is', $reply, $matches) === 1) {
+            $escalate = true;
+            $attributes = $matches[1] ?? '';
+            $rawReason = null;
+
+            if (preg_match('/reason\s*=\s*["\']?([a-z_]+)["\']?/i', $attributes, $reasonMatches) === 1) {
+                $rawReason = strtolower(trim($reasonMatches[1]));
+            }
+
+            $reason = in_array($rawReason, self::ESCALATION_REASONS, true)
+                ? $rawReason
+                : 'complaint';
+        } elseif (preg_match('/<escalate\b/is', $reply) === 1) {
+            $escalate = true;
+            $reason = 'complaint';
+        }
+
+        // Always strip complete tags first, then any malformed/unclosed trailing <escalate tag.
+        $cleanReply = (string) preg_replace('/<escalate\b[^>]*>.*?<\/escalate>/is', '', $reply);
+        $cleanReply = (string) preg_replace('/<escalate\b[^>]*\/?>/is', '', $cleanReply);
+        $cleanReply = (string) preg_replace('/<escalate\b.*$/is', '', $cleanReply);
+        $cleanReply = trim((string) preg_replace('/[ \t]{2,}/', ' ', $cleanReply));
+
+        return [
+            'clean_reply' => $cleanReply,
+            'escalate' => $escalate,
+            'reason' => $reason,
+        ];
     }
 
     /**

@@ -17,6 +17,8 @@ class Conversation extends Model
         'platform',
         'status',
         'ai_enabled',
+        'needs_human_attention',
+        'escalation_reason',
         'ai_paused_until',
         'unread_count',
         'assigned_to',
@@ -30,6 +32,7 @@ class Conversation extends Model
 
     protected $casts = [
         'ai_enabled' => 'boolean',
+        'needs_human_attention' => 'boolean',
         'ai_paused_until' => 'datetime',
         'unread_count' => 'integer',
         'last_message_at' => 'datetime',

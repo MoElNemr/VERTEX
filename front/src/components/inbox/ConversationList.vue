@@ -10,7 +10,7 @@ import {
   platformList,
   statusOptions,
 } from '@/composables/useInbox';
-import { Loader2, MessageSquare, Search, Settings, Sparkles, X } from 'lucide-vue-next';
+import { Loader2, MessageSquare, Search, Settings, Sparkles, AlertTriangle, X } from 'lucide-vue-next';
 
 const props = defineProps({
   conversations: {
@@ -230,7 +230,9 @@ const emit = defineEmits([
             :class="
               props.activeConv?.id === conv.id
                 ? 'bg-indigo-50/90 border-indigo-200 dark:bg-indigo-500/15 dark:border-indigo-500/40 shadow-xs'
-                : 'bg-transparent hover:bg-[var(--bg-elevated)] border-transparent'
+                : conv.needs_human_attention
+                  ? 'bg-rose-50/80 border-rose-200 dark:bg-rose-950/30 dark:border-rose-500/40 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                  : 'bg-transparent hover:bg-[var(--bg-elevated)] border-transparent'
             "
           >
             <div class="relative shrink-0">
@@ -268,6 +270,13 @@ const emit = defineEmits([
                 </div>
                 <span class="text-xs text-[var(--text-muted)] font-mono shrink-0 whitespace-nowrap" dir="ltr">
                   {{ formatTime(conv.last_message_at) }}
+                </span>
+              </div>
+
+              <div v-if="conv.needs_human_attention" class="mb-1">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-500/40">
+                  <AlertTriangle class="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>يحتاج تدخل بشري</span>
                 </span>
               </div>
 

@@ -89,6 +89,51 @@ export function isConvAiEnabled(conv) {
   return conv?.ai_enabled !== false;
 }
 
+export function getEscalationReasonLabel(reason) {
+  switch (reason) {
+    case 'angry':
+      return 'عميل غاضب';
+    case 'complaint':
+      return 'شكوى عميل';
+    case 'payment_receipt':
+      return 'إيصال دفع';
+    default:
+      return 'يحتاج تدخل بشري';
+  }
+}
+
+function playEscalationSound() {
+  try {
+    const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AudioCtx) {
+      return;
+    }
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.25);
+  } catch {
+    // ignore audio autoplay restrictions
+  }
+}
+
+function sortConversationsByUrgencyAndRecency(list) {
+  return list.sort((a, b) => {
+    const escDiff = Number(Boolean(b?.needs_human_attention)) - Number(Boolean(a?.needs_human_attention));
+    if (escDiff !== 0) {
+      return escDiff;
+    }
+    return new Date(b?.last_message_at || 0) - new Date(a?.last_message_at || 0);
+  });
+}
+
 function isCanceledError(err) {
   return axios.isCancel(err) || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED';
 }
@@ -132,6 +177,7 @@ export function useInbox({
   const selectedTargetBusinessId = ref('');
   const isTransferring = ref(false);
   const isTogglingAi = ref(false);
+  const isResolvingEscalation = ref(false);
 
   const messages = ref([]);
   const hasOlderMessages = ref(false);
@@ -813,6 +859,40 @@ export function useInbox({
     }
   }
 
+  async function resolveEscalation() {
+    if (!activeConv.value || isResolvingEscalation.value || isReadOnly.value) {
+      return;
+    }
+    isResolvingEscalation.value = true;
+    try {
+      const { data } = await api.patch(`/inbox/${activeConv.value.id}/resolve-escalation`);
+      const convPayload = data?.data?.conversation;
+      if (convPayload) {
+        activeConv.value = { ...activeConv.value, ...convPayload };
+        const idx = conversationsList.value.findIndex((c) => c.id === activeConv.value.id);
+        if (idx !== -1) {
+          conversationsList.value.splice(idx, 1, {
+            ...conversationsList.value[idx],
+            ...convPayload,
+          });
+          sortConversationsByUrgencyAndRecency(conversationsList.value);
+        }
+      } else {
+        activeConv.value = {
+          ...activeConv.value,
+          needs_human_attention: false,
+          escalation_reason: null,
+          ai_paused_until: null,
+        };
+      }
+      showToast(data?.message || 'تم التعامل مع التصعيد واستئناف الذكاء الاصطناعي.', 'success');
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'تعذر إنهاء حالة التصعيد.', 'error');
+    } finally {
+      isResolvingEscalation.value = false;
+    }
+  }
+
   function insertQuickReply(body) {
     messageText.value = body;
   }
@@ -996,7 +1076,7 @@ export function useInbox({
               : (conv.unread_count || 0) + (data.message.sender_type === 'contact' ? 1 : 0);
           conv.latest_message = { body: data.message.body };
           conversationsList.value.splice(idx, 1, conv);
-          conversationsList.value.sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
+          sortConversationsByUrgencyAndRecency(conversationsList.value);
         } else if (data.message.sender_type === 'contact' || data.conversation) {
           conversationsList.value.unshift({
             ...(data.conversation || {}),
@@ -1004,6 +1084,7 @@ export function useInbox({
             latest_message: { body: data.message.body },
             unread_count: activeConv.value?.id === data.conversation_id ? 0 : 1,
           });
+          sortConversationsByUrgencyAndRecency(conversationsList.value);
         }
 
         if (data.message.sender_type === 'contact' && typeof document !== 'undefined' && document.hidden && !isNativePlatform()) {
@@ -1013,12 +1094,31 @@ export function useInbox({
         }
       })
       .listen('.conversation.updated', (data) => {
+        if (!data?.conversation) {
+          return;
+        }
         const idx = conversationsList.value.findIndex((c) => c.id === data.conversation.id);
+        const wasEscalated = idx !== -1
+          ? Boolean(conversationsList.value[idx]?.needs_human_attention)
+          : Boolean(activeConv.value?.id === data.conversation.id && activeConv.value?.needs_human_attention);
+        const isNowEscalated = Boolean(data.conversation.needs_human_attention);
+
         if (idx !== -1) {
           conversationsList.value.splice(idx, 1, { ...conversationsList.value[idx], ...data.conversation });
+        } else {
+          conversationsList.value.unshift(data.conversation);
         }
+        sortConversationsByUrgencyAndRecency(conversationsList.value);
+
         if (activeConv.value?.id === data.conversation.id) {
           activeConv.value = { ...activeConv.value, ...data.conversation };
+        }
+
+        if (isNowEscalated && !wasEscalated) {
+          const reasonLabel = getEscalationReasonLabel(data.conversation.escalation_reason);
+          const contactName = data.conversation.contact?.name || data.conversation.contact?.phone || 'عميل';
+          showToast(`تنبيه تصعيد: ${contactName} (${reasonLabel}) يحتاج تدخل بشري`, 'warning', 6000);
+          playEscalationSound();
         }
       })
       .listen('.conversation.typing', handleIncomingTyping)
@@ -1118,6 +1218,7 @@ export function useInbox({
     selectedTargetBusinessId,
     isTransferring,
     isTogglingAi,
+    isResolvingEscalation,
     messages,
     hasOlderMessages,
     isLoadingOlderMessages,
@@ -1149,6 +1250,7 @@ export function useInbox({
     retryMessage,
     notifyTyping,
     toggleConversationAi,
+    resolveEscalation,
     insertQuickReply,
     suggestAiReply,
     summarizeConversation,
