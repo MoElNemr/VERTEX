@@ -6,11 +6,12 @@ use App\Models\AiUsageLog;
 use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\SystemSetting;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Dynamic AI token cost calculator and race-condition-safe prepaid wallet service.
+ * Dynamic AI token cost calculator connected to the unified Owner Wallet (users.wallet_balance).
  */
 class AiBillingService
 {
@@ -31,6 +32,13 @@ class AiBillingService
             'output_price_per_1m_usd' => 0.79,
         ],
     ];
+
+    protected WalletService $walletService;
+
+    public function __construct(?WalletService $walletService = null)
+    {
+        $this->walletService = $walletService ?? app(WalletService::class);
+    }
 
     /**
      * Return active global AI pricing configuration (with safe defaults).
@@ -110,37 +118,34 @@ class AiBillingService
     }
 
     /**
-     * Pre-flight balance check before calling Groq API.
-     * Pauses AI auto-reply gracefully when total balance is <= 0.
+     * Pre-flight balance check against the Owner's unified wallet + free AI credit before calling Groq API.
      */
     public function preFlightCheck(Business $tenant): bool
     {
-        $row = Business::withoutGlobalScopes()
-            ->whereKey($tenant->id)
-            ->first(['id', 'free_ai_balance', 'paid_ai_balance']);
+        $owner = User::whereKey($tenant->user_id)->first(['id', 'wallet_balance', 'free_ai_balance']);
 
-        if (! $row) {
+        if (! $owner) {
             return false;
         }
 
-        $total = round((float) $row->free_ai_balance + (float) $row->paid_ai_balance, 4);
+        $total = round((float) $owner->free_ai_balance + (float) $owner->wallet_balance, 4);
 
         if ($total <= 0) {
             BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
-                ['business_id' => $row->id],
+                ['business_id' => $tenant->id],
                 [
                     'ai_paused_for_billing' => true,
                     'ai_pause_reason' => 'insufficient_balance',
                 ]
             );
 
-            Log::info("AI call aborted for business {$row->id}: insufficient AI wallet balance.");
+            Log::info("AI call aborted for business {$tenant->id}: insufficient owner wallet balance.");
 
             return false;
         }
 
         BusinessAiSetting::withoutGlobalScopes()
-            ->where('business_id', $row->id)
+            ->where('business_id', $tenant->id)
             ->where('ai_paused_for_billing', true)
             ->update([
                 'ai_paused_for_billing' => false,
@@ -179,56 +184,36 @@ class AiBillingService
     }
 
     /**
-     * Atomically deduct AI cost from tenant wallet (free -> paid -> split, floor at 0) and write usage log.
+     * Atomically deduct AI cost from Owner's free_ai_balance first, then users.wallet_balance via WalletService.
      */
     public function deductAndLog(int $tenantId, string $model, int $promptTokens, int $completionTokens): AiUsageLog
     {
         return DB::transaction(function () use ($tenantId, $model, $promptTokens, $completionTokens): AiUsageLog {
-            $tenant = Business::withoutGlobalScopes()
-                ->where('id', $tenantId)
-                ->lockForUpdate()
-                ->firstOrFail();
+            $tenant = Business::withoutGlobalScopes()->findOrFail($tenantId);
+            $owner = User::whereKey($tenant->user_id)->lockForUpdate()->firstOrFail();
 
             $calc = $this->calculateCost($model, $promptTokens, $completionTokens);
             $cost = (float) $calc['charged_cost_egp'];
-            $freeBefore = (float) $tenant->free_ai_balance;
-            $paidBefore = (float) $tenant->paid_ai_balance;
+            $freeBefore = round((float) $owner->free_ai_balance, 4);
+            $paidBefore = round((float) $owner->wallet_balance, 4);
+            $paidDebit = 0.0;
 
             if ($cost <= 0) {
-                $newFree = $freeBefore;
-                $newPaid = $paidBefore;
                 $deductedFrom = ($freeBefore > 0 || $paidBefore <= 0) ? 'free' : 'paid';
             } elseif ($freeBefore >= $cost) {
-                $newFree = round($freeBefore - $cost, 4);
-                $newPaid = $paidBefore;
+                $owner->update(['free_ai_balance' => round($freeBefore - $cost, 4)]);
                 $deductedFrom = 'free';
             } elseif ($freeBefore > 0) {
-                $remainder = $cost - $freeBefore;
-                $newFree = 0.0000;
-                $newPaid = round(max(0.0, $paidBefore - $remainder), 4);
-                $deductedFrom = $paidBefore > 0 ? 'split' : 'free';
+                $remainder = round($cost - $freeBefore, 4);
+                $owner->update(['free_ai_balance' => 0.0000]);
+                $paidDebit = round(min($paidBefore, $remainder), 4);
+                $deductedFrom = $paidDebit > 0 ? 'split' : 'free';
             } else {
-                $newFree = 0.0000;
-                $newPaid = round(max(0.0, $paidBefore - $cost), 4);
+                $paidDebit = round(min($paidBefore, $cost), 4);
                 $deductedFrom = 'paid';
             }
 
-            $tenant->update([
-                'free_ai_balance' => $newFree,
-                'paid_ai_balance' => $newPaid,
-            ]);
-
-            if (round($newFree + $newPaid, 4) <= 0) {
-                BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
-                    ['business_id' => $tenant->id],
-                    [
-                        'ai_paused_for_billing' => true,
-                        'ai_pause_reason' => 'insufficient_balance',
-                    ]
-                );
-            }
-
-            return AiUsageLog::create([
+            $log = AiUsageLog::create([
                 'tenant_id' => $tenant->id,
                 'model' => $model,
                 'prompt_tokens' => max(0, $promptTokens),
@@ -239,30 +224,64 @@ class AiBillingService
                 'charged_cost_egp' => $calc['charged_cost_egp'],
                 'deducted_from' => $deductedFrom,
             ]);
+
+            if ($paidDebit > 0) {
+                $this->walletService->debit(
+                    $owner,
+                    $paidDebit,
+                    'ai_usage',
+                    "استهلاك ذكاء اصطناعي ({$model})",
+                    AiUsageLog::class,
+                    (int) $log->id,
+                    [
+                        'tenant_id' => $tenant->id,
+                        'model' => $model,
+                        'prompt_tokens' => max(0, $promptTokens),
+                        'completion_tokens' => max(0, $completionTokens),
+                        'charged_cost_egp' => $cost,
+                    ],
+                    true
+                );
+            }
+
+            $owner->refresh();
+            if (round((float) $owner->free_ai_balance + (float) $owner->wallet_balance, 4) <= 0) {
+                BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
+                    ['business_id' => $tenant->id],
+                    [
+                        'ai_paused_for_billing' => true,
+                        'ai_pause_reason' => 'insufficient_balance',
+                    ]
+                );
+            }
+
+            return $log;
         });
     }
 
     /**
-     * Credit free AI wallet balance from a newly activated or renewed subscription plan.
+     * Credit free AI wallet balance on the owner's account from a newly activated or renewed subscription plan.
      */
     public function creditPlanFreeBalanceForUser(int $userId, float $creditEgp): void
     {
         $normalizedCredit = round(max(0.0, $creditEgp), 4);
 
         DB::transaction(function () use ($userId, $normalizedCredit): void {
-            $businesses = Business::withoutGlobalScopes()
-                ->where('user_id', $userId)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+            $owner = User::whereKey($userId)->lockForUpdate()->first();
+            if (! $owner) {
+                return;
+            }
 
-            foreach ($businesses as $business) {
-                $business->update(['free_ai_balance' => $normalizedCredit]);
+            $owner->update(['free_ai_balance' => $normalizedCredit]);
 
-                $total = round((float) $business->free_ai_balance + (float) $business->paid_ai_balance, 4);
-                if ($total > 0) {
+            if (round($normalizedCredit + (float) $owner->wallet_balance, 4) > 0) {
+                $businessIds = Business::withoutGlobalScopes()
+                    ->where('user_id', $owner->id)
+                    ->pluck('id');
+
+                if ($businessIds->isNotEmpty()) {
                     BusinessAiSetting::withoutGlobalScopes()
-                        ->where('business_id', $business->id)
+                        ->whereIn('business_id', $businessIds)
                         ->where('ai_paused_for_billing', true)
                         ->update([
                             'ai_paused_for_billing' => false,
@@ -274,46 +293,75 @@ class AiBillingService
     }
 
     /**
-     * Manually add/subtract or set free/paid AI balance for a tenant (atomic with lockForUpdate).
+     * Manually adjust or set the owner's free AI credit balance.
      */
-    public function adjustBalance(int $tenantId, string $balanceType, string $operation, float $amount): Business
+    public function adjustFreeAiBalance(int $userId, string $operation, float $amount): User
     {
-        return DB::transaction(function () use ($tenantId, $balanceType, $operation, $amount): Business {
-            $tenant = Business::withoutGlobalScopes()
-                ->where('id', $tenantId)
-                ->lockForUpdate()
-                ->firstOrFail();
+        return DB::transaction(function () use ($userId, $operation, $amount): User {
+            $owner = User::whereKey($userId)->lockForUpdate()->firstOrFail();
 
-            $column = $balanceType === 'free' ? 'free_ai_balance' : 'paid_ai_balance';
-            $current = (float) $tenant->{$column};
+            $current = (float) $owner->free_ai_balance;
             $next = $operation === 'set'
                 ? max(0.0, $amount)
                 : max(0.0, $current + $amount);
 
-            $tenant->update([
-                $column => round($next, 4),
-            ]);
+            $owner->update(['free_ai_balance' => round($next, 4)]);
 
-            $total = round((float) $tenant->free_ai_balance + (float) $tenant->paid_ai_balance, 4);
-            if ($total <= 0) {
-                BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
-                    ['business_id' => $tenant->id],
-                    [
-                        'ai_paused_for_billing' => true,
-                        'ai_pause_reason' => 'insufficient_balance',
-                    ]
-                );
-            } else {
-                BusinessAiSetting::withoutGlobalScopes()
-                    ->where('business_id', $tenant->id)
-                    ->where('ai_paused_for_billing', true)
-                    ->update([
-                        'ai_paused_for_billing' => false,
-                        'ai_pause_reason' => null,
-                    ]);
+            $businessIds = Business::withoutGlobalScopes()
+                ->where('user_id', $owner->id)
+                ->pluck('id');
+
+            if ($businessIds->isNotEmpty()) {
+                if (round((float) $owner->free_ai_balance + (float) $owner->wallet_balance, 4) <= 0) {
+                    foreach ($businessIds as $businessId) {
+                        BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
+                            ['business_id' => $businessId],
+                            [
+                                'ai_paused_for_billing' => true,
+                                'ai_pause_reason' => 'insufficient_balance',
+                            ]
+                        );
+                    }
+                } else {
+                    BusinessAiSetting::withoutGlobalScopes()
+                        ->whereIn('business_id', $businessIds)
+                        ->where('ai_paused_for_billing', true)
+                        ->update([
+                            'ai_paused_for_billing' => false,
+                            'ai_pause_reason' => null,
+                        ]);
+                }
             }
 
-            return $tenant->fresh();
+            return $owner->fresh();
         });
+    }
+
+    /**
+     * Backwards-compatible wrapper that routes paid/free adjustments to the owner's unified wallet.
+     */
+    public function adjustBalance(int $tenantId, string $balanceType, string $operation, float $amount): Business
+    {
+        $tenant = Business::withoutGlobalScopes()->findOrFail($tenantId);
+
+        if ($balanceType === 'free') {
+            $this->adjustFreeAiBalance((int) $tenant->user_id, $operation, $amount);
+        } else {
+            $owner = User::whereKey($tenant->user_id)->firstOrFail();
+            if ($operation === 'set') {
+                $delta = round(max(0.0, $amount) - (float) $owner->wallet_balance, 4);
+                if ($delta > 0) {
+                    $this->walletService->credit($owner, $delta, 'admin_adjustment', 'تعديل إداري للرصيد المدفوع', Business::class, (int) $tenant->id);
+                } elseif ($delta < 0) {
+                    $this->walletService->debit($owner, abs($delta), 'admin_adjustment', 'تعديل إداري للرصيد المدفوع', Business::class, (int) $tenant->id, [], true);
+                }
+            } elseif ($amount > 0) {
+                $this->walletService->credit($owner, $amount, 'admin_adjustment', 'إضافة إدارية للرصيد المدفوع', Business::class, (int) $tenant->id);
+            } elseif ($amount < 0) {
+                $this->walletService->debit($owner, abs($amount), 'admin_adjustment', 'خصم إداري من الرصيد المدفوع', Business::class, (int) $tenant->id, [], true);
+            }
+        }
+
+        return $tenant->fresh(['user:id,name,email,wallet_balance,free_ai_balance']);
     }
 }

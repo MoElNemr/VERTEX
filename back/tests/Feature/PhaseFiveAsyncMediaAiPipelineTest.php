@@ -609,6 +609,7 @@ class PhaseFiveAsyncMediaAiPipelineTest extends TestCase
             'monthly_message_quota' => 100,
             'monthly_ai_quota' => 1,
             'daily_summarize_limit' => 2,
+            'included_ai_credit_egp' => 50.00,
             'is_active' => true,
         ]);
         $sub = Subscription::create([

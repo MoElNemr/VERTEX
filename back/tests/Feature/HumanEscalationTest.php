@@ -37,6 +37,7 @@ class HumanEscalationTest extends TestCase
             'max_businesses' => 5,
             'monthly_message_quota' => 10000,
             'monthly_ai_quota' => 5000,
+            'included_ai_credit_egp' => 50.00,
             'price_monthly' => 500,
             'price_yearly' => 5000,
             'is_active' => true,

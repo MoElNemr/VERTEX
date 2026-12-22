@@ -63,6 +63,19 @@ class DatabaseSeeder extends Seeder
             ['value' => json_encode(AiBillingService::DEFAULT_MODEL_PRICES), 'group' => 'ai_pricing']
         );
 
+        SystemSetting::firstOrCreate(
+            ['key' => 'instapay_address'],
+            ['value' => 'vertex@instapay', 'group' => 'payment_gateways']
+        );
+        SystemSetting::firstOrCreate(
+            ['key' => 'instapay_name'],
+            ['value' => 'VERTEX Cloud', 'group' => 'payment_gateways']
+        );
+        SystemSetting::firstOrCreate(
+            ['key' => 'vodafone_cash_number'],
+            ['value' => '01000000000', 'group' => 'payment_gateways']
+        );
+
         // 2. إنشاء حساب المالك الرئيسي
         $admin = User::firstOrCreate(
             ['email' => 'admin@vertex.app'],

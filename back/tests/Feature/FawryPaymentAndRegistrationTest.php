@@ -249,11 +249,12 @@ class FawryPaymentAndRegistrationTest extends TestCase
     {
         $user = User::factory()->create();
         $premiumPlan = Plan::where('type', 'premium')->first();
+        $user->update(['wallet_balance' => (float) $premiumPlan->price_yearly]);
         Sanctum::actingAs($user, ['role:owner']);
 
         $indexResponse = $this->getJson('/api/v1/subscription');
         $indexResponse->assertStatus(200)
-            ->assertJsonStructure(['data' => ['activeSubscription', 'plans', 'recentTransactions', 'fawryConfig']]);
+            ->assertJsonStructure(['data' => ['activeSubscription', 'plans', 'wallet', 'manualGateways', 'fawryConfig']]);
 
         $checkoutResponse = $this->postJson('/api/v1/subscription/checkout', [
             'plan_id' => $premiumPlan->id,
@@ -263,12 +264,9 @@ class FawryPaymentAndRegistrationTest extends TestCase
         $checkoutResponse->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    'charge' => [
-                        'reference_number',
-                        'fawry_reference_number',
-                        'amount',
-                        'currency',
-                    ],
+                    'activeSubscription',
+                    'transaction',
+                    'wallet' => ['balance', 'free_ai_balance', 'total_ai_available'],
                 ],
                 'message',
             ]);

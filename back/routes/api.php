@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\PublicController;
 use App\Http\Controllers\Api\V1\SubscriptionController;
 use App\Http\Controllers\Api\V1\SuperAdminController;
 use App\Http\Controllers\Api\V1\TeamMemberController;
+use App\Http\Controllers\Api\V1\WalletController;
 use App\Http\Controllers\MediaController;
 use App\Http\Middleware\EnsureActiveApiActor;
 use Illuminate\Support\Facades\Broadcast;
@@ -69,6 +70,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('/subscription/addon-checkout', [SubscriptionController::class, 'addonCheckout'])->name('subscription.addon-checkout');
             Route::get('/subscription/transactions/{reference}/status', [SubscriptionController::class, 'transactionStatus'])->name('subscription.transactions.status');
             Route::post('/subscription/simulate', [SubscriptionController::class, 'simulatePayment'])->name('subscription.simulate');
+
+            Route::get('/wallet', [WalletController::class, 'index'])->name('wallet.index');
+            Route::post('/wallet/topup-fawry', [WalletController::class, 'topupFawry'])->name('wallet.topup-fawry');
+            Route::post('/wallet/topup-manual', [WalletController::class, 'topupManual'])->name('wallet.topup-manual');
+            Route::get('/wallet/topup-requests/{topupRequest}/receipt', [WalletController::class, 'receipt'])->name('wallet.topup-requests.receipt');
         });
 
         // Shared Merchant & Team Member endpoints
@@ -173,6 +179,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::put('/users/{user}', [SuperAdminController::class, 'updateUser'])->name('users.update');
             Route::delete('/users/{user}', [SuperAdminController::class, 'destroyUser'])->name('users.destroy');
             Route::post('/users/{user}/assign-plan', [SuperAdminController::class, 'assignUserPlan'])->name('users.assign-plan');
+            Route::post('/users/{user}/wallet-adjust', [SuperAdminController::class, 'adjustUserWallet'])->name('users.wallet-adjust');
 
             Route::post('/businesses', [SuperAdminController::class, 'storeBusiness'])->name('businesses.store');
             Route::put('/businesses/{business}', [SuperAdminController::class, 'updateBusiness'])->name('businesses.update');
@@ -194,6 +201,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('/settings/google', [SuperAdminController::class, 'updateGoogleSettings'])->name('settings.google');
             Route::post('/settings/groq', [SuperAdminController::class, 'updateGroqSettings'])->name('settings.groq');
             Route::post('/settings/ai-pricing', [SuperAdminController::class, 'updateAiPricingSettings'])->name('settings.ai-pricing');
+            Route::post('/settings/payment-gateways', [SuperAdminController::class, 'updateManualGatewaySettings'])->name('settings.payment-gateways');
+            Route::get('/topup-requests', [SuperAdminController::class, 'indexTopupRequests'])->name('topup-requests.index');
+            Route::get('/topup-requests/{topupRequest}/receipt', [SuperAdminController::class, 'showTopupReceipt'])->name('topup-requests.receipt');
+            Route::post('/topup-requests/{topupRequest}/approve', [SuperAdminController::class, 'approveTopupRequest'])->name('topup-requests.approve');
+            Route::post('/topup-requests/{topupRequest}/reject', [SuperAdminController::class, 'rejectTopupRequest'])->name('topup-requests.reject');
             Route::post('/settings/oauth-health', [SuperAdminController::class, 'oauthHealth'])->name('settings.oauth-health');
 
             Route::post('/system/optimize', [SuperAdminController::class, 'clearSystemCache'])->name('system.optimize');

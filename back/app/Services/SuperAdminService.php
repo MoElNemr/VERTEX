@@ -14,6 +14,7 @@ use App\Models\SystemSetting;
 use App\Models\TelegramAccount;
 use App\Models\TiktokAccount;
 use App\Models\User;
+use App\Models\WalletTopupRequest;
 use App\Models\WhatsappAccount;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -83,7 +84,7 @@ class SuperAdminService
 
         $queueHealth = $this->resolveQueueHealth();
 
-        $businessesQuery = Business::with(['user:id,name,email', 'whatsappAccount', 'telegramAccount', 'facebookAccount', 'instagramAccount', 'tiktokAccount'])
+        $businessesQuery = Business::with(['user:id,name,email,wallet_balance,free_ai_balance', 'whatsappAccount', 'telegramAccount', 'facebookAccount', 'instagramAccount', 'tiktokAccount'])
             ->withCount(['contacts', 'conversations']);
 
         if ($businessesSearch !== '') {
@@ -187,6 +188,10 @@ class SuperAdminService
             ->limit(20)
             ->get();
 
+        $manualGateways = app(WalletService::class)->getManualGatewaySettings();
+        $appSettings['manual_gateways'] = $manualGateways;
+        $pendingTopupRequestsCount = WalletTopupRequest::where('status', 'pending')->count();
+
         return [
             'metrics' => [
                 'total_users' => $totalUsers,
@@ -218,6 +223,8 @@ class SuperAdminService
             'allUsersSimple' => $allUsersSimple,
             'appSettings' => $appSettings,
             'aiPricing' => app(AiBillingService::class)->getPricingSettings(),
+            'manualGateways' => $manualGateways,
+            'pendingTopupRequestsCount' => $pendingTopupRequestsCount,
             'fawrySettings' => $appSettings['fawry'],
             'paymentTransactions' => $paymentTransactions,
             'filters' => [

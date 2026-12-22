@@ -3,12 +3,12 @@
 namespace App\Services;
 
 use App\Models\AddonPack;
-use App\Models\Business;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Models\WalletTransaction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -335,6 +335,134 @@ class FawryService
     }
 
     /**
+     * Create payment charge for a unified Owner Wallet top-up via Fawry.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException
+     */
+    public function createWalletTopupCharge(User $user, float $amount): array
+    {
+        $config = $this->getConfig();
+        $merchantCode = $config['merchant_code'];
+        $securityKey = (string) ($config['security_key'] ?? '');
+
+        $cleanAmount = round(max(1.0, $amount), 2);
+        $merchantRefNum = 'WALLET_'.$user->id.'_'.time().'_'.random_int(100, 999);
+        $returnUrl = url('/subscription/callback?ref='.$merchantRefNum);
+
+        $transaction = PaymentTransaction::create([
+            'user_id' => $user->id,
+            'plan_id' => null,
+            'reference_number' => $merchantRefNum,
+            'type' => 'wallet_topup',
+            'billing_cycle' => null,
+            'amount' => $cleanAmount,
+            'currency' => 'EGP',
+            'status' => 'pending',
+            'payment_method' => 'fawry',
+            'payment_data' => [
+                'purpose' => 'wallet_topup',
+                'user_email' => $user->email,
+            ],
+        ]);
+
+        $itemCode = 'WALLET_TOPUP';
+        $quantity = 1;
+        $formattedPrice = number_format($cleanAmount, 2, '.', '');
+
+        $signatureString = $merchantCode.$merchantRefNum.$user->id.$returnUrl.$itemCode.$quantity.$formattedPrice.$securityKey;
+        $signature = hash('sha256', $signatureString);
+
+        $chargePayload = [
+            'merchantCode' => $merchantCode,
+            'merchantRefNum' => $merchantRefNum,
+            'customerProfileId' => (string) $user->id,
+            'customerName' => $user->name,
+            'customerEmail' => $user->email,
+            'customerMobile' => '',
+            'paymentMethod' => 'ALL',
+            'amount' => $cleanAmount,
+            'currencyCode' => 'EGP',
+            'description' => "شحن محفظة Vertex ({$cleanAmount} ج.م)",
+            'chargeItems' => [
+                [
+                    'itemId' => $itemCode,
+                    'description' => 'شحن رصيد محفظة Vertex',
+                    'price' => $cleanAmount,
+                    'quantity' => 1,
+                ],
+            ],
+            'returnUrl' => $returnUrl,
+            'signature' => $signature,
+        ];
+
+        $fawryRefNumber = null;
+        $checkoutUrl = null;
+        $failureReason = null;
+
+        try {
+            $apiUrl = $this->getBaseUrl().'/ECommerceWeb/Fawry/payments/charge';
+            $response = Http::timeout(8)->post($apiUrl, $chargePayload);
+
+            if ($response->successful()) {
+                $resData = $response->json();
+                $fawryRefNumber = $resData['fawryRefNumber'] ?? null;
+                $checkoutUrl = $resData['checkoutUrl'] ?? null;
+
+                if ($fawryRefNumber) {
+                    $transaction->update(['fawry_reference_number' => $fawryRefNumber]);
+                } else {
+                    $failureReason = 'Fawry API response did not include fawryRefNumber.';
+                }
+            } else {
+                $failureReason = 'Fawry API returned HTTP '.$response->status();
+                Log::warning('Fawry API wallet top-up non-successful response', [
+                    'status' => $response->status(),
+                    'reference_number' => $merchantRefNum,
+                    'mode' => $config['mode'],
+                ]);
+            }
+        } catch (\Throwable $e) {
+            $failureReason = $e->getMessage();
+            Log::warning('Fawry API wallet top-up connection error: '.$e->getMessage(), [
+                'reference_number' => $merchantRefNum,
+                'mode' => $config['mode'],
+            ]);
+        }
+
+        if (! $fawryRefNumber) {
+            $allowSandboxMock = $config['mode'] === 'sandbox' && app()->environment('local', 'testing');
+
+            if (! $allowSandboxMock) {
+                $transaction->update([
+                    'status' => 'failed',
+                    'payment_data' => array_merge($transaction->payment_data ?? [], [
+                        'error' => $failureReason ?? 'Fawry charge initialization failed.',
+                    ]),
+                ]);
+
+                throw new RuntimeException($failureReason ?? 'Fawry charge initialization failed.');
+            }
+
+            $fawryRefNumber = '97'.random_int(10000000, 99999999);
+            $transaction->update(['fawry_reference_number' => $fawryRefNumber]);
+        }
+
+        return [
+            'transaction_id' => $transaction->id,
+            'type' => 'wallet_topup',
+            'reference_number' => $merchantRefNum,
+            'fawry_reference_number' => $fawryRefNumber,
+            'amount' => $cleanAmount,
+            'currency' => 'EGP',
+            'checkout_url' => $checkoutUrl,
+            'fawry_mode' => $config['mode'],
+            'merchant_code' => $merchantCode,
+        ];
+    }
+
+    /**
      * Verify incoming Fawry IPN webhook signature.
      *
      * @param  array<string, mixed>  $payload
@@ -381,7 +509,26 @@ class FawryService
                 'paid_at' => now(),
             ]);
 
-            if ($lockedTransaction->type === 'subscription' && $lockedTransaction->plan_id) {
+            if ($lockedTransaction->type === 'wallet_topup') {
+                $alreadyCredited = WalletTransaction::where('reference_type', PaymentTransaction::class)
+                    ->where('reference_id', $lockedTransaction->id)
+                    ->exists();
+
+                if (! $alreadyCredited) {
+                    app(WalletService::class)->credit(
+                        (int) $lockedTransaction->user_id,
+                        (float) $lockedTransaction->amount,
+                        'topup',
+                        "شحن المحفظة عبر فوري ({$lockedTransaction->reference_number})",
+                        PaymentTransaction::class,
+                        (int) $lockedTransaction->id,
+                        [
+                            'method' => 'fawry',
+                            'fawry_reference_number' => $lockedTransaction->fawry_reference_number,
+                        ]
+                    );
+                }
+            } elseif ($lockedTransaction->type === 'subscription' && $lockedTransaction->plan_id) {
                 $user = $lockedTransaction->user;
                 $plan = $lockedTransaction->plan;
 
@@ -410,19 +557,14 @@ class FawryService
 
                 if ($pack) {
                     if ($pack->type === 'ai_wallet') {
-                        $business = Business::withoutGlobalScopes()
-                            ->where('user_id', $lockedTransaction->user_id)
-                            ->orderBy('id')
-                            ->first();
-
-                        if ($business) {
-                            app(AiBillingService::class)->adjustBalance(
-                                (int) $business->id,
-                                'paid',
-                                'add',
-                                (float) $pack->quantity
-                            );
-                        }
+                        app(WalletService::class)->credit(
+                            (int) $lockedTransaction->user_id,
+                            (float) $pack->quantity,
+                            'addon',
+                            "شحن المحفظة عبر إضافة: {$pack->name}",
+                            PaymentTransaction::class,
+                            (int) $lockedTransaction->id
+                        );
                     } else {
                         $subscription = Subscription::where('user_id', $lockedTransaction->user_id)
                             ->whereIn('status', ['active', 'trial'])

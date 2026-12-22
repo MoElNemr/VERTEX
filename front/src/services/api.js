@@ -50,8 +50,12 @@ api.interceptors.response.use(
       if (!requestUrl.includes('/auth/logout')) {
         handlers.onUnauthorized?.();
       }
-    } else if (status === 402 || code === 'SUBSCRIPTION_READ_ONLY') {
+    } else if (code === 'SUBSCRIPTION_READ_ONLY' || (status === 402 && !code)) {
       handlers.onReadOnly?.();
+      if (message) {
+        showToast(message, 'warning');
+      }
+    } else if (status === 402 && code === 'INSUFFICIENT_WALLET_BALANCE') {
       if (message) {
         showToast(message, 'warning');
       }

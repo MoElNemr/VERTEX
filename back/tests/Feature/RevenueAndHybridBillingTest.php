@@ -16,7 +16,6 @@ use App\Services\DashboardService;
 use App\Services\FawryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -187,11 +186,8 @@ class RevenueAndHybridBillingTest extends TestCase
 
     public function test_addon_checkout_requires_active_subscription_and_creates_addon_transaction(): void
     {
-        Http::fake([
-            'https://atfawry.fawrystag.com/*' => Http::response(['fawryRefNumber' => '99887766'], 200),
-        ]);
-
         $user = User::factory()->unpaid()->create();
+        $user->update(['wallet_balance' => 200.00]);
         Business::create(['user_id' => $user->id, 'name' => 'Store']);
         $pack = AddonPack::factory()->aiQuota(500, 150.00)->create();
 
@@ -231,13 +227,14 @@ class RevenueAndHybridBillingTest extends TestCase
         ]);
 
         $response->assertOk()
-            ->assertJsonPath('data.charge.type', 'addon')
-            ->assertJsonPath('data.charge.fawry_reference_number', '99887766');
+            ->assertJsonPath('data.transaction.type', 'addon')
+            ->assertJsonPath('data.wallet.balance', 50);
 
         $this->assertDatabaseHas('payment_transactions', [
             'user_id' => $user->id,
             'type' => 'addon',
-            'status' => 'pending',
+            'status' => 'paid',
+            'payment_method' => 'wallet',
             'amount' => 150.00,
         ]);
     }

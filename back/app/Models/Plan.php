@@ -30,7 +30,7 @@ class Plan extends Model
         'monthly_message_quota' => 'integer',
         'monthly_ai_quota' => 'integer',
         'daily_summarize_limit' => 'integer',
-        'included_ai_credit_egp' => 'decimal:4',
+        'included_ai_credit_egp' => 'decimal:2',
         'price_monthly' => 'decimal:2',
         'price_yearly' => 'decimal:2',
         'features' => 'array',

@@ -47,7 +47,7 @@ class AiBillingWalletTest extends TestCase
         ]);
 
         // llama-3.3-70b-versatile: 100k prompt ($0.059) + 50k completion ($0.0395) = $0.0985
-        // EGP = 0.0985 * 54 * 1.15 = 6.11685 (IEEE-754: 6.1168499999...) -> rounded 6.1168
+        // EGP = 0.0985 * 54 * 1.15 = 6.11685 (IEEE-754) -> rounded 6.1168
         $calc70b = $billing->calculateCost('llama-3.3-70b-versatile', 100_000, 50_000);
         $this->assertEquals(0.0985, $calc70b['raw_cost_usd']);
         $this->assertEquals(54.0, $calc70b['exchange_rate']);
@@ -61,11 +61,10 @@ class AiBillingWalletTest extends TestCase
         $this->assertEquals(1.1178, $calc8b['charged_cost_egp']);
 
         $owner = User::factory()->create();
+        $owner->update(['free_ai_balance' => 20.0000, 'wallet_balance' => 0.0000]);
         $business = Business::create([
             'user_id' => $owner->id,
             'name' => 'Wallet Store',
-            'free_ai_balance' => 20.0000,
-            'paid_ai_balance' => 0.0000,
         ]);
 
         $log = $billing->deductAndLog($business->id, 'llama-3.3-70b-versatile', 100_000, 50_000);
@@ -80,7 +79,7 @@ class AiBillingWalletTest extends TestCase
             'charged_cost_egp' => 6.1168,
             'deducted_from' => 'free',
         ]);
-        $this->assertEquals(13.8832, (float) $business->fresh()->free_ai_balance);
+        $this->assertEquals(13.8832, (float) $owner->fresh()->free_ai_balance);
     }
 
     public function test_deduction_order_free_then_split_then_paid_and_floors_at_zero(): void
@@ -95,30 +94,29 @@ class AiBillingWalletTest extends TestCase
         // Cost for (100k, 0) = $0.10 * 50 = 5.0000 EGP exact per call
 
         $owner = User::factory()->create();
+        $owner->update(['free_ai_balance' => 7.0000, 'wallet_balance' => 6.0000]);
         $business = Business::create([
             'user_id' => $owner->id,
             'name' => 'Order Store',
-            'free_ai_balance' => 7.0000,
-            'paid_ai_balance' => 6.0000,
         ]);
 
         // 1. Free only: 7 -> 2 free, 6 paid
         $log1 = $billing->deductAndLog($business->id, 'llama-3.3-70b-versatile', 100_000, 0);
         $this->assertSame('free', $log1->deducted_from);
-        $this->assertEquals(2.0, (float) $business->fresh()->free_ai_balance);
-        $this->assertEquals(6.0, (float) $business->fresh()->paid_ai_balance);
+        $this->assertEquals(2.0, (float) $owner->fresh()->free_ai_balance);
+        $this->assertEquals(6.0, (float) $owner->fresh()->wallet_balance);
 
         // 2. Split: deduct 5 from 2 free + 3 paid -> 0 free, 3 paid
         $log2 = $billing->deductAndLog($business->id, 'llama-3.3-70b-versatile', 100_000, 0);
         $this->assertSame('split', $log2->deducted_from);
-        $this->assertEquals(0.0, (float) $business->fresh()->free_ai_balance);
-        $this->assertEquals(3.0, (float) $business->fresh()->paid_ai_balance);
+        $this->assertEquals(0.0, (float) $owner->fresh()->free_ai_balance);
+        $this->assertEquals(3.0, (float) $owner->fresh()->wallet_balance);
 
-        // 3. Paid only (and floored at 0): deduct 5 from 3 paid -> 0 free, 0 paid (never negative!) + paused
+        // 3. Paid only (floored at 0): deduct 5 from 3 paid -> 0 free, 0 paid + paused
         $log3 = $billing->deductAndLog($business->id, 'llama-3.3-70b-versatile', 100_000, 0);
         $this->assertSame('paid', $log3->deducted_from);
-        $this->assertEquals(0.0, (float) $business->fresh()->free_ai_balance);
-        $this->assertEquals(0.0, (float) $business->fresh()->paid_ai_balance);
+        $this->assertEquals(0.0, (float) $owner->fresh()->free_ai_balance);
+        $this->assertEquals(0.0, (float) $owner->fresh()->wallet_balance);
 
         $setting = BusinessAiSetting::withoutGlobalScopes()->where('business_id', $business->id)->first();
         $this->assertNotNull($setting);
@@ -131,11 +129,10 @@ class AiBillingWalletTest extends TestCase
         Http::fake();
 
         $owner = User::factory()->create();
+        $owner->update(['free_ai_balance' => 0, 'wallet_balance' => 0]);
         $business = Business::create([
             'user_id' => $owner->id,
             'name' => 'Empty Wallet Store',
-            'free_ai_balance' => 0,
-            'paid_ai_balance' => 0,
         ]);
         $aiSetting = BusinessAiSetting::create([
             'business_id' => $business->id,
@@ -186,7 +183,7 @@ class AiBillingWalletTest extends TestCase
             'type' => 'premium',
             'monthly_message_quota' => 5000,
             'monthly_ai_quota' => 1000,
-            'included_ai_credit_egp' => 125.5000,
+            'included_ai_credit_egp' => 125.50,
             'price_monthly' => 500,
             'price_yearly' => 5000,
             'is_active' => true,
@@ -195,11 +192,9 @@ class AiBillingWalletTest extends TestCase
         $business = Business::create([
             'user_id' => $owner->id,
             'name' => 'Subscribed Store',
-            'free_ai_balance' => 0,
-            'paid_ai_balance' => 0,
         ]);
 
-        // Subscribing automatically credits free_ai_balance from plan.included_ai_credit_egp
+        // Subscribing automatically credits owner's free_ai_balance from plan.included_ai_credit_egp
         $owner->subscriptions()->create([
             'plan_id' => $plan->id,
             'status' => 'active',
@@ -207,7 +202,7 @@ class AiBillingWalletTest extends TestCase
             'ends_at' => now()->addMonth(),
         ]);
 
-        $this->assertEquals(125.5, (float) $business->fresh()->free_ai_balance);
+        $this->assertEquals(125.5, (float) $owner->fresh()->free_ai_balance);
 
         Sanctum::actingAs($admin, ['role:super_admin']);
 
@@ -229,7 +224,7 @@ class AiBillingWalletTest extends TestCase
             ->assertJsonPath('data.aiPricing.usd_to_egp_rate', 56.5)
             ->assertJsonPath('data.aiPricing.ai_markup_percentage', 20);
 
-        // Manually drain to zero (triggers billing pause), then top up paid balance to unpause
+        // Manually trigger billing pause, then top up owner's wallet via legacy route to unpause
         BusinessAiSetting::withoutGlobalScopes()->updateOrCreate(
             ['business_id' => $business->id],
             ['ai_paused_for_billing' => true, 'ai_pause_reason' => 'insufficient_balance']
@@ -240,7 +235,7 @@ class AiBillingWalletTest extends TestCase
             'operation' => 'add',
             'amount' => 75.25,
         ])->assertOk()
-            ->assertJsonPath('data.business.paid_ai_balance', '75.2500');
+            ->assertJsonPath('data.wallet.balance', 75.25);
 
         $this->assertFalse((bool) BusinessAiSetting::withoutGlobalScopes()->where('business_id', $business->id)->value('ai_paused_for_billing'));
 
@@ -268,28 +263,20 @@ class AiBillingWalletTest extends TestCase
 
         $ownerA = User::factory()->create();
         $ownerB = User::factory()->create();
+        $ownerA->update(['free_ai_balance' => 1.0000, 'wallet_balance' => 1.0000]);
+        $ownerB->update(['free_ai_balance' => 99.0000, 'wallet_balance' => 0.0000]);
 
-        $businessA = Business::create([
-            'user_id' => $ownerA->id,
-            'name' => 'Store A',
-            'free_ai_balance' => 1.0000,
-            'paid_ai_balance' => 1.0000,
-        ]);
-        $businessB = Business::create([
-            'user_id' => $ownerB->id,
-            'name' => 'Store B',
-            'free_ai_balance' => 99.0000,
-            'paid_ai_balance' => 0.0000,
-        ]);
+        $businessA = Business::create(['user_id' => $ownerA->id, 'name' => 'Store A']);
+        $businessB = Business::create(['user_id' => $ownerB->id, 'name' => 'Store B']);
 
         // 6 sequential atomic deductions: 6 * 0.22 = 1.3200 total -> free 0.0000, paid 0.6800
         for ($i = 0; $i < 6; $i++) {
             $billing->deductAndLog($businessA->id, 'llama-3.1-8b-instant', 10_000, 10_000);
         }
 
-        $businessA->refresh();
-        $this->assertEquals(0.0, (float) $businessA->free_ai_balance);
-        $this->assertEquals(0.68, (float) $businessA->paid_ai_balance);
+        $ownerA->refresh();
+        $this->assertEquals(0.0, (float) $ownerA->free_ai_balance);
+        $this->assertEquals(0.68, (float) $ownerA->wallet_balance);
         $this->assertCount(6, $businessA->aiUsageLogs);
         $this->assertCount(0, $businessB->aiUsageLogs);
 

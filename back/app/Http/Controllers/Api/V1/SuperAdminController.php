@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Models\WalletTopupRequest;
 use App\Services\AiBillingService;
 use App\Services\BootstrapService;
 use App\Services\GoogleAuthService;
@@ -15,6 +16,7 @@ use App\Services\MetaOAuthService;
 use App\Services\SuperAdminService;
 use App\Services\TenantContext;
 use App\Services\TikTokOAuthService;
+use App\Services\WalletService;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +25,8 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SuperAdminController extends Controller
 {
@@ -699,10 +703,212 @@ class SuperAdminController extends Controller
 
         return response()->json([
             'data' => [
-                'business' => $updated->only(['id', 'name', 'free_ai_balance', 'paid_ai_balance']),
+                'business' => $updated->only(['id', 'name', 'user_id']),
+                'wallet' => [
+                    'balance' => round((float) ($updated->user?->wallet_balance ?? 0), 4),
+                    'free_ai_balance' => round((float) ($updated->user?->free_ai_balance ?? 0), 4),
+                ],
                 'total_ai_balance' => $updated->totalAiBalance(),
             ],
-            'message' => "تم تحديث الرصيد {$typeLabel} لمحفظة AI لمتجر {$updated->name} بنجاح.",
+            'message' => "تم تحديث الرصيد {$typeLabel} لمحفظة المالك لمتجر {$updated->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Adjust an owner's unified wallet balance (credit/debit) or free AI credit balance.
+     */
+    public function adjustUserWallet(
+        Request $request,
+        User $user,
+        WalletService $walletService,
+        AiBillingService $billingService
+    ): JsonResponse {
+        $validated = $request->validate([
+            'balance_type' => ['required', 'in:wallet,free_ai'],
+            'operation' => ['required', 'in:credit,debit,set'],
+            'amount' => ['required', 'numeric', 'min:0', 'max:999999'],
+            'description' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $amount = round((float) $validated['amount'], 4);
+        $description = trim((string) ($validated['description'] ?? 'تعديل إداري للرصيد'));
+
+        if ($validated['balance_type'] === 'free_ai') {
+            $signedAmount = $validated['operation'] === 'debit' ? -$amount : $amount;
+            $op = $validated['operation'] === 'set' ? 'set' : 'add';
+            $updated = $billingService->adjustFreeAiBalance((int) $user->id, $op, $signedAmount);
+        } else {
+            if ($validated['operation'] === 'credit' && $amount > 0) {
+                $walletService->credit($user, $amount, 'admin_adjustment', $description);
+            } elseif ($validated['operation'] === 'debit' && $amount > 0) {
+                $walletService->debit($user, $amount, 'admin_adjustment', $description, null, null, [], true);
+            } elseif ($validated['operation'] === 'set') {
+                $delta = round($amount - (float) $user->fresh()->wallet_balance, 4);
+                if ($delta > 0) {
+                    $walletService->credit($user, $delta, 'admin_adjustment', $description);
+                } elseif ($delta < 0) {
+                    $walletService->debit($user, abs($delta), 'admin_adjustment', $description, null, null, [], true);
+                }
+            }
+            $updated = $user->fresh();
+        }
+
+        return response()->json([
+            'data' => [
+                'user' => $updated->only(['id', 'name', 'email', 'wallet_balance', 'free_ai_balance']),
+            ],
+            'message' => "تم تحديث محفظة {$updated->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Update manual gateway settings (InstaPay & Vodafone Cash).
+     */
+    public function updateManualGatewaySettings(Request $request, WalletService $walletService): JsonResponse
+    {
+        $validated = $request->validate([
+            'instapay_address' => ['nullable', 'string', 'max:255'],
+            'instapay_name' => ['nullable', 'string', 'max:255'],
+            'vodafone_cash_number' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        SystemSetting::set('instapay_address', trim((string) ($validated['instapay_address'] ?? '')), 'payment_gateways');
+        SystemSetting::set('instapay_name', trim((string) ($validated['instapay_name'] ?? '')), 'payment_gateways');
+        SystemSetting::set('vodafone_cash_number', trim((string) ($validated['vodafone_cash_number'] ?? '')), 'payment_gateways');
+
+        return response()->json([
+            'data' => ['manualGateways' => $walletService->getManualGatewaySettings()],
+            'message' => 'تم حفظ إعدادات InstaPay و Vodafone Cash بنجاح.',
+        ]);
+    }
+
+    /**
+     * List manual wallet top-up requests for Super Admin review.
+     */
+    public function indexTopupRequests(Request $request): JsonResponse
+    {
+        $status = trim((string) $request->query('status', ''));
+
+        $query = WalletTopupRequest::with(['user:id,name,email,wallet_balance', 'reviewer:id,name'])
+            ->latest('id');
+
+        if (in_array($status, WalletTopupRequest::STATUSES, true)) {
+            $query->where('status', $status);
+        }
+
+        return response()->json([
+            'data' => [
+                'topupRequests' => $query->limit(100)->get(),
+                'pendingCount' => WalletTopupRequest::where('status', 'pending')->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * Serve a private manual top-up receipt image to an authorized Super Admin.
+     */
+    public function showTopupReceipt(WalletTopupRequest $topupRequest): StreamedResponse
+    {
+        if (! Storage::disk('local')->exists($topupRequest->receipt_path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->response($topupRequest->receipt_path);
+    }
+
+    /**
+     * Approve a pending manual top-up request and atomically credit the owner's wallet.
+     */
+    public function approveTopupRequest(
+        Request $request,
+        WalletTopupRequest $topupRequest,
+        WalletService $walletService
+    ): JsonResponse {
+        $validated = $request->validate([
+            'admin_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $admin = $request->user();
+
+        $approved = DB::transaction(function () use ($topupRequest, $walletService, $validated, $admin): ?WalletTopupRequest {
+            $locked = WalletTopupRequest::whereKey($topupRequest->id)->lockForUpdate()->first();
+            if (! $locked || $locked->status !== 'pending') {
+                return null;
+            }
+
+            $locked->update([
+                'status' => 'approved',
+                'admin_notes' => isset($validated['admin_notes']) ? trim((string) $validated['admin_notes']) : $locked->admin_notes,
+                'reviewed_by' => $admin->id,
+                'reviewed_at' => now(),
+            ]);
+
+            $methodLabel = $locked->method === 'instapay' ? 'InstaPay' : 'Vodafone Cash';
+            $walletService->credit(
+                (int) $locked->user_id,
+                (float) $locked->amount_egp,
+                'topup',
+                "شحن المحفظة عبر {$methodLabel} (مرجع: {$locked->sender_reference})",
+                WalletTopupRequest::class,
+                (int) $locked->id,
+                [
+                    'method' => $locked->method,
+                    'sender_reference' => $locked->sender_reference,
+                    'approved_by' => $admin->id,
+                ]
+            );
+
+            return $locked->fresh(['user:id,name,email,wallet_balance', 'reviewer:id,name']);
+        });
+
+        if (! $approved) {
+            return response()->json([
+                'message' => 'تمت مراجعة هذا الطلب مسبقاً ولا يمكن اعتماده مرة أخرى.',
+            ], 422);
+        }
+
+        return response()->json([
+            'data' => ['topupRequest' => $approved],
+            'message' => 'تم اعتماد طلب الشحن وإضافة المبلغ لمحفظة المالك بنجاح.',
+        ]);
+    }
+
+    /**
+     * Reject a pending manual top-up request without crediting the wallet.
+     */
+    public function rejectTopupRequest(Request $request, WalletTopupRequest $topupRequest): JsonResponse
+    {
+        $validated = $request->validate([
+            'admin_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $admin = $request->user();
+
+        $rejected = DB::transaction(function () use ($topupRequest, $validated, $admin): ?WalletTopupRequest {
+            $locked = WalletTopupRequest::whereKey($topupRequest->id)->lockForUpdate()->first();
+            if (! $locked || $locked->status !== 'pending') {
+                return null;
+            }
+
+            $locked->update([
+                'status' => 'rejected',
+                'admin_notes' => isset($validated['admin_notes']) ? trim((string) $validated['admin_notes']) : $locked->admin_notes,
+                'reviewed_by' => $admin->id,
+                'reviewed_at' => now(),
+            ]);
+
+            return $locked->fresh(['user:id,name,email,wallet_balance', 'reviewer:id,name']);
+        });
+
+        if (! $rejected) {
+            return response()->json([
+                'message' => 'تمت مراجعة هذا الطلب مسبقاً ولا يمكن رفضه مرة أخرى.',
+            ], 422);
+        }
+
+        return response()->json([
+            'data' => ['topupRequest' => $rejected],
+            'message' => 'تم رفض طلب الشحن بنجاح.',
         ]);
     }
 

@@ -72,6 +72,7 @@ class CommentAutoReplyModesTest extends TestCase
             'type' => 'standard',
             'monthly_message_quota' => 100,
             'monthly_ai_quota' => 20,
+            'included_ai_credit_egp' => 50.00,
             'price_monthly' => 100,
             'price_yearly' => 1000,
             'is_active' => true,

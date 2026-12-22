@@ -21,6 +21,8 @@ class User extends Authenticatable
         'avatar',
         'password',
         'is_super_admin',
+        'wallet_balance',
+        'free_ai_balance',
     ];
 
     protected $hidden = [
@@ -34,6 +36,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_super_admin' => 'boolean',
+            'wallet_balance' => 'decimal:4',
+            'free_ai_balance' => 'decimal:4',
         ];
     }
 
@@ -65,6 +69,21 @@ class User extends Authenticatable
     public function teamMembers()
     {
         return $this->hasMany(TeamMember::class);
+    }
+
+    public function walletTransactions()
+    {
+        return $this->hasMany(WalletTransaction::class);
+    }
+
+    public function walletTopupRequests()
+    {
+        return $this->hasMany(WalletTopupRequest::class);
+    }
+
+    public function totalAiAvailable(): float
+    {
+        return round((float) $this->free_ai_balance + (float) $this->wallet_balance, 4);
     }
 
     public function canCreateBusiness(): bool

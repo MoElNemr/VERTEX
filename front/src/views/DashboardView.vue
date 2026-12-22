@@ -477,7 +477,7 @@ onMounted(() => {
 
           <router-link
             v-if="authStore.isOwner"
-            :to="{ name: 'subscription.index' }"
+            :to="{ name: 'subscription.index', query: { topup: '1' } }"
             class="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white transition shadow-sm whitespace-nowrap shrink-0"
           >
             <CreditCard class="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -650,7 +650,7 @@ onMounted(() => {
 
             <router-link
               v-if="authStore.isOwner"
-              :to="{ name: 'subscription.index' }"
+              :to="{ name: 'subscription.index', query: { topup: '1' } }"
               class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white transition shadow-sm whitespace-nowrap self-start sm:self-auto"
             >
               <CreditCard class="w-4 h-4 shrink-0" aria-hidden="true" />

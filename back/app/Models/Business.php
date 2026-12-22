@@ -15,50 +15,11 @@ class Business extends Model
         'name',
         'logo',
         'order_webhook_url',
-        'free_ai_balance',
-        'paid_ai_balance',
     ];
-
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'free_ai_balance' => 'decimal:4',
-            'paid_ai_balance' => 'decimal:4',
-        ];
-    }
-
-    protected static function booted(): void
-    {
-        static::creating(function (Business $business): void {
-            if (! array_key_exists('free_ai_balance', $business->getAttributes()) && ! empty($business->user_id)) {
-                $hasExistingBusiness = static::withTrashed()
-                    ->where('user_id', $business->user_id)
-                    ->exists();
-
-                if (! $hasExistingBusiness) {
-                    $activeSub = Subscription::where('user_id', $business->user_id)
-                        ->whereIn('status', ['active', 'trial'])
-                        ->where(function ($q): void {
-                            $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
-                        })
-                        ->with('plan')
-                        ->latest('id')
-                        ->first();
-
-                    if ($activeSub) {
-                        $business->free_ai_balance = round(max(0.0, (float) ($activeSub->plan?->included_ai_credit_egp ?? 50.0000)), 4);
-                    }
-                }
-            }
-        });
-    }
 
     public function totalAiBalance(): float
     {
-        return round((float) $this->free_ai_balance + (float) $this->paid_ai_balance, 4);
+        return $this->user ? $this->user->totalAiAvailable() : 0.0;
     }
 
     public function user()

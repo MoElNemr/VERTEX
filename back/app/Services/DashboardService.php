@@ -10,6 +10,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Order;
 use App\Models\TeamMember;
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -252,14 +253,17 @@ class DashboardService
 
         $freshBusiness = Business::withoutGlobalScopes()
             ->whereKey($business->id)
-            ->first(['id', 'name', 'free_ai_balance', 'paid_ai_balance']) ?? $business;
+            ->first(['id', 'name', 'user_id']) ?? $business;
+
+        $owner = User::whereKey($freshBusiness->user_id)
+            ->first(['id', 'wallet_balance', 'free_ai_balance']);
 
         $aiSetting = BusinessAiSetting::withoutGlobalScopes()
             ->where('business_id', $business->id)
             ->first(['ai_paused_for_billing', 'ai_pause_reason']);
 
-        $freeBalance = round((float) ($freshBusiness->free_ai_balance ?? 0), 4);
-        $paidBalance = round((float) ($freshBusiness->paid_ai_balance ?? 0), 4);
+        $freeBalance = round((float) ($owner?->free_ai_balance ?? 0), 4);
+        $paidBalance = round((float) ($owner?->wallet_balance ?? 0), 4);
         $totalAiBalance = round($freeBalance + $paidBalance, 4);
 
         $usageLogs = AiUsageLog::where('tenant_id', $business->id)

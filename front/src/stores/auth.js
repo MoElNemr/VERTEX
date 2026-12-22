@@ -24,6 +24,7 @@ export const useAuthStore = defineStore('auth', {
     currentBusiness: null,
     hasAi: false,
     subscriptionState: { is_active: true, is_read_only: false },
+    wallet: { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' },
     messageQuota: null,
     googleAuthEnabled: false,
     bootstrapped: false,
@@ -70,6 +71,7 @@ export const useAuthStore = defineStore('auth', {
       this.currentBusiness = payload.currentBusiness || null;
       this.hasAi = Boolean(payload.has_ai);
       this.subscriptionState = payload.subscription_state || { is_active: true, is_read_only: false };
+      this.wallet = payload.wallet || { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' };
       this.messageQuota = payload.message_quota || null;
       this.googleAuthEnabled = Boolean(payload.google_auth_enabled);
 
@@ -117,6 +119,7 @@ export const useAuthStore = defineStore('auth', {
       this.businesses = [];
       this.currentBusiness = null;
       this.messageQuota = null;
+      this.wallet = { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' };
       this.subscriptionState = { is_active: true, is_read_only: false };
       disconnectEcho();
       await clearSessionStorage();

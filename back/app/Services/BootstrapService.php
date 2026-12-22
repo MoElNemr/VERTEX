@@ -71,6 +71,12 @@ class BootstrapService
 
         $isSuperAdmin = $isOwner && (bool) $actor->is_super_admin;
 
+        $walletOwner = $subscriptionOwner
+            ? User::whereKey($subscriptionOwner->id)->first(['id', 'wallet_balance', 'free_ai_balance'])
+            : null;
+        $walletBalance = round((float) ($walletOwner?->wallet_balance ?? 0), 4);
+        $freeAiBalance = round((float) ($walletOwner?->free_ai_balance ?? 0), 4);
+
         return [
             'auth' => [
                 'user' => $actor,
@@ -89,6 +95,12 @@ class BootstrapService
             'subscription_state' => [
                 'is_active' => $isSubActive,
                 'is_read_only' => ! $isSubActive,
+            ],
+            'wallet' => [
+                'balance' => $walletBalance,
+                'free_ai_balance' => $freeAiBalance,
+                'total_ai_available' => round($walletBalance + $freeAiBalance, 4),
+                'currency' => 'EGP',
             ],
             'message_quota' => $this->quotaService->getQuotaSummary($subscriptionOwner),
             'google_auth_enabled' => $this->googleAuthService->isEnabled(),

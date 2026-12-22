@@ -44,6 +44,7 @@ class UserFactory extends Factory
                 $plan = Plan::first() ?? Plan::create([
                     'name' => 'Standard Unlimited',
                     'type' => 'standard',
+                    'included_ai_credit_egp' => 50.00,
                     'price_monthly' => 29.00,
                     'price_yearly' => 290.00,
                     'is_active' => true,
@@ -68,6 +69,7 @@ class UserFactory extends Factory
     {
         return $this->afterCreating(function (User $user) {
             $user->subscriptions()->delete();
+            $user->update(['wallet_balance' => 0, 'free_ai_balance' => 0]);
         });
     }
 

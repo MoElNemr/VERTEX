@@ -137,7 +137,7 @@
             v-for="tab in tabs"
             :key="tab.id"
             type="button"
-            @click="activeTab = tab.id"
+            @click="activeTab = tab.id; if (tab.id === 'topups') fetchTopupRequests();"
             :aria-pressed="activeTab === tab.id"
             class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition shrink-0 border cursor-pointer"
             :class="activeTab === tab.id
@@ -1095,6 +1095,42 @@
               </div>
             </form>
           </BaseCard>
+
+          <!-- MANUAL GATEWAYS (INSTAPAY & VODAFONE CASH) -->
+          <BaseCard class="space-y-5 text-start">
+            <div class="flex items-center gap-3 pb-4 border-b border-[var(--border-subtle)]">
+              <div class="w-11 h-11 rounded-xl bg-purple-50 border border-purple-200 text-purple-600 dark:bg-purple-500/20 dark:border-purple-500/30 dark:text-purple-300 flex items-center justify-center shrink-0">
+                <CreditCard class="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">بوابات الشحن اليدوي (InstaPay &amp; Vodafone Cash)</h2>
+                <p class="text-sm text-[var(--text-secondary)] mt-0.5">البيانات المعروضة لأصحاب المتاجر عند شحن المحفظة ورفع إيصال التحويل</p>
+              </div>
+            </div>
+
+            <form @submit.prevent="submitManualGatewaysForm" class="space-y-4">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <InputLabel for="gw-instapay-address" value="عنوان InstaPay" class="mb-1.5" />
+                  <TextInput id="gw-instapay-address" v-model="manualGatewaysForm.instapay_address" type="text" class="font-mono" dir="ltr" placeholder="vertex@instapay" />
+                </div>
+                <div>
+                  <InputLabel for="gw-instapay-name" value="اسم المستلم (InstaPay)" class="mb-1.5" />
+                  <TextInput id="gw-instapay-name" v-model="manualGatewaysForm.instapay_name" type="text" placeholder="VERTEX Cloud" />
+                </div>
+                <div>
+                  <InputLabel for="gw-vodafone" value="رقم فودافون كاش" class="mb-1.5" />
+                  <TextInput id="gw-vodafone" v-model="manualGatewaysForm.vodafone_cash_number" type="text" class="font-mono" dir="ltr" placeholder="01000000000" />
+                </div>
+              </div>
+
+              <div class="pt-1 flex justify-end">
+                <BaseButton type="submit" :loading="savingApp === 'manual_gateways'" class="w-full sm:w-auto">
+                  {{ savingApp === 'manual_gateways' ? 'جاري الحفظ...' : 'حفظ بيانات InstaPay و Vodafone Cash' }}
+                </BaseButton>
+              </div>
+            </form>
+          </BaseCard>
         </div>
 
         <!-- 6. TAB: BUSINESSES (Mobile Cards + Desktop Compact Table) -->
@@ -1160,8 +1196,8 @@
                 </div>
 
                 <div class="flex items-center justify-between gap-2 text-xs font-mono bg-[var(--bg-surface)] px-3 py-2 rounded-lg border border-[var(--border-subtle)]" dir="ltr">
-                  <span class="text-purple-700 dark:text-purple-300">Free: {{ Number(b.free_ai_balance || 0).toFixed(2) }}</span>
-                  <span class="text-indigo-700 dark:text-indigo-300">Paid: {{ Number(b.paid_ai_balance || 0).toFixed(2) }} EGP</span>
+                  <span class="text-purple-700 dark:text-purple-300">Free: {{ Number(b.user?.free_ai_balance || 0).toFixed(2) }}</span>
+                  <span class="text-indigo-700 dark:text-indigo-300">Wallet: {{ Number(b.user?.wallet_balance || 0).toFixed(2) }} EGP</span>
                 </div>
 
                 <div class="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
@@ -1231,8 +1267,8 @@
                     <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.contacts_count || 0 }}</td>
                     <td class="py-3.5 px-3 text-center font-mono font-bold text-[var(--text-primary)]">{{ b.conversations_count || 0 }}</td>
                     <td class="py-3.5 px-3 text-center font-mono text-xs" dir="ltr">
-                      <div class="text-purple-700 dark:text-purple-300 font-semibold">F: {{ Number(b.free_ai_balance || 0).toFixed(2) }}</div>
-                      <div class="text-indigo-700 dark:text-indigo-300 font-semibold">P: {{ Number(b.paid_ai_balance || 0).toFixed(2) }}</div>
+                      <div class="text-purple-700 dark:text-purple-300 font-semibold">F: {{ Number(b.user?.free_ai_balance || 0).toFixed(2) }}</div>
+                      <div class="text-indigo-700 dark:text-indigo-300 font-semibold">W: {{ Number(b.user?.wallet_balance || 0).toFixed(2) }}</div>
                     </td>
                     <td class="py-3.5 px-3 text-center font-mono text-xs text-[var(--text-secondary)]">
                       {{ b.created_at ? new Date(b.created_at).toLocaleDateString('ar-EG') : '—' }}
@@ -1346,7 +1382,15 @@
                   <span v-else class="text-[var(--text-muted)]">بدون اشتراك</span>
                 </div>
 
+                <div class="flex items-center justify-between gap-2 text-xs font-mono bg-[var(--bg-surface)] px-3 py-2 rounded-lg border border-[var(--border-subtle)]" dir="ltr">
+                  <span class="text-indigo-700 dark:text-indigo-300">Wallet: {{ Number(u.wallet_balance || 0).toFixed(2) }}</span>
+                  <span class="text-purple-700 dark:text-purple-300">Free AI: {{ Number(u.free_ai_balance || 0).toFixed(2) }}</span>
+                </div>
+
                 <div class="flex items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                  <BaseButton class="flex-1" variant="soft" size="sm" @click="openUserWalletModal(u)">
+                    <span>المحفظة</span>
+                  </BaseButton>
                   <BaseButton class="flex-1" variant="secondary" size="sm" @click="openAssignPlanModal(u)">
                     <CreditCard class="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" aria-hidden="true" />
                     <span>تعيين باقة</span>
@@ -1409,6 +1453,9 @@
                     </td>
                     <td class="py-3.5 px-3 text-end">
                       <div class="flex items-center justify-end gap-2">
+                        <BaseButton size="sm" variant="soft" @click="openUserWalletModal(u)" title="تعديل محفظة المالك">
+                          <span>{{ Number(u.wallet_balance || 0).toFixed(0) }} ج.م</span>
+                        </BaseButton>
                         <button
                           type="button"
                           @click="openAssignPlanModal(u)"
@@ -1635,6 +1682,70 @@
               </table>
             </div>
           </template>
+        </BaseCard>
+
+        <!-- 9.5. TAB: MANUAL TOP-UP REQUESTS -->
+        <BaseCard v-else-if="activeTab === 'topups'" class="space-y-4 text-start">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">طلبات شحن المحفظة (InstaPay &amp; Vodafone Cash)</h2>
+              <p class="text-sm text-[var(--text-secondary)] mt-0.5">راجع إيصالات التحويل واعتمد لإضافة الرصيد ذرياً أو ارفض مع سبب</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                v-for="st in [{ k: '', l: 'الكل' }, { k: 'pending', l: 'قيد المراجعة' }, { k: 'approved', l: 'مقبول' }, { k: 'rejected', l: 'مرفوض' }]"
+                :key="'topup-f-' + st.k"
+                type="button"
+                @click="topupFilterStatus = st.k; fetchTopupRequests()"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer"
+                :class="topupFilterStatus === st.k ? 'bg-purple-600 text-white border-purple-600' : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'"
+              >
+                {{ st.l }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="topupRequestsList.length === 0" class="py-10 text-center text-sm text-[var(--text-secondary)]">
+            لا توجد طلبات شحن مطابقة.
+          </div>
+
+          <div v-else class="overflow-x-auto">
+            <table class="w-full text-xs sm:text-sm text-start">
+              <thead class="text-[var(--text-secondary)] border-b border-[var(--border-subtle)] text-xs">
+                <tr>
+                  <th class="py-3 px-2 text-start">المالك</th>
+                  <th class="py-3 px-2 text-center">البوابة</th>
+                  <th class="py-3 px-2 text-center">المبلغ</th>
+                  <th class="py-3 px-2 text-start">المرجع</th>
+                  <th class="py-3 px-2 text-center">الحالة</th>
+                  <th class="py-3 px-2 text-end">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border-subtle)]">
+                <tr v-for="req in topupRequestsList" :key="'tr-' + req.id" class="hover:bg-[var(--bg-elevated)]/60">
+                  <td class="py-3 px-2">
+                    <div class="font-semibold text-[var(--text-primary)]">{{ req.user?.name || 'غير معروف' }}</div>
+                    <div class="text-xs font-mono text-[var(--text-muted)]" dir="ltr">{{ req.user?.email }}</div>
+                  </td>
+                  <td class="py-3 px-2 text-center font-semibold">{{ req.method === 'instapay' ? 'InstaPay' : 'Vodafone Cash' }}</td>
+                  <td class="py-3 px-2 text-center font-mono font-bold" dir="ltr">{{ Number(req.amount_egp || 0).toFixed(2) }} EGP</td>
+                  <td class="py-3 px-2 font-mono text-xs" dir="ltr">{{ req.sender_reference }}</td>
+                  <td class="py-3 px-2 text-center">
+                    <BaseBadge :tone="req.status === 'approved' ? 'success' : req.status === 'rejected' ? 'danger' : 'warning'">
+                      {{ req.status === 'approved' ? 'مقبول' : req.status === 'rejected' ? 'مرفوض' : 'قيد المراجعة' }}
+                    </BaseBadge>
+                  </td>
+                  <td class="py-3 px-2 text-end">
+                    <div class="flex items-center justify-end gap-2">
+                      <BaseButton size="sm" variant="secondary" @click="openTopupReviewModal(req)">
+                        <span>{{ req.status === 'pending' ? 'مراجعة / إيصال' : 'عرض الإيصال' }}</span>
+                      </BaseButton>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </BaseCard>
 
         <!-- 10. TAB: WHATSAPP LIVE SESSIONS -->
@@ -2006,12 +2117,12 @@
         <form id="admin-ai-wallet-form" @submit.prevent="submitWalletForm" class="space-y-4">
           <div v-if="walletTargetBusiness" class="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono" dir="ltr">
             <div>
-              <span class="text-[var(--text-secondary)] block">Free Balance</span>
-              <span class="text-base font-bold text-purple-700 dark:text-purple-300">{{ Number(walletTargetBusiness.free_ai_balance || 0).toFixed(4) }} EGP</span>
+              <span class="text-[var(--text-secondary)] block">Free AI Balance</span>
+              <span class="text-base font-bold text-purple-700 dark:text-purple-300">{{ Number(walletTargetBusiness.user?.free_ai_balance || 0).toFixed(4) }} EGP</span>
             </div>
             <div>
-              <span class="text-[var(--text-secondary)] block">Paid Balance</span>
-              <span class="text-base font-bold text-indigo-700 dark:text-indigo-300">{{ Number(walletTargetBusiness.paid_ai_balance || 0).toFixed(4) }} EGP</span>
+              <span class="text-[var(--text-secondary)] block">Owner Wallet</span>
+              <span class="text-base font-bold text-indigo-700 dark:text-indigo-300">{{ Number(walletTargetBusiness.user?.wallet_balance || 0).toFixed(4) }} EGP</span>
             </div>
           </div>
 
@@ -2044,6 +2155,106 @@
             <BaseButton type="submit" form="admin-ai-wallet-form" :loading="savingModal">
               {{ savingModal ? 'جاري التحديث...' : 'تحديث الرصيد' }}
             </BaseButton>
+          </div>
+        </template>
+      </BaseModal>
+
+      <!-- Top-Up Request Review & Receipt Modal -->
+      <BaseModal
+        :show="topupReviewModalOpen"
+        max-width="lg"
+        :title="activeTopupRequest ? `مراجعة طلب شحن #${activeTopupRequest.id}` : 'مراجعة طلب شحن'"
+        @close="closeTopupReviewModal"
+      >
+        <div v-if="activeTopupRequest" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs">
+            <div><span class="text-[var(--text-secondary)]">المالك:</span> <strong>{{ activeTopupRequest.user?.name }}</strong></div>
+            <div><span class="text-[var(--text-secondary)]">البوابة:</span> <strong>{{ activeTopupRequest.method === 'instapay' ? 'InstaPay' : 'Vodafone Cash' }}</strong></div>
+            <div><span class="text-[var(--text-secondary)]">المبلغ:</span> <strong class="font-mono" dir="ltr">{{ Number(activeTopupRequest.amount_egp || 0).toFixed(2) }} EGP</strong></div>
+            <div><span class="text-[var(--text-secondary)]">المرجع:</span> <strong class="font-mono" dir="ltr">{{ activeTopupRequest.sender_reference }}</strong></div>
+          </div>
+
+          <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 flex items-center justify-center min-h-[180px]">
+            <img v-if="topupReceiptUrl" :src="topupReceiptUrl" alt="إيصال التحويل" class="max-h-80 rounded-lg object-contain" />
+            <span v-else class="text-xs text-[var(--text-secondary)]">{{ loadingReceipt ? 'جاري تحميل صورة الإيصال...' : 'تعذر عرض الإيصال.' }}</span>
+          </div>
+
+          <div v-if="activeTopupRequest.status === 'pending'">
+            <InputLabel for="topup-admin-notes" value="ملاحظات الإدارة (اختياري)" class="mb-1.5" />
+            <textarea
+              id="topup-admin-notes"
+              v-model="topupAdminNotes"
+              rows="2"
+              class="w-full px-3 py-2 rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] text-sm text-[var(--text-primary)]"
+              placeholder="ملاحظة للمالك عند القبول أو سبب الرفض..."
+            ></textarea>
+          </div>
+          <div v-else-if="activeTopupRequest.admin_notes" class="p-3 rounded-xl bg-[var(--bg-elevated)] text-xs text-[var(--text-secondary)]">
+            ملاحظات الإدارة: {{ activeTopupRequest.admin_notes }}
+          </div>
+        </div>
+
+        <template #footer>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <BaseButton variant="secondary" @click="closeTopupReviewModal">إغلاق</BaseButton>
+            <template v-if="activeTopupRequest?.status === 'pending'">
+              <BaseButton variant="danger" :loading="reviewingTopup" @click="rejectTopupRequest">رفض الطلب</BaseButton>
+              <BaseButton :loading="reviewingTopup" @click="approveTopupRequest">اعتماد وإضافة للمحفظة</BaseButton>
+            </template>
+          </div>
+        </template>
+      </BaseModal>
+
+      <!-- Direct Owner Wallet Adjust Modal -->
+      <BaseModal
+        :show="userWalletModalOpen"
+        :title="walletTargetUser ? `محفظة المالك: ${walletTargetUser.name}` : 'تعديل محفظة المالك'"
+        @close="userWalletModalOpen = false"
+      >
+        <form id="admin-user-wallet-form" @submit.prevent="submitUserWalletForm" class="space-y-4">
+          <div v-if="walletTargetUser" class="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs font-mono" dir="ltr">
+            <div>
+              <span class="text-[var(--text-secondary)] block">Wallet Balance</span>
+              <span class="text-base font-bold text-indigo-700 dark:text-indigo-300">{{ Number(walletTargetUser.wallet_balance || 0).toFixed(4) }} EGP</span>
+            </div>
+            <div>
+              <span class="text-[var(--text-secondary)] block">Free AI Credit</span>
+              <span class="text-base font-bold text-purple-700 dark:text-purple-300">{{ Number(walletTargetUser.free_ai_balance || 0).toFixed(4) }} EGP</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <InputLabel for="uw-type" value="نوع الرصيد" class="mb-1.5" />
+              <BaseSelect id="uw-type" v-model="userWalletForm.balance_type">
+                <option value="wallet">المحفظة الأساسية (Wallet)</option>
+                <option value="free_ai">رصيد AI المجاني (Free AI)</option>
+              </BaseSelect>
+            </div>
+            <div>
+              <InputLabel for="uw-op" value="العملية" class="mb-1.5" />
+              <BaseSelect id="uw-op" v-model="userWalletForm.operation">
+                <option value="credit">إضافة رصيد (+)</option>
+                <option value="debit">خصم رصيد (-)</option>
+                <option value="set">تعيين قيمة (=)</option>
+              </BaseSelect>
+            </div>
+          </div>
+
+          <div>
+            <InputLabel for="uw-amount" value="المبلغ (ج.م)" class="mb-1.5" />
+            <TextInput id="uw-amount" v-model="userWalletForm.amount" type="number" step="0.01" min="0" class="font-mono" dir="ltr" required />
+          </div>
+          <div>
+            <InputLabel for="uw-desc" value="الوصف / السبب" class="mb-1.5" />
+            <TextInput id="uw-desc" v-model="userWalletForm.description" type="text" placeholder="تعديل إداري للرصيد" />
+          </div>
+        </form>
+
+        <template #footer>
+          <div class="flex items-center justify-end gap-3">
+            <BaseButton variant="secondary" @click="userWalletModalOpen = false">إلغاء</BaseButton>
+            <BaseButton type="submit" form="admin-user-wallet-form" :loading="savingModal">تنفيذ التعديل</BaseButton>
           </div>
         </template>
       </BaseModal>
@@ -2288,9 +2499,34 @@ const tabs = computed(() => [
   { id: 'businesses', label: 'المتاجر', icon: Store, badge: businesses.value.total || 0 },
   { id: 'users', label: 'المستخدمون', icon: Users, badge: users.value.total || 0 },
   { id: 'plans', label: 'باقات التسعير', icon: CreditCard, badge: plans.value.length },
+  { id: 'topups', label: 'طلبات الشحن', icon: Clock, badge: pendingTopupRequestsCount.value },
   { id: 'transactions', label: 'المعاملات المالية', icon: Clock, badge: paymentTransactions.value.length },
   { id: 'sessions', label: 'جلسات واتساب', icon: Radio, badge: liveSessionsList.value.length },
 ]);
+
+const manualGatewaysForm = reactive({
+  instapay_address: '',
+  instapay_name: '',
+  vodafone_cash_number: '',
+});
+const pendingTopupRequestsCount = ref(0);
+const topupRequestsList = ref([]);
+const topupFilterStatus = ref('');
+const topupReviewModalOpen = ref(false);
+const activeTopupRequest = ref(null);
+const topupReceiptUrl = ref('');
+const loadingReceipt = ref(false);
+const topupAdminNotes = ref('');
+const reviewingTopup = ref(false);
+
+const userWalletModalOpen = ref(false);
+const walletTargetUser = ref(null);
+const userWalletForm = reactive({
+  balance_type: 'wallet',
+  operation: 'credit',
+  amount: 100,
+  description: 'تعديل إداري للرصيد',
+});
 
 const metaConfigured = computed(() => Boolean(metaForm.app_id && (metaForm.app_secret || appSettings.value.meta?.has_app_secret)));
 const tiktokConfigured = computed(() => Boolean(tiktokForm.client_key && (tiktokForm.client_secret || appSettings.value.tiktok?.has_client_secret)));
@@ -2330,6 +2566,10 @@ const hydrateAppForms = (settings) => {
   fawryForm.security_key = '';
   fawryForm.merchant_wallet = settings.fawry?.merchant_wallet || '';
   fawryForm.mode = settings.fawry?.mode || 'sandbox';
+
+  manualGatewaysForm.instapay_address = settings.manual_gateways?.instapay_address || '';
+  manualGatewaysForm.instapay_name = settings.manual_gateways?.instapay_name || '';
+  manualGatewaysForm.vodafone_cash_number = settings.manual_gateways?.vodafone_cash_number || '';
 };
 
 const fetchOverview = async (overrides = {}) => {
@@ -2355,6 +2595,9 @@ const fetchOverview = async (overrides = {}) => {
     if (payload.allUsersSimple) allUsersSimple.value = payload.allUsersSimple;
     if (payload.paymentTransactions) paymentTransactions.value = payload.paymentTransactions;
     if (payload.appSettings) hydrateAppForms(payload.appSettings);
+    if (payload.pendingTopupRequestsCount !== undefined) {
+      pendingTopupRequestsCount.value = Number(payload.pendingTopupRequestsCount || 0);
+    }
     if (payload.aiPricing) {
       aiPricingForm.usd_to_egp_rate = payload.aiPricing.usd_to_egp_rate ?? 54;
       aiPricingForm.ai_markup_percentage = payload.aiPricing.ai_markup_percentage ?? 15;
@@ -2568,6 +2811,119 @@ const submitFawryForm = async () => {
     showToast(err.response?.data?.message || 'فشل حفظ إعدادات فوري.', 'error');
   } finally {
     savingApp.value = '';
+  }
+};
+
+const submitManualGatewaysForm = async () => {
+  savingApp.value = 'manual_gateways';
+  try {
+    const { data } = await api.post('/admin/settings/payment-gateways', manualGatewaysForm);
+    showToast(data.message || 'تم حفظ بيانات InstaPay و Vodafone Cash بنجاح.', 'success');
+    await fetchOverview();
+  } catch (err) {
+    showToast(err.response?.data?.message || 'فشل حفظ بيانات بوابات الشحن اليدوي.', 'error');
+  } finally {
+    savingApp.value = '';
+  }
+};
+
+const fetchTopupRequests = async () => {
+  try {
+    const { data } = await api.get('/admin/topup-requests', {
+      params: topupFilterStatus.value ? { status: topupFilterStatus.value } : {},
+    });
+    topupRequestsList.value = data?.data?.topupRequests || [];
+    pendingTopupRequestsCount.value = Number(data?.data?.pendingCount ?? pendingTopupRequestsCount.value);
+  } catch {
+    showToast('تعذر تحميل طلبات الشحن.', 'error');
+  }
+};
+
+const openTopupReviewModal = async (req) => {
+  activeTopupRequest.value = req;
+  topupAdminNotes.value = req.admin_notes || '';
+  topupReceiptUrl.value = '';
+  topupReviewModalOpen.value = true;
+  loadingReceipt.value = true;
+  try {
+    const { data } = await api.get(`/admin/topup-requests/${req.id}/receipt`, { responseType: 'blob' });
+    topupReceiptUrl.value = URL.createObjectURL(data);
+  } catch {
+    topupReceiptUrl.value = '';
+  } finally {
+    loadingReceipt.value = false;
+  }
+};
+
+const closeTopupReviewModal = () => {
+  if (topupReceiptUrl.value) {
+    URL.revokeObjectURL(topupReceiptUrl.value);
+    topupReceiptUrl.value = '';
+  }
+  topupReviewModalOpen.value = false;
+  activeTopupRequest.value = null;
+};
+
+const approveTopupRequest = async () => {
+  if (!activeTopupRequest.value) return;
+  reviewingTopup.value = true;
+  try {
+    const { data } = await api.post(`/admin/topup-requests/${activeTopupRequest.value.id}/approve`, {
+      admin_notes: topupAdminNotes.value,
+    });
+    showToast(data.message || 'تم اعتماد طلب الشحن بنجاح.', 'success');
+    closeTopupReviewModal();
+    await Promise.all([fetchTopupRequests(), fetchOverview()]);
+  } catch (err) {
+    showToast(err.response?.data?.message || 'تعذر اعتماد الطلب.', 'error');
+  } finally {
+    reviewingTopup.value = false;
+  }
+};
+
+const rejectTopupRequest = async () => {
+  if (!activeTopupRequest.value) return;
+  reviewingTopup.value = true;
+  try {
+    const { data } = await api.post(`/admin/topup-requests/${activeTopupRequest.value.id}/reject`, {
+      admin_notes: topupAdminNotes.value,
+    });
+    showToast(data.message || 'تم رفض طلب الشحن.', 'success');
+    closeTopupReviewModal();
+    await fetchTopupRequests();
+  } catch (err) {
+    showToast(err.response?.data?.message || 'تعذر رفض الطلب.', 'error');
+  } finally {
+    reviewingTopup.value = false;
+  }
+};
+
+const openUserWalletModal = (user) => {
+  walletTargetUser.value = user;
+  userWalletForm.balance_type = 'wallet';
+  userWalletForm.operation = 'credit';
+  userWalletForm.amount = 100;
+  userWalletForm.description = 'تعديل إداري للرصيد';
+  userWalletModalOpen.value = true;
+};
+
+const submitUserWalletForm = async () => {
+  if (!walletTargetUser.value) return;
+  savingModal.value = true;
+  try {
+    const { data } = await api.post(`/admin/users/${walletTargetUser.value.id}/wallet-adjust`, {
+      balance_type: userWalletForm.balance_type,
+      operation: userWalletForm.operation,
+      amount: Number(userWalletForm.amount),
+      description: userWalletForm.description,
+    });
+    showToast(data.message || 'تم تحديث المحفظة بنجاح.', 'success');
+    userWalletModalOpen.value = false;
+    await fetchOverview();
+  } catch (err) {
+    showToast(err.response?.data?.message || 'تعذر تحديث المحفظة.', 'error');
+  } finally {
+    savingModal.value = false;
   }
 };
 
