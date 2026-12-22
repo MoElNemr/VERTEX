@@ -426,6 +426,7 @@ class AutoReplyService
                 'status' => 'pending',
                 'notes' => $orderData['notes'],
                 'source_platform' => $conversation->platform,
+                'assigned_to' => $conversation->assigned_to,
             ]);
 
             $shouldBroadcastConversationUpdate = true;

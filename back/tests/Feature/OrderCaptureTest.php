@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\Plan;
+use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\AiService;
 use App\Services\AutoReplyService;
@@ -166,7 +167,27 @@ class OrderCaptureTest extends TestCase
         Queue::fake([SendOutboundMessageJob::class]);
         Event::fake([ConversationUpdated::class]);
 
-        [, $business] = $this->createMerchantWithBusiness('AI Store');
+        [$user, $business] = $this->createMerchantWithBusiness('AI Store');
+        // Ensure team member ID does not collide with users.id (only 1 user exists)
+        TeamMember::create([
+            'user_id' => $user->id,
+            'name' => 'Filler Agent',
+            'email' => 'filler.order@example.com',
+            'password' => 'password123',
+            'role' => 'agent',
+            'is_active' => true,
+        ]);
+        $agent = TeamMember::create([
+            'user_id' => $user->id,
+            'name' => 'سارة مبيعات',
+            'email' => 'sara.order@example.com',
+            'password' => 'password123',
+            'role' => 'agent',
+            'is_active' => true,
+        ]);
+        $agent->businesses()->attach($business->id, ['role' => 'agent']);
+        $this->assertFalse(User::where('id', $agent->id)->exists());
+
         $contact = Contact::create([
             'business_id' => $business->id,
             'platform' => 'whatsapp',
@@ -180,6 +201,7 @@ class OrderCaptureTest extends TestCase
             'platform' => 'whatsapp',
             'status' => 'open',
             'ai_enabled' => true,
+            'assigned_to' => $agent->id,
         ]);
 
         $rawAiReply = 'تمام يا فندم، تم تسجيل طلبك وهنتواصل معاك للتأكيد! <order_json>{"customer_name":"أحمد محمد","customer_phone":"01099998888","governorate":"الجيزة","address":"الدقي","items":[{"name":"هودي أسود","quantity":2,"price":450}],"total_amount":900,"currency":"EGP","notes":"مقاس L"}</order_json>';
@@ -205,11 +227,28 @@ class OrderCaptureTest extends TestCase
             'total_amount' => 900.00,
             'status' => 'pending',
             'source_platform' => 'whatsapp',
+            'assigned_to' => $agent->id,
         ]);
 
         Event::assertDispatched(ConversationUpdated::class, function (ConversationUpdated $event) use ($conversation): bool {
             return $event->conversation->id === $conversation->id;
         });
+
+        // Manual order creation via API with conversation_id should inherit assigned_to
+        Sanctum::actingAs($user);
+        $this->withHeader('X-Business-Id', $business->id)
+            ->postJson('/api/v1/orders', [
+                'conversation_id' => $conversation->id,
+                'customer_name' => 'محمود سعيد',
+                'customer_phone' => '01055556666',
+                'items' => [
+                    ['name' => 'قميص أبيض', 'quantity' => 1, 'price' => 300],
+                ],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.order.assigned_to', $agent->id)
+            ->assertJsonPath('data.order.assigned_agent.id', $agent->id)
+            ->assertJsonPath('data.order.assigned_agent.name', 'سارة مبيعات');
     }
 
     public function test_malformed_order_json_does_not_throw_and_is_stripped(): void

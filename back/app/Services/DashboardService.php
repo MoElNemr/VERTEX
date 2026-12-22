@@ -8,7 +8,6 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Order;
 use App\Models\TeamMember;
-use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -196,13 +195,13 @@ class DashboardService
                 ->orderByDesc('revenue')
                 ->get();
 
-            $memberUsers = User::whereIn('id', $revenueByMemberRows->pluck('assigned_to')->all())
+            $teamMembers = TeamMember::whereIn('id', $revenueByMemberRows->pluck('assigned_to')->all())
                 ->pluck('name', 'id');
 
             $revenueByTeamMember = $revenueByMemberRows
                 ->map(fn ($row): array => [
-                    'user_id' => (int) $row->assigned_to,
-                    'name' => (string) ($memberUsers[$row->assigned_to] ?? 'غير معروف'),
+                    'team_member_id' => (int) $row->assigned_to,
+                    'name' => (string) ($teamMembers[$row->assigned_to] ?? 'غير معروف'),
                     'orders_count' => (int) $row->orders_count,
                     'revenue' => round((float) $row->revenue, 2),
                 ])

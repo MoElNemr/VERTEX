@@ -63,6 +63,6 @@ class Order extends Model
 
     public function assignedAgent(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_to');
+        return $this->belongsTo(TeamMember::class, 'assigned_to');
     }
 }

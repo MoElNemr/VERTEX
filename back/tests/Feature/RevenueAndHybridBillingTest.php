@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\DashboardService;
 use App\Services\FawryService;
@@ -33,10 +34,35 @@ class RevenueAndHybridBillingTest extends TestCase
     {
         $owner = User::factory()->create();
         $otherOwner = User::factory()->create();
-        $agent = User::factory()->create(['name' => 'أحمد مبيعات']);
-
         $business = Business::create(['user_id' => $owner->id, 'name' => 'متجر النخبة']);
         $otherBusiness = Business::create(['user_id' => $otherOwner->id, 'name' => 'متجر آخر']);
+
+        // Create two filler team members so $agent->id does not exist in users table
+        TeamMember::create([
+            'user_id' => $owner->id,
+            'name' => 'موظف 1',
+            'email' => 'filler1@example.com',
+            'password' => 'password123',
+            'role' => 'agent',
+            'is_active' => true,
+        ]);
+        TeamMember::create([
+            'user_id' => $owner->id,
+            'name' => 'موظف 2',
+            'email' => 'filler2@example.com',
+            'password' => 'password123',
+            'role' => 'agent',
+            'is_active' => true,
+        ]);
+        $agent = TeamMember::create([
+            'user_id' => $owner->id,
+            'name' => 'أحمد مبيعات',
+            'email' => 'ahmed.sales@example.com',
+            'password' => 'password123',
+            'role' => 'agent',
+            'is_active' => true,
+        ]);
+        $agent->businesses()->attach($business->id, ['role' => 'agent']);
 
         $contactWa = Contact::create([
             'business_id' => $business->id,
@@ -116,6 +142,7 @@ class RevenueAndHybridBillingTest extends TestCase
         $this->assertEquals(200.0, $revenue['by_platform']['facebook']['revenue']);
         $this->assertEquals(0.0, $revenue['by_platform']['instagram']['revenue']);
         $this->assertCount(1, $revenue['by_team_member']);
+        $this->assertSame($agent->id, $revenue['by_team_member'][0]['team_member_id']);
         $this->assertSame('أحمد مبيعات', $revenue['by_team_member'][0]['name']);
         $this->assertEquals(500.0, $revenue['by_team_member'][0]['revenue']);
         $this->assertSame(2, $revenue['by_team_member'][0]['orders_count']);

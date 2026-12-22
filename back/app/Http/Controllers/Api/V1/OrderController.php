@@ -91,6 +91,11 @@ class OrderController extends Controller
             'status' => ['nullable', Rule::in(Order::STATUSES)],
             'notes' => ['nullable', 'string', 'max:3000'],
             'source_platform' => ['nullable', 'string', 'max:50'],
+            'assigned_to' => [
+                'nullable',
+                'integer',
+                Rule::exists('business_team_member', 'team_member_id')->where('business_id', $business->id),
+            ],
         ], [
             'customer_name.required' => 'اسم العميل مطلوب.',
             'items.required' => 'يجب إضافة منتج واحد على الأقل.',
@@ -100,6 +105,7 @@ class OrderController extends Controller
             $conv = Conversation::where('business_id', $business->id)->findOrFail($validated['conversation_id']);
             $validated['source_platform'] = $validated['source_platform'] ?? $conv->platform;
             $validated['contact_id'] = $validated['contact_id'] ?? $conv->contact_id;
+            $validated['assigned_to'] = $validated['assigned_to'] ?? $conv->assigned_to;
         }
 
         $items = $this->normalizeItems($validated['items']);
@@ -121,6 +127,7 @@ class OrderController extends Controller
             'status' => $validated['status'] ?? 'pending',
             'notes' => $validated['notes'] ?? null,
             'source_platform' => $validated['source_platform'] ?? null,
+            'assigned_to' => $validated['assigned_to'] ?? null,
         ]);
 
         if ($order->status === 'confirmed' && ! empty($business->order_webhook_url)) {
@@ -130,7 +137,7 @@ class OrderController extends Controller
         $this->broadcastConversationIfLinked($order);
 
         return response()->json([
-            'data' => ['order' => $order->load(['contact:id,name,phone,platform', 'conversation:id,platform,status'])],
+            'data' => ['order' => $order->load(['contact:id,name,phone,platform', 'conversation:id,platform,status', 'assignedAgent:id,name'])],
             'message' => 'تم إنشاء الطلب بنجاح.',
         ], 201);
     }
