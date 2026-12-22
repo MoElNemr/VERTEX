@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\AddonPack;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
 use App\Services\FawryService;
@@ -24,6 +25,7 @@ class SubscriptionController extends Controller
 
         $activeSubscription = $user->activeSubscription()->with('plan')->first();
         $plans = Plan::where('is_active', true)->orderBy('price_monthly')->get();
+        $addonPacks = AddonPack::where('is_active', true)->orderBy('type')->orderBy('price')->get();
         $recentTransactions = PaymentTransaction::where('user_id', $user->id)
             ->with('plan:id,name')
             ->latest()
@@ -36,12 +38,111 @@ class SubscriptionController extends Controller
             'data' => [
                 'activeSubscription' => $activeSubscription,
                 'plans' => $plans,
+                'addonPacks' => $addonPacks,
                 'recentTransactions' => $recentTransactions,
                 'fawryConfig' => [
                     'merchant_code' => $config['merchant_code'],
                     'mode' => $config['mode'],
                 ],
             ],
+        ]);
+    }
+
+    /**
+     * List active top-up / add-on packs.
+     */
+    public function addonPacks(): JsonResponse
+    {
+        $addonPacks = AddonPack::where('is_active', true)
+            ->orderBy('type')
+            ->orderBy('price')
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'addonPacks' => $addonPacks,
+            ],
+        ]);
+    }
+
+    /**
+     * Initiate Fawry checkout for a top-up / add-on pack.
+     */
+    public function addonCheckout(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'addon_pack_id' => ['required', 'integer', 'exists:addon_packs,id'],
+        ]);
+
+        $user = $request->user();
+        $activeSubscription = $user->activeSubscription()->first();
+
+        if (! $activeSubscription) {
+            return response()->json([
+                'message' => 'يجب أن يكون لديك اشتراك نشط قبل شراء الإضافات الفورية.',
+            ], 422);
+        }
+
+        $pack = AddonPack::findOrFail((int) $validated['addon_pack_id']);
+
+        if (! $pack->is_active) {
+            return response()->json([
+                'message' => 'هذه الإضافة غير متاحة للشراء حالياً.',
+            ], 422);
+        }
+
+        try {
+            $chargeData = $this->fawryService->createAddonCharge($user, $pack);
+
+            return response()->json([
+                'data' => [
+                    'charge' => $chargeData,
+                ],
+                'message' => 'تم إنشاء مرجع الدفع للإضافة بنجاح.',
+            ]);
+        } catch (\Throwable) {
+            return response()->json([
+                'message' => 'تعذر الاتصال ببوابة الدفع فوري. يرجى المحاولة مرة أخرى.',
+            ], 502);
+        }
+    }
+
+    /**
+     * Poll payment transaction status scoped strictly to the authenticated user.
+     */
+    public function transactionStatus(Request $request, string $reference): JsonResponse
+    {
+        $user = $request->user();
+
+        $transaction = PaymentTransaction::where('user_id', $user->id)
+            ->where(function ($query) use ($reference): void {
+                $query->where('reference_number', $reference)
+                    ->orWhere('fawry_reference_number', $reference);
+            })
+            ->first();
+
+        if (! $transaction) {
+            return response()->json([
+                'message' => 'المعاملة غير موجودة.',
+            ], 404);
+        }
+
+        $payload = [
+            'reference_number' => $transaction->reference_number,
+            'fawry_reference_number' => $transaction->fawry_reference_number,
+            'type' => $transaction->type,
+            'status' => $transaction->status,
+            'amount' => $transaction->amount,
+            'currency' => $transaction->currency,
+            'paid_at' => $transaction->paid_at?->toIso8601String(),
+        ];
+
+        if ($transaction->status === 'paid') {
+            $payload['activeSubscription'] = $user->activeSubscription()->with('plan')->first();
+        }
+
+        return response()->json([
+            'data' => $payload,
         ]);
     }
 

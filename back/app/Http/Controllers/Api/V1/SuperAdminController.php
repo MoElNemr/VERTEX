@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\AddonPack;
 use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SystemSetting;
@@ -427,6 +428,92 @@ class SuperAdminController extends Controller
         return response()->json([
             'data' => ['plan' => $plan->fresh()->loadCount('subscriptions')],
             'message' => "تم {$status} الباقة {$plan->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * List all add-on packs for Super Admin management.
+     */
+    public function indexAddonPacks(): JsonResponse
+    {
+        $addonPacks = AddonPack::orderBy('type')->orderBy('price')->get();
+
+        return response()->json([
+            'data' => ['addonPacks' => $addonPacks],
+        ]);
+    }
+
+    /**
+     * Store a new add-on / top-up pack.
+     */
+    public function storeAddonPack(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'slug' => ['required', 'string', 'max:120', 'unique:addon_packs,slug'],
+            'type' => ['required', 'in:'.implode(',', AddonPack::TYPES)],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $pack = AddonPack::create([
+            'name' => $validated['name'],
+            'slug' => $validated['slug'],
+            'type' => $validated['type'],
+            'quantity' => (int) $validated['quantity'],
+            'price' => $validated['price'],
+            'is_active' => (bool) ($validated['is_active'] ?? true),
+        ]);
+
+        return response()->json([
+            'data' => ['addonPack' => $pack],
+            'message' => "تمت إضافة حزمة الشحن {$pack->name} بنجاح.",
+        ], 201);
+    }
+
+    /**
+     * Update an existing add-on / top-up pack.
+     */
+    public function updateAddonPack(Request $request, AddonPack $addonPack): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'slug' => ['required', 'string', 'max:120', 'unique:addon_packs,slug,'.$addonPack->id],
+            'type' => ['required', 'in:'.implode(',', AddonPack::TYPES)],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'price' => ['required', 'numeric', 'min:0'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $addonPack->update([
+            'name' => $validated['name'],
+            'slug' => $validated['slug'],
+            'type' => $validated['type'],
+            'quantity' => (int) $validated['quantity'],
+            'price' => $validated['price'],
+            'is_active' => array_key_exists('is_active', $validated)
+                ? (bool) $validated['is_active']
+                : (bool) $addonPack->is_active,
+        ]);
+
+        return response()->json([
+            'data' => ['addonPack' => $addonPack->fresh()],
+            'message' => "تم تحديث حزمة الشحن {$addonPack->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Delete an add-on / top-up pack.
+     */
+    public function destroyAddonPack(AddonPack $addonPack): JsonResponse
+    {
+        $name = $addonPack->name;
+        $addonPack->delete();
+
+        return response()->json([
+            'data' => null,
+            'message' => "تم حذف حزمة الشحن {$name} بنجاح.",
         ]);
     }
 

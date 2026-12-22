@@ -221,5 +221,7 @@ class DatabaseSeeder extends Seeder
             ['business_id' => $business1->id, 'shortcut' => '/welcome'],
             ['title' => 'ترحيب بالعميل', 'body' => 'أهلاً بك! كيف يمكنني مساعدتك اليوم؟']
         );
+
+        $this->call(AddonPackSeeder::class);
     }
 }

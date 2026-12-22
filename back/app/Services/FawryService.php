@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AddonPack;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -195,6 +197,143 @@ class FawryService
     }
 
     /**
+     * Create payment charge for a hybrid top-up / add-on pack.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException
+     */
+    public function createAddonCharge(User $user, AddonPack $pack): array
+    {
+        $config = $this->getConfig();
+        $merchantCode = $config['merchant_code'];
+        $securityKey = (string) ($config['security_key'] ?? '');
+
+        $amount = (float) $pack->price;
+        $merchantRefNum = 'ADDON_'.$user->id.'_'.$pack->id.'_'.time().'_'.random_int(100, 999);
+        $returnUrl = url('/subscription/callback?ref='.$merchantRefNum);
+
+        $transaction = PaymentTransaction::create([
+            'user_id' => $user->id,
+            'plan_id' => null,
+            'reference_number' => $merchantRefNum,
+            'type' => 'addon',
+            'billing_cycle' => null,
+            'amount' => $amount,
+            'currency' => 'EGP',
+            'status' => 'pending',
+            'payment_method' => 'fawry',
+            'payment_data' => [
+                'addon_pack_id' => $pack->id,
+                'addon_name' => $pack->name,
+                'addon_type' => $pack->type,
+                'addon_quantity' => $pack->quantity,
+                'user_email' => $user->email,
+            ],
+        ]);
+
+        $itemCode = 'ADDON_'.$pack->id;
+        $quantity = 1;
+        $formattedPrice = number_format($amount, 2, '.', '');
+
+        $signatureString = $merchantCode.$merchantRefNum.$user->id.$returnUrl.$itemCode.$quantity.$formattedPrice.$securityKey;
+        $signature = hash('sha256', $signatureString);
+
+        $chargePayload = [
+            'merchantCode' => $merchantCode,
+            'merchantRefNum' => $merchantRefNum,
+            'customerProfileId' => (string) $user->id,
+            'customerName' => $user->name,
+            'customerEmail' => $user->email,
+            'customerMobile' => '',
+            'paymentMethod' => 'ALL',
+            'amount' => $amount,
+            'currencyCode' => 'EGP',
+            'description' => "إضافة فورية: {$pack->name}",
+            'chargeItems' => [
+                [
+                    'itemId' => $itemCode,
+                    'description' => $pack->name,
+                    'price' => $amount,
+                    'quantity' => 1,
+                ],
+            ],
+            'returnUrl' => $returnUrl,
+            'signature' => $signature,
+        ];
+
+        $fawryRefNumber = null;
+        $checkoutUrl = null;
+        $failureReason = null;
+
+        try {
+            $apiUrl = $this->getBaseUrl().'/ECommerceWeb/Fawry/payments/charge';
+            $response = Http::timeout(8)->post($apiUrl, $chargePayload);
+
+            if ($response->successful()) {
+                $resData = $response->json();
+                $fawryRefNumber = $resData['fawryRefNumber'] ?? null;
+                $checkoutUrl = $resData['checkoutUrl'] ?? null;
+
+                if ($fawryRefNumber) {
+                    $transaction->update(['fawry_reference_number' => $fawryRefNumber]);
+                } else {
+                    $failureReason = 'Fawry API response did not include fawryRefNumber.';
+                }
+            } else {
+                $failureReason = 'Fawry API returned HTTP '.$response->status();
+                Log::warning('Fawry API addon charge non-successful response', [
+                    'status' => $response->status(),
+                    'reference_number' => $merchantRefNum,
+                    'mode' => $config['mode'],
+                ]);
+            }
+        } catch (\Throwable $e) {
+            $failureReason = $e->getMessage();
+            Log::warning('Fawry API addon charge connection error: '.$e->getMessage(), [
+                'reference_number' => $merchantRefNum,
+                'mode' => $config['mode'],
+            ]);
+        }
+
+        if (! $fawryRefNumber) {
+            $allowSandboxMock = $config['mode'] === 'sandbox' && app()->environment('local', 'testing');
+
+            if (! $allowSandboxMock) {
+                $transaction->update([
+                    'status' => 'failed',
+                    'payment_data' => array_merge($transaction->payment_data ?? [], [
+                        'error' => $failureReason ?? 'Fawry charge initialization failed.',
+                    ]),
+                ]);
+
+                throw new RuntimeException($failureReason ?? 'Fawry charge initialization failed.');
+            }
+
+            $fawryRefNumber = '99'.random_int(10000000, 99999999);
+            $transaction->update(['fawry_reference_number' => $fawryRefNumber]);
+        }
+
+        return [
+            'transaction_id' => $transaction->id,
+            'type' => 'addon',
+            'reference_number' => $merchantRefNum,
+            'fawry_reference_number' => $fawryRefNumber,
+            'amount' => $amount,
+            'currency' => 'EGP',
+            'checkout_url' => $checkoutUrl,
+            'addon_pack' => [
+                'id' => $pack->id,
+                'name' => $pack->name,
+                'type' => $pack->type,
+                'quantity' => $pack->quantity,
+            ],
+            'fawry_mode' => $config['mode'],
+            'merchant_code' => $merchantCode,
+        ];
+    }
+
+    /**
      * Verify incoming Fawry IPN webhook signature.
      *
      * @param  array<string, mixed>  $payload
@@ -263,6 +402,30 @@ class FawryService
                         'starts_at' => now(),
                         'ends_at' => $duration,
                     ]);
+                }
+            } elseif ($lockedTransaction->type === 'addon') {
+                $addonPackId = $lockedTransaction->payment_data['addon_pack_id'] ?? null;
+                $pack = $addonPackId ? AddonPack::find((int) $addonPackId) : null;
+
+                if ($pack) {
+                    $subscription = Subscription::where('user_id', $lockedTransaction->user_id)
+                        ->whereIn('status', ['active', 'trial'])
+                        ->where(function ($query): void {
+                            $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                        })
+                        ->latest('id')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($subscription) {
+                        if ($pack->type === 'ai_quota' && $subscription->ai_messages_limit !== null) {
+                            $subscription->increment('ai_messages_limit', $pack->quantity);
+                        } elseif ($pack->type === 'message_quota' && $subscription->messages_limit !== null) {
+                            $subscription->increment('messages_limit', $pack->quantity);
+                        } elseif ($pack->type === 'extra_business') {
+                            $subscription->increment('extra_businesses_limit', $pack->quantity);
+                        }
+                    }
                 }
             }
 

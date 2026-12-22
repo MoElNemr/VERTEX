@@ -64,7 +64,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->name('businesses.store');
 
             Route::get('/subscription', [SubscriptionController::class, 'index'])->name('subscription.index');
+            Route::get('/subscription/addon-packs', [SubscriptionController::class, 'addonPacks'])->name('subscription.addon-packs');
             Route::post('/subscription/checkout', [SubscriptionController::class, 'checkout'])->name('subscription.checkout');
+            Route::post('/subscription/addon-checkout', [SubscriptionController::class, 'addonCheckout'])->name('subscription.addon-checkout');
+            Route::get('/subscription/transactions/{reference}/status', [SubscriptionController::class, 'transactionStatus'])->name('subscription.transactions.status');
             Route::post('/subscription/simulate', [SubscriptionController::class, 'simulatePayment'])->name('subscription.simulate');
         });
 
@@ -178,6 +181,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::put('/plans/{plan}', [SuperAdminController::class, 'updatePlan'])->name('plans.update');
             Route::delete('/plans/{plan}', [SuperAdminController::class, 'destroyPlan'])->name('plans.destroy');
             Route::patch('/plans/{plan}/toggle-active', [SuperAdminController::class, 'togglePlanActive'])->name('plans.toggle-active');
+
+            Route::get('/addon-packs', [SuperAdminController::class, 'indexAddonPacks'])->name('addon-packs.index');
+            Route::post('/addon-packs', [SuperAdminController::class, 'storeAddonPack'])->name('addon-packs.store');
+            Route::put('/addon-packs/{addonPack}', [SuperAdminController::class, 'updateAddonPack'])->name('addon-packs.update');
+            Route::delete('/addon-packs/{addonPack}', [SuperAdminController::class, 'destroyAddonPack'])->name('addon-packs.destroy');
 
             Route::post('/fawry/settings', [SuperAdminController::class, 'updateFawrySettings'])->name('fawry.settings');
             Route::post('/settings/meta', [SuperAdminController::class, 'updateMetaSettings'])->name('settings.meta');

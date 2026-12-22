@@ -6,7 +6,9 @@ use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Order;
 use App\Models\TeamMember;
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -143,6 +145,70 @@ class DashboardService
 
             $autoRepliesCount = (int) ($channelCounts?->active_rules_count ?? 0);
 
+            // 9. Revenue metrics from confirmed/shipped/delivered orders (strictly scoped to business_id)
+            $revenueStatuses = ['confirmed', 'shipped', 'delivered'];
+            $totalConversations = (int) ($convAgg->total_conversations ?? 0);
+
+            $orderAgg = Order::withoutGlobalScopes()
+                ->where('business_id', $businessId)
+                ->whereIn('status', $revenueStatuses)
+                ->selectRaw('COUNT(*) as confirmed_orders_count')
+                ->selectRaw('COALESCE(SUM(total_amount), 0) as total_revenue')
+                ->first();
+
+            $confirmedOrdersCount = (int) ($orderAgg->confirmed_orders_count ?? 0);
+            $totalRevenue = round((float) ($orderAgg->total_revenue ?? 0), 2);
+            $conversionRate = $totalConversations > 0
+                ? round(($confirmedOrdersCount / $totalConversations) * 100, 1)
+                : 0.0;
+
+            $revenueByPlatformRows = Order::withoutGlobalScopes()
+                ->where('business_id', $businessId)
+                ->whereIn('status', $revenueStatuses)
+                ->whereNotNull('source_platform')
+                ->selectRaw('source_platform, COUNT(*) as orders_count, COALESCE(SUM(total_amount), 0) as revenue')
+                ->groupBy('source_platform')
+                ->get()
+                ->keyBy('source_platform');
+
+            $revenueByPlatform = [];
+            foreach ($platformMeta as $platKey => $meta) {
+                $row = $revenueByPlatformRows->get($platKey);
+                $platRevenue = round((float) ($row?->revenue ?? 0), 2);
+                $platOrders = (int) ($row?->orders_count ?? 0);
+                $share = $totalRevenue > 0 ? round(($platRevenue / $totalRevenue) * 100, 1) : 0.0;
+
+                $revenueByPlatform[$platKey] = [
+                    'name' => $meta['name'],
+                    'color' => $meta['color'],
+                    'revenue' => $platRevenue,
+                    'orders_count' => $platOrders,
+                    'share' => $share,
+                ];
+            }
+
+            $revenueByMemberRows = Order::withoutGlobalScopes()
+                ->where('business_id', $businessId)
+                ->whereIn('status', $revenueStatuses)
+                ->whereNotNull('assigned_to')
+                ->selectRaw('assigned_to, COUNT(*) as orders_count, COALESCE(SUM(total_amount), 0) as revenue')
+                ->groupBy('assigned_to')
+                ->orderByDesc('revenue')
+                ->get();
+
+            $memberUsers = User::whereIn('id', $revenueByMemberRows->pluck('assigned_to')->all())
+                ->pluck('name', 'id');
+
+            $revenueByTeamMember = $revenueByMemberRows
+                ->map(fn ($row): array => [
+                    'user_id' => (int) $row->assigned_to,
+                    'name' => (string) ($memberUsers[$row->assigned_to] ?? 'غير معروف'),
+                    'orders_count' => (int) $row->orders_count,
+                    'revenue' => round((float) $row->revenue, 2),
+                ])
+                ->values()
+                ->all();
+
             return [
                 'channelsCount' => $channelsCount,
                 'autoRepliesCount' => $autoRepliesCount,
@@ -150,7 +216,7 @@ class DashboardService
                     'total_contacts' => $totalContacts,
                     'contacts_today' => $contactsToday,
                     'contacts_this_week' => $contactsThisWeek,
-                    'total_conversations' => (int) ($convAgg->total_conversations ?? 0),
+                    'total_conversations' => $totalConversations,
                     'open' => (int) ($convAgg->open_count ?? 0),
                     'closed' => (int) ($convAgg->closed_count ?? 0),
                     'pending' => (int) ($convAgg->pending_count ?? 0),
@@ -162,6 +228,14 @@ class DashboardService
                     'outgoing_messages' => $outgoingMessages,
                     'avg_response_minutes' => $avgResponseMinutes,
                     'by_platform' => $contactPlatformCounts,
+                ],
+                'revenue' => [
+                    'total_revenue' => $totalRevenue,
+                    'confirmed_orders_count' => $confirmedOrdersCount,
+                    'conversion_rate' => $conversionRate,
+                    'currency' => 'EGP',
+                    'by_platform' => $revenueByPlatform,
+                    'by_team_member' => $revenueByTeamMember,
                 ],
                 'marketing' => [
                     'total_recipients' => 0,

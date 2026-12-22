@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { IonPage, onIonViewWillEnter } from '@ionic/vue';
 import BaseBadge from '@/components/ui/BaseBadge.vue';
@@ -20,7 +20,9 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  MessageSquarePlus,
   Sparkles,
+  Store,
   X,
   Zap,
 } from 'lucide-vue-next';
@@ -31,18 +33,74 @@ const authStore = useAuthStore();
 const loading = ref(true);
 const activeSubscription = ref(null);
 const plans = ref([]);
+const addonPacks = ref([]);
 const recentTransactions = ref([]);
 const fawryConfig = ref({ mode: 'sandbox' });
 
 const billingCycle = ref('monthly');
 const isCheckingOut = ref(false);
+const checkingOutAddonId = ref(null);
 const activeChargeModal = ref(null);
 const isSimulating = ref(false);
 const copiedCode = ref(false);
+const isPollingStatus = ref(false);
 const errorBanner = ref('');
 const successBanner = ref('');
+let statusPollTimer = null;
 
 const currentPlan = computed(() => activeSubscription.value?.plan);
+
+function stopStatusPolling() {
+  if (statusPollTimer) {
+    clearInterval(statusPollTimer);
+    statusPollTimer = null;
+  }
+  isPollingStatus.value = false;
+}
+
+function startStatusPolling(referenceNumber) {
+  stopStatusPolling();
+  if (!referenceNumber) return;
+
+  isPollingStatus.value = true;
+  statusPollTimer = setInterval(async () => {
+    try {
+      const { data } = await api.get(`/subscription/transactions/${encodeURIComponent(referenceNumber)}/status`);
+      const status = data?.data?.status;
+
+      if (status === 'paid') {
+        stopStatusPolling();
+        activeChargeModal.value = null;
+        successBanner.value = 'تم تأكيد السداد تلقائياً وتحديث رصيدك بنجاح!';
+        showToast(successBanner.value);
+        await Promise.all([authStore.fetchBootstrap(), loadSubscription(true)]);
+      } else if (status === 'failed' || status === 'cancelled') {
+        stopStatusPolling();
+        errorBanner.value = 'لم تكتمل عملية الدفع. يرجى المحاولة مرة أخرى.';
+      }
+    } catch {
+      // Ignore transient network errors while polling
+    }
+  }, 5000);
+}
+
+function closeChargeModal() {
+  stopStatusPolling();
+  activeChargeModal.value = null;
+}
+
+function addonTypeLabel(type) {
+  if (type === 'ai_quota') return 'ردود ذكاء اصطناعي';
+  if (type === 'message_quota') return 'رسائل اعتيادية';
+  if (type === 'extra_business') return 'متاجر إضافية';
+  return 'إضافة فورية';
+}
+
+function addonTypeIcon(type) {
+  if (type === 'ai_quota') return Sparkles;
+  if (type === 'message_quota') return MessageSquarePlus;
+  return Store;
+}
 
 async function loadSubscription(silent = false) {
   if (!silent) loading.value = true;
@@ -51,6 +109,7 @@ async function loadSubscription(silent = false) {
     const payload = data?.data || {};
     activeSubscription.value = payload.activeSubscription || null;
     plans.value = payload.plans || [];
+    addonPacks.value = payload.addonPacks || [];
     recentTransactions.value = payload.recentTransactions || [];
     fawryConfig.value = payload.fawryConfig || { mode: 'sandbox' };
   } catch (err) {
@@ -73,6 +132,7 @@ async function initiateCheckout(plan) {
     const charge = data?.data?.charge;
     if (charge) {
       activeChargeModal.value = charge;
+      startStatusPolling(charge.reference_number);
       await loadSubscription(true);
     } else {
       errorBanner.value = data?.message || 'حدث خطأ أثناء تجهيز طلب الدفع.';
@@ -81,6 +141,36 @@ async function initiateCheckout(plan) {
     errorBanner.value = err?.response?.data?.message || 'تعذر الاتصال بخادم الدفع. حاول مرة أخرى.';
   } finally {
     isCheckingOut.value = false;
+  }
+}
+
+async function initiateAddonCheckout(pack) {
+  if (!activeSubscription.value) {
+    errorBanner.value = 'يجب تفعيل باقة أساسية أولاً قبل شراء الإضافات الفورية.';
+    showToast(errorBanner.value, 'warning');
+    return;
+  }
+
+  checkingOutAddonId.value = pack.id;
+  errorBanner.value = '';
+  successBanner.value = '';
+  try {
+    const { data } = await api.post('/subscription/addon-checkout', {
+      addon_pack_id: pack.id,
+    });
+
+    const charge = data?.data?.charge;
+    if (charge) {
+      activeChargeModal.value = charge;
+      startStatusPolling(charge.reference_number);
+      await loadSubscription(true);
+    } else {
+      errorBanner.value = data?.message || 'حدث خطأ أثناء تجهيز طلب الشحن.';
+    }
+  } catch (err) {
+    errorBanner.value = err?.response?.data?.message || 'تعذر الاتصال بخادم الدفع. حاول مرة أخرى.';
+  } finally {
+    checkingOutAddonId.value = null;
   }
 }
 
@@ -109,6 +199,7 @@ async function simulatePayment() {
     });
 
     activeChargeModal.value = null;
+    stopStatusPolling();
     successBanner.value = data?.message || 'تم تفعيل الاشتراك وتأكيد السداد بنجاح!';
     showToast(successBanner.value);
     await Promise.all([authStore.fetchBootstrap(), loadSubscription(true)]);
@@ -126,6 +217,10 @@ async function openCheckoutUrl(url) {
 
 onIonViewWillEnter(() => {
   document.title = 'إدارة الاشتراكات وباقات التسعير - Vertex';
+});
+
+onBeforeUnmount(() => {
+  stopStatusPolling();
 });
 
 onMounted(() => {
@@ -245,6 +340,10 @@ onMounted(() => {
                         : '∞'
                     }}
                   </span>
+                </div>
+                <div v-if="(activeSubscription.extra_businesses_limit || 0) > 0" class="flex items-center justify-between gap-3 text-[var(--text-secondary)]">
+                  <span>متاجر إضافية مفعّلة:</span>
+                  <span class="font-mono font-bold text-indigo-700 dark:text-indigo-300" dir="ltr">+{{ activeSubscription.extra_businesses_limit }}</span>
                 </div>
                 <div v-if="activeSubscription?.ends_at" class="flex items-center justify-between gap-3 pt-1 text-[var(--text-secondary)]">
                   <span>تنتهي في:</span>
@@ -382,6 +481,55 @@ onMounted(() => {
             </BaseCard>
           </div>
 
+          <!-- Top-Ups & Add-ons Grid -->
+          <BaseCard v-if="addonPacks.length > 0" class="space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-[var(--text-primary)] flex items-center gap-2">
+                  <Zap class="w-5 h-5 text-amber-500 shrink-0" aria-hidden="true" />
+                  <span>شحن إضافات فورية (Top-ups &amp; Add-ons)</span>
+                </h2>
+                <p class="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
+                  اشحن رصيد الذكاء الاصطناعي أو الرسائل أو أضف متجراً جديداً فوراً بدون تغيير موعد تجديد باقتك.
+                </p>
+              </div>
+              <BaseBadge v-if="!activeSubscription" tone="warning">يتطلب باقة نشطة</BaseBadge>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div
+                v-for="pack in addonPacks"
+                :key="pack.id"
+                class="p-4 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-col justify-between gap-4 hover:border-[var(--accent-primary)] transition"
+              >
+                <div class="space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="w-9 h-9 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--accent-primary)]">
+                      <component :is="addonTypeIcon(pack.type)" class="w-4 h-4" aria-hidden="true" />
+                    </div>
+                    <BaseBadge tone="neutral">{{ addonTypeLabel(pack.type) }}</BaseBadge>
+                  </div>
+                  <h3 class="text-sm font-bold text-[var(--text-primary)]">{{ pack.name }}</h3>
+                  <div class="text-2xl font-black text-[var(--text-primary)] font-mono flex items-baseline gap-1" dir="ltr">
+                    <span>{{ Number(pack.price).toLocaleString() }}</span>
+                    <span class="text-xs font-normal text-[var(--text-secondary)]">EGP</span>
+                  </div>
+                </div>
+
+                <BaseButton
+                  block
+                  variant="soft"
+                  :disabled="!activeSubscription || checkingOutAddonId !== null"
+                  :loading="checkingOutAddonId === pack.id"
+                  @click="initiateAddonCheckout(pack)"
+                >
+                  <Zap v-if="checkingOutAddonId !== pack.id" class="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>شراء فوري عبر فوري</span>
+                </BaseButton>
+              </div>
+            </div>
+          </BaseCard>
+
           <!-- Recent Transactions -->
           <BaseCard class="space-y-4">
             <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
@@ -408,7 +556,7 @@ onMounted(() => {
                     </BaseBadge>
                   </div>
                   <div class="flex items-center justify-between text-[var(--text-primary)] text-sm">
-                    <span>{{ t.plan?.name || 'اشتراك باقة' }}</span>
+                    <span>{{ t.type === 'addon' ? (t.payment_data?.addon_name || 'إضافة فورية') : (t.plan?.name || 'اشتراك باقة') }}</span>
                     <span class="font-bold font-mono">{{ t.amount }} {{ t.currency }}</span>
                   </div>
                   <div class="text-[var(--text-muted)] font-mono">{{ new Date(t.created_at).toLocaleDateString('ar-EG') }}</div>
@@ -430,7 +578,7 @@ onMounted(() => {
                   <tbody class="divide-y divide-[var(--border-subtle)]">
                     <tr v-for="t in recentTransactions" :key="t.id" class="text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]/60 transition">
                       <td class="py-3.5 px-3 font-mono text-[var(--accent-primary)] font-bold" dir="ltr">{{ t.fawry_reference_number || t.reference_number }}</td>
-                      <td class="py-3.5 px-3">{{ t.plan?.name || 'اشتراك باقة' }}</td>
+                      <td class="py-3.5 px-3">{{ t.type === 'addon' ? (t.payment_data?.addon_name || 'إضافة فورية') : (t.plan?.name || 'اشتراك باقة') }}</td>
                       <td class="py-3.5 px-3 font-bold font-mono">{{ t.amount }} {{ t.currency }}</td>
                       <td class="py-3.5 px-3">
                         <BaseBadge :tone="t.status === 'paid' ? 'success' : 'warning'">
@@ -453,7 +601,7 @@ onMounted(() => {
       <BaseModal
         :show="Boolean(activeChargeModal)"
         max-width="md"
-        @close="activeChargeModal = null"
+        @close="closeChargeModal"
       >
         <template #header>
           <div class="flex items-center gap-3 min-w-0">
@@ -482,10 +630,10 @@ onMounted(() => {
 
           <div class="space-y-2 text-sm text-[var(--text-primary)] p-4 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             <div class="flex justify-between gap-2">
-              <span class="text-[var(--text-secondary)]">الباقة المختارة:</span>
-              <span class="font-bold">{{ activeChargeModal.plan?.name }}</span>
+              <span class="text-[var(--text-secondary)]">{{ activeChargeModal.type === 'addon' ? 'الإضافة المختارة:' : 'الباقة المختارة:' }}</span>
+              <span class="font-bold">{{ activeChargeModal.type === 'addon' ? activeChargeModal.addon_pack?.name : activeChargeModal.plan?.name }}</span>
             </div>
-            <div class="flex justify-between gap-2">
+            <div v-if="activeChargeModal.type !== 'addon'" class="flex justify-between gap-2">
               <span class="text-[var(--text-secondary)]">نظام الفوترة:</span>
               <span>{{ activeChargeModal.plan?.billing_cycle === 'yearly' ? 'سنوي' : 'شهري' }}</span>
             </div>
@@ -493,6 +641,16 @@ onMounted(() => {
               <span class="font-bold">إجمالي المبلغ:</span>
               <span class="text-base font-black text-emerald-700 dark:text-emerald-300 font-mono">{{ activeChargeModal.amount }} {{ activeChargeModal.currency }}</span>
             </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/25 text-xs text-amber-900 dark:text-amber-100 space-y-1.5">
+            <p class="font-bold">تعليمات الدفع السريع:</p>
+            <p>1. توجّه لأقرب منفذ فوري أو افتح تطبيق محفظتك الإلكترونية (Vodafone Cash / InstaPay / myFawry).</p>
+            <p>2. اختر <strong>فوري باي (FawryPay)</strong> وأدخل الرقم المرجعي الموضح أعلاه لإتمام السداد.</p>
+            <p v-if="isPollingStatus" class="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-semibold pt-1">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span>جاري التحقق التلقائي من حالة السداد... سيتم التفعيل فور الدفع بدون تحديث الصفحة.</span>
+            </p>
           </div>
 
           <div

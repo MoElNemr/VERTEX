@@ -81,6 +81,14 @@ const payload = ref({
     platform_distribution: {},
     time_series: [],
   },
+  revenue: {
+    total_revenue: 0,
+    confirmed_orders_count: 0,
+    conversion_rate: 0,
+    currency: 'EGP',
+    by_platform: {},
+    by_team_member: [],
+  },
   teamPerformance: [],
 });
 
@@ -89,6 +97,7 @@ const activeMetric = ref('messages');
 const business = computed(() => payload.value.business || authStore.currentBusiness || { name: 'المتجر' });
 const stats = computed(() => payload.value.stats || {});
 const marketing = computed(() => payload.value.marketing || {});
+const revenue = computed(() => payload.value.revenue || {});
 const quota = computed(() => payload.value.quota || {});
 const channelsCount = computed(() => payload.value.channelsCount || 0);
 const autoRepliesCount = computed(() => payload.value.autoRepliesCount || 0);
@@ -301,6 +310,17 @@ const platformsList = computed(() => {
   ];
 });
 
+const revenuePlatformsList = computed(() => {
+  const dist = revenue.value?.by_platform || {};
+  return [
+    { key: 'whatsapp', name: 'WhatsApp', color: 'bg-emerald-500', revenue: Number(dist.whatsapp?.revenue ?? 0), orders: Number(dist.whatsapp?.orders_count ?? 0), share: Number(dist.whatsapp?.share ?? 0) },
+    { key: 'facebook', name: 'Facebook', color: 'bg-blue-600', revenue: Number(dist.facebook?.revenue ?? 0), orders: Number(dist.facebook?.orders_count ?? 0), share: Number(dist.facebook?.share ?? 0) },
+    { key: 'instagram', name: 'Instagram', color: 'bg-pink-500', revenue: Number(dist.instagram?.revenue ?? 0), orders: Number(dist.instagram?.orders_count ?? 0), share: Number(dist.instagram?.share ?? 0) },
+    { key: 'telegram', name: 'Telegram', color: 'bg-sky-500', revenue: Number(dist.telegram?.revenue ?? 0), orders: Number(dist.telegram?.orders_count ?? 0), share: Number(dist.telegram?.share ?? 0) },
+    { key: 'tiktok', name: 'TikTok', color: 'bg-cyan-500', revenue: Number(dist.tiktok?.revenue ?? 0), orders: Number(dist.tiktok?.orders_count ?? 0), share: Number(dist.tiktok?.share ?? 0) },
+  ];
+});
+
 async function loadDashboard() {
   loading.value = true;
   try {
@@ -478,6 +498,62 @@ onMounted(() => {
             <div class="mt-4 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs">
               <span class="text-[var(--text-secondary)]">متوسط أول استجابة:</span>
               <span class="font-mono text-[var(--accent-primary)] font-bold">{{ stats.avg_response_minutes > 0 ? stats.avg_response_minutes + ' دقيقة' : '—' }}</span>
+            </div>
+          </BaseCard>
+        </div>
+
+        <!-- 1.5. REVENUE & ROI ANALYTICS STRIP -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+          <BaseCard interactive class="lg:col-span-3 flex flex-col justify-between bg-gradient-to-br from-emerald-50/70 via-[var(--bg-surface)] to-[var(--bg-surface)] dark:from-emerald-950/30">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-medium text-[var(--text-secondary)]">إجمالي الإيرادات (ج.م)</span>
+              <BaseBadge tone="success">ROI</BaseBadge>
+            </div>
+            <div class="mt-3 flex items-baseline gap-2">
+              <span class="text-2xl sm:text-3xl font-black font-mono text-emerald-700 dark:text-emerald-300 tabular-nums" dir="ltr">
+                {{ Number(revenue.total_revenue || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+              </span>
+              <span class="text-xs text-[var(--text-muted)]">ج.م</span>
+            </div>
+            <div class="mt-4 pt-3 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+              من الطلبات المؤكدة والمشحونة والمسلّمة
+            </div>
+          </BaseCard>
+
+          <BaseCard interactive class="lg:col-span-3 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-medium text-[var(--text-secondary)]">الطلبات المؤكدة</span>
+              <BaseBadge tone="primary">تحويل {{ revenue.conversion_rate ?? 0 }}%</BaseBadge>
+            </div>
+            <div class="mt-3 flex items-baseline gap-2">
+              <span class="text-2xl sm:text-3xl font-black font-mono text-[var(--text-primary)] tabular-nums" dir="ltr">
+                {{ Number(revenue.confirmed_orders_count || 0).toLocaleString() }}
+              </span>
+              <span class="text-xs text-[var(--text-muted)]">طلب مؤكد</span>
+            </div>
+            <div class="mt-4 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
+              <span>معدل التحويل:</span>
+              <span class="font-mono font-bold text-[var(--accent-primary)]">{{ revenue.conversion_rate ?? 0 }}%</span>
+            </div>
+          </BaseCard>
+
+          <BaseCard class="lg:col-span-6 flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="text-sm font-semibold text-[var(--text-primary)]">الإيرادات حسب القناة</span>
+              <span class="text-xs text-[var(--text-secondary)] font-mono">EGP</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div v-for="rp in revenuePlatformsList" :key="'rev-' + rp.key" class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs gap-2">
+                  <span class="font-semibold text-[var(--text-primary)]">{{ rp.name }}</span>
+                  <span class="font-mono text-[var(--text-secondary)]" dir="ltr">
+                    {{ rp.revenue.toLocaleString('en-US', { maximumFractionDigits: 0 }) }} ج.م ({{ rp.orders }})
+                  </span>
+                </div>
+                <div class="h-2 w-full bg-[var(--bg-elevated)] rounded-full overflow-hidden border border-[var(--border-subtle)]">
+                  <div class="h-full rounded-full transition-all duration-500" :class="rp.color" :style="{ width: `${rp.share}%` }"></div>
+                </div>
+              </div>
             </div>
           </BaseCard>
         </div>

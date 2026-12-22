@@ -81,6 +81,8 @@ class User extends Authenticatable
             return true; // unlimited
         }
 
-        return $this->businesses()->count() < $max;
+        $extraLimit = (int) ($activeSub->extra_businesses_limit ?? 0);
+
+        return $this->businesses()->count() < ($max + $extraLimit);
     }
 }
