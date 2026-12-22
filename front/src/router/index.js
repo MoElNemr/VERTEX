@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { isNativePlatform } from '@/services/platform';
 
 const routes = [
   { path: '/', name: 'welcome', component: () => import('@/views/WelcomeView.vue'), meta: { public: true } },
@@ -40,6 +41,19 @@ router.beforeEach(async (to) => {
   const authStore = useAuthStore();
   if (!authStore.bootstrapped) {
     await authStore.init();
+  }
+
+  if (to.name === 'welcome' && isNativePlatform()) {
+    if (authStore.isSuperAdmin) {
+      return { name: 'admin.overview', replace: true };
+    }
+    if (authStore.isTeam) {
+      return { name: 'inbox.index', replace: true };
+    }
+    if (authStore.isAuthenticated) {
+      return { name: 'dashboard', replace: true };
+    }
+    return { name: 'login', replace: true };
   }
 
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {

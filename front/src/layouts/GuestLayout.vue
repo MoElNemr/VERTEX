@@ -2,6 +2,9 @@
 import ApplicationLogo from '@/components/ApplicationLogo.vue';
 import ThemeToggle from '@/components/ui/ThemeToggle.vue';
 import { ArrowRight, ShieldCheck, Zap } from 'lucide-vue-next';
+import { isNativePlatform } from '@/services/platform';
+
+const isNative = isNativePlatform();
 </script>
 
 <template>
@@ -22,8 +25,12 @@ import { ArrowRight, ShieldCheck, Zap } from 'lucide-vue-next';
       aria-hidden="true"
     ></div>
 
-    <div class="w-full max-w-md flex items-center justify-between gap-3 mb-5 z-10">
+    <div
+      class="w-full max-w-md flex items-center gap-3 mb-5 z-10"
+      :class="isNative ? 'justify-end' : 'justify-between'"
+    >
       <router-link
+        v-if="!isNative"
         :to="{ name: 'welcome' }"
         class="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 -ms-2 rounded-xl text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition group"
       >
@@ -44,7 +51,11 @@ import { ArrowRight, ShieldCheck, Zap } from 'lucide-vue-next';
     </div>
 
     <div class="mb-6 text-center z-10">
-      <router-link :to="{ name: 'welcome' }" class="inline-flex items-center gap-3 group">
+      <component
+        :is="isNative ? 'div' : 'router-link'"
+        v-bind="isNative ? {} : { to: { name: 'welcome' } }"
+        class="inline-flex items-center gap-3 group"
+      >
         <div class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200 dark:border-indigo-500/30 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm group-hover:scale-105 transition">
           <ApplicationLogo class="h-6 w-auto fill-current" />
         </div>
@@ -52,7 +63,7 @@ import { ArrowRight, ShieldCheck, Zap } from 'lucide-vue-next';
           <span class="font-extrabold text-lg text-[var(--text-primary)] block leading-tight">VERTEX</span>
           <span class="text-xs font-mono text-[var(--text-secondary)] block">Omnichannel Cloud</span>
         </div>
-      </router-link>
+      </component>
     </div>
 
     <div class="w-full max-w-md rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] p-5 sm:p-8 z-10 relative overflow-hidden">

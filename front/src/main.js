@@ -4,7 +4,7 @@ import { IonicVue } from '@ionic/vue';
 import App from './App.vue';
 import router from './router';
 import { registerApiHandlers } from './services/api';
-import { initNativePlatform } from './services/platform';
+import { hideNativeSplash, initNativePlatform } from './services/platform';
 import { useAuthStore } from './stores/auth';
 import { useThemeStore } from './stores/theme';
 import './assets/main.css';
@@ -43,6 +43,7 @@ async function bootstrap() {
   await router.isReady();
   await initNativePlatform(router, themeStore.isDark);
   app.mount('#app');
+  await hideNativeSplash();
 }
 
 bootstrap();

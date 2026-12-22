@@ -42,16 +42,52 @@ export async function closeExternalBrowser() {
   }
 }
 
-export async function initNativePlatform(router, isDark = false) {
+export async function hideNativeSplash() {
   if (!isNativePlatform()) return;
 
-  await syncNativeStatusBar(isDark);
-
   try {
-    await SplashScreen.hide();
+    await SplashScreen.hide({ fadeOutDuration: 200 });
   } catch {
     // ignore
   }
+}
+
+export async function initNativePlatform(router, isDark = false) {
+  if (!isNativePlatform()) return;
+
+  const platform = Capacitor.getPlatform();
+  document.documentElement.classList.add('is-native');
+  if (platform === 'android' || platform === 'ios') {
+    document.documentElement.classList.add(`is-${platform}`);
+  }
+
+  const viewportMeta = document.querySelector('meta[name="viewport"]');
+  if (viewportMeta) {
+    viewportMeta.setAttribute(
+      'content',
+      'viewport-fit=cover, width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no',
+    );
+  }
+
+  await syncNativeStatusBar(isDark);
+
+  const rootRoutes = ['login', 'dashboard', 'inbox.index', 'admin.overview', 'team.login', 'admin.login'];
+
+  App.addListener('backButton', async ({ canGoBack }) => {
+    const overlay = document.querySelector('ion-modal, ion-action-sheet, ion-alert, ion-popover');
+    if (overlay?.dismiss) {
+      await overlay.dismiss();
+      return;
+    }
+
+    const currentName = router.currentRoute.value?.name;
+    if (rootRoutes.includes(currentName) || !canGoBack) {
+      App.exitApp();
+      return;
+    }
+
+    router.back();
+  });
 
   App.addListener('appUrlOpen', async ({ url }) => {
     if (!url || !url.startsWith('vertex://oauth/callback')) return;

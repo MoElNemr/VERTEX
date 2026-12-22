@@ -241,7 +241,7 @@ function isMediaOnlyPlaceholder(msg) {
         <span>{{ props.msg.metadata.transcript }}</span>
       </div>
 
-      <p v-if="props.msg.body && !isMediaOnlyPlaceholder(props.msg)" class="whitespace-pre-wrap break-words">{{ props.msg.body }}</p>
+      <p v-if="props.msg.body && !isMediaOnlyPlaceholder(props.msg)" class="selectable whitespace-pre-wrap break-words">{{ props.msg.body }}</p>
     </div>
 
     <div class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mt-1.5 px-1">

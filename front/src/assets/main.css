@@ -283,3 +283,30 @@ html.dark input:-webkit-autofill:active {
     scroll-behavior: auto !important;
   }
 }
+
+html.is-native,
+html.is-native body {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.is-native :is(input, textarea, [contenteditable='true'], .selectable, .selectable *) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+html.is-native img,
+html.is-native a {
+  -webkit-user-drag: none;
+}
+
+html.is-native ::-webkit-scrollbar {
+  display: none;
+}
+
+html.is-native * {
+  scrollbar-width: none;
+}
