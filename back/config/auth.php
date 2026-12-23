@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Admin;
 use App\Models\TeamMember;
 use App\Models\User;
 
@@ -47,6 +48,10 @@ return [
             'driver' => 'session',
             'provider' => 'team_members',
         ],
+        'admin' => [
+            'driver' => 'session',
+            'provider' => 'admins',
+        ],
     ],
 
     'providers' => [
@@ -57,6 +62,10 @@ return [
         'team_members' => [
             'driver' => 'eloquent',
             'model' => TeamMember::class,
+        ],
+        'admins' => [
+            'driver' => 'eloquent',
+            'model' => Admin::class,
         ],
     ],
 

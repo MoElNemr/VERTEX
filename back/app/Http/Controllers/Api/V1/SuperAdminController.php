@@ -5,12 +5,16 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Jobs\SendPushNotificationJob;
 use App\Models\AddonPack;
+use App\Models\Admin;
+use App\Models\AdminAuditLog;
 use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SystemSetting;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Models\WalletTopupRequest;
+use App\Models\WhatsappAccount;
+use App\Services\AdminAuditService;
 use App\Services\AiBillingService;
 use App\Services\BootstrapService;
 use App\Services\GoogleAuthService;
@@ -23,23 +27,26 @@ use App\Services\WalletService;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SuperAdminController extends Controller
 {
     public function __construct(
         protected SuperAdminService $superAdminService,
-        protected BootstrapService $bootstrapService
+        protected BootstrapService $bootstrapService,
+        protected AdminAuditService $auditService
     ) {}
 
     /**
-     * Return Super Admin command center overview, metrics, health checks, paginated businesses/users, and masked settings.
+     * Legacy combined overview endpoint (kept for backward compatibility).
      */
     public function overview(Request $request): JsonResponse
     {
@@ -52,12 +59,261 @@ class SuperAdminController extends Controller
     }
 
     /**
+     * Page 1 — Overview: lightweight KPIs, channel counts, live health, recent stores & audit logs.
+     */
+    public function dashboard(): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->superAdminService->getDashboardData(),
+        ]);
+    }
+
+    /**
+     * Page 2 — List users with search, status, and plan filters.
+     */
+    public function indexUsers(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+        $planId = $request->query('plan_id');
+
+        $query = User::with(['activeSubscription.plan'])
+            ->withCount(['businesses', 'tokens']);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        if ($status === 'suspended') {
+            $query->where('is_suspended', true);
+        } elseif ($status === 'active') {
+            $query->where('is_suspended', false);
+        }
+
+        if ($planId !== null && $planId !== '' && is_numeric($planId)) {
+            $query->whereHas('activeSubscription', function ($q) use ($planId): void {
+                $q->where('plan_id', (int) $planId);
+            });
+        }
+
+        $users = $query->latest()->paginate(15)->withQueryString();
+        $plans = Plan::orderBy('price_monthly')->get(['id', 'name', 'type', 'price_monthly', 'price_yearly', 'monthly_message_quota', 'monthly_ai_quota', 'max_businesses', 'is_active']);
+
+        return response()->json([
+            'data' => [
+                'users' => $users,
+                'plans' => $plans,
+            ],
+        ]);
+    }
+
+    /**
+     * Toggle or set suspension status on a merchant user and revoke all tokens when suspended.
+     */
+    public function suspendUser(Request $request, User $user): JsonResponse
+    {
+        $admin = $request->user();
+
+        $validated = $request->validate([
+            'is_suspended' => ['nullable', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $newState = array_key_exists('is_suspended', $validated) && $validated['is_suspended'] !== null
+            ? (bool) $validated['is_suspended']
+            : ! (bool) $user->is_suspended;
+
+        $reason = $newState ? (trim((string) ($validated['reason'] ?? '')) ?: null) : null;
+
+        $revokedTokens = 0;
+        DB::transaction(function () use ($user, $newState, $reason, &$revokedTokens): void {
+            $user->update([
+                'is_suspended' => $newState,
+                'suspended_reason' => $reason,
+            ]);
+
+            if ($newState) {
+                $revokedTokens = $user->tokens()->count();
+                $user->tokens()->delete();
+            }
+        });
+
+        $this->auditService->record(
+            $admin,
+            $newState ? 'user.suspend' : 'user.unsuspend',
+            $newState
+                ? "إيقاف حساب المستخدم {$user->email}".($reason ? " — السبب: {$reason}" : '')
+                : "إعادة تفعيل حساب المستخدم {$user->email}",
+            $user,
+            ['is_suspended' => $newState, 'reason' => $reason, 'revoked_tokens' => $revokedTokens]
+        );
+
+        return response()->json([
+            'data' => [
+                'user' => $user->fresh('activeSubscription.plan')->loadCount(['businesses', 'tokens']),
+                'revoked_tokens' => $revokedTokens,
+            ],
+            'message' => $newState
+                ? "تم إيقاف حساب {$user->name} وإبطال كافة جلساته بنجاح."
+                : "تم إعادة تفعيل حساب {$user->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Revoke all active Sanctum tokens for a target user.
+     */
+    public function forceLogoutUser(Request $request, User $user): JsonResponse
+    {
+        $admin = $request->user();
+
+        $revokedCount = $user->tokens()->count();
+        $user->tokens()->delete();
+
+        $this->auditService->record(
+            $admin,
+            'user.force_logout',
+            "تسجيل خروج قسري للمستخدم {$user->email} ({$revokedCount} جلسة)",
+            $user,
+            ['revoked_tokens' => $revokedCount]
+        );
+
+        return response()->json([
+            'data' => ['revoked_tokens' => $revokedCount],
+            'message' => "تم إنهاء جميع جلسات {$user->name} ({$revokedCount}) بنجاح.",
+        ]);
+    }
+
+    /**
+     * Page 2 — List businesses with search and status filters, team counts, and channel statuses.
+     */
+    public function indexBusinesses(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+
+        $query = Business::with([
+            'user:id,name,email,wallet_balance,free_ai_balance,is_suspended',
+            'whatsappAccount:id,business_id,status,phone_number,session_id',
+            'telegramAccount:id,business_id,status',
+            'facebookAccount:id,business_id,status',
+            'instagramAccount:id,business_id,status',
+            'tiktokAccount:id,business_id,status',
+        ])->withCount(['contacts', 'conversations', 'teamMembers']);
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($uq) use ($search): void {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($status === 'suspended') {
+            $query->where('is_suspended', true);
+        } elseif ($status === 'active') {
+            $query->where('is_suspended', false);
+        }
+
+        $businesses = $query->latest()->paginate(15)->withQueryString();
+        $allUsersSimple = User::select(['id', 'name', 'email'])->orderBy('name')->get();
+
+        return response()->json([
+            'data' => [
+                'businesses' => $businesses,
+                'allUsersSimple' => $allUsersSimple,
+            ],
+        ]);
+    }
+
+    /**
+     * List team members belonging to a specific store.
+     */
+    public function businessTeam(Business $business): JsonResponse
+    {
+        $members = $business->teamMembers()
+            ->select(['team_members.id', 'team_members.name', 'team_members.email', 'team_members.role', 'team_members.is_active', 'team_members.created_at'])
+            ->get()
+            ->map(function (TeamMember $member): array {
+                return [
+                    'id' => $member->id,
+                    'name' => $member->name,
+                    'email' => $member->email,
+                    'role' => $member->pivot?->role ?? $member->role,
+                    'is_active' => (bool) $member->is_active,
+                    'created_at' => $member->created_at?->toIso8601String(),
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'data' => [
+                'business' => $business->only(['id', 'name', 'is_suspended']),
+                'members' => $members,
+            ],
+        ]);
+    }
+
+    /**
+     * Toggle or set suspension status on a business.
+     */
+    public function suspendBusiness(Request $request, Business $business): JsonResponse
+    {
+        $admin = $request->user();
+        $validated = $request->validate([
+            'is_suspended' => ['nullable', 'boolean'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $newState = array_key_exists('is_suspended', $validated) && $validated['is_suspended'] !== null
+            ? (bool) $validated['is_suspended']
+            : ! (bool) $business->is_suspended;
+
+        $reason = $newState ? (trim((string) ($validated['reason'] ?? '')) ?: null) : null;
+
+        $business->update([
+            'is_suspended' => $newState,
+            'suspended_reason' => $reason,
+        ]);
+
+        $this->auditService->record(
+            $admin,
+            $newState ? 'business.suspend' : 'business.unsuspend',
+            $newState
+                ? "إيقاف متجر {$business->name}".($reason ? " — السبب: {$reason}" : '')
+                : "إعادة تفعيل متجر {$business->name}",
+            $business,
+            ['is_suspended' => $newState, 'reason' => $reason]
+        );
+
+        return response()->json([
+            'data' => [
+                'business' => $business->fresh('user:id,name,email,wallet_balance,free_ai_balance')->loadCount(['contacts', 'conversations', 'teamMembers']),
+            ],
+            'message' => $newState
+                ? "تم إيقاف متجر {$business->name} بنجاح."
+                : "تم إعادة تفعيل متجر {$business->name} بنجاح.",
+        ]);
+    }
+
+    /**
      * Switch tenant context into any business for Super Admin impersonation.
      */
     public function impersonateBusiness(Request $request, Business $business): JsonResponse
     {
         app(TenantContext::class)->set((int) $business->id);
         $admin = $request->user();
+
+        $this->auditService->record(
+            $admin,
+            'business.impersonate',
+            "الدخول لإدارة متجر: {$business->name}",
+            $business
+        );
 
         return response()->json([
             'data' => [
@@ -69,9 +325,124 @@ class SuperAdminController extends Controller
     }
 
     /**
+     * Page 3 — Finance & Subscriptions overview payload.
+     */
+    public function finance(Request $request): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->superAdminService->getFinanceData($request),
+        ]);
+    }
+
+    /**
+     * Manually override a user's subscription expiry, status (incl. frozen), or quotas.
+     */
+    public function overrideUserSubscription(Request $request, User $user): JsonResponse
+    {
+        $validated = $request->validate([
+            'ends_at' => ['nullable', 'date'],
+            'extend_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'status' => ['nullable', 'in:active,trial,cancelled,expired,frozen'],
+            'messages_limit' => ['nullable', 'integer', 'min:0'],
+            'ai_messages_limit' => ['nullable', 'integer', 'min:0'],
+            'extra_businesses_limit' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'reset_usage' => ['nullable', 'boolean'],
+        ]);
+
+        $subscription = $user->activeSubscription()->first()
+            ?? $user->subscriptions()->latest('id')->first();
+
+        if (! $subscription) {
+            return response()->json([
+                'message' => 'لا يوجد اشتراك حالي لهذا المستخدم. يرجى تعيين باقة أولاً.',
+            ], 422);
+        }
+
+        $changes = [];
+
+        if (! empty($validated['ends_at'])) {
+            $subscription->ends_at = Carbon::parse((string) $validated['ends_at']);
+            $changes['ends_at'] = $subscription->ends_at->toIso8601String();
+        } elseif (! empty($validated['extend_days'])) {
+            $base = ($subscription->ends_at && $subscription->ends_at->isFuture())
+                ? $subscription->ends_at->copy()
+                : now();
+            $subscription->ends_at = $base->addDays((int) $validated['extend_days']);
+            $changes['extend_days'] = (int) $validated['extend_days'];
+            $changes['ends_at'] = $subscription->ends_at->toIso8601String();
+        }
+
+        if (! empty($validated['status'])) {
+            $subscription->status = (string) $validated['status'];
+            $changes['status'] = $subscription->status;
+        }
+
+        if (array_key_exists('messages_limit', $validated)) {
+            $subscription->messages_limit = $this->superAdminService->nullableInt($validated['messages_limit']);
+            $changes['messages_limit'] = $subscription->messages_limit;
+        }
+
+        if (array_key_exists('ai_messages_limit', $validated)) {
+            $subscription->ai_messages_limit = $this->superAdminService->nullableInt($validated['ai_messages_limit']);
+            $changes['ai_messages_limit'] = $subscription->ai_messages_limit;
+        }
+
+        if (array_key_exists('extra_businesses_limit', $validated) && $validated['extra_businesses_limit'] !== null) {
+            $subscription->extra_businesses_limit = (int) $validated['extra_businesses_limit'];
+            $changes['extra_businesses_limit'] = $subscription->extra_businesses_limit;
+        }
+
+        if (! empty($validated['reset_usage'])) {
+            $subscription->messages_used = 0;
+            $subscription->ai_messages_used = 0;
+            $changes['reset_usage'] = true;
+        }
+
+        $subscription->save();
+
+        $this->auditService->record(
+            $request->user(),
+            'subscription.extend',
+            "تعديل اشتراك المستخدم {$user->email}",
+            $subscription,
+            array_merge(['user_id' => $user->id], $changes)
+        );
+
+        return response()->json([
+            'data' => [
+                'subscription' => $subscription->fresh('plan'),
+            ],
+            'message' => "تم تحديث اشتراك {$user->name} بنجاح.",
+        ]);
+    }
+
+    /**
+     * Page 4 — Integrations & masked keys payload.
+     */
+    public function integrations(): JsonResponse
+    {
+        return response()->json([
+            'data' => [
+                'appSettings' => $this->superAdminService->getMaskedIntegrationSettings(),
+                'aiPricing' => app(AiBillingService::class)->getPricingSettings(),
+            ],
+        ]);
+    }
+
+    /**
+     * Page 5 — Live WhatsApp sessions mapped to businesses.
+     */
+    public function whatsappOperations(): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->superAdminService->getWhatsAppOperationsData(),
+        ]);
+    }
+
+    /**
      * Restart a WhatsApp instance on Node microservice.
      */
-    public function restartWhatsAppSession(string $sessionId): JsonResponse
+    public function restartWhatsAppSession(Request $request, string $sessionId): JsonResponse
     {
         if (! preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $sessionId)) {
             return response()->json([
@@ -89,6 +460,14 @@ class SuperAdminController extends Controller
             $response = $req->post("{$serviceUrl}/api/sessions/{$sessionId}/restart");
 
             if ($response->successful()) {
+                $this->auditService->record(
+                    $request->user(),
+                    'whatsapp.restart',
+                    "إعادة تشغيل جلسة واتساب {$sessionId}",
+                    WhatsappAccount::withoutGlobalScopes()->where('session_id', $sessionId)->first(),
+                    ['session_id' => $sessionId]
+                );
+
                 return response()->json([
                     'data' => $response->json(),
                     'message' => "تمت إعادة تشغيل الجلسة {$sessionId} بنجاح.",
@@ -106,13 +485,332 @@ class SuperAdminController extends Controller
     }
 
     /**
+     * Disconnect and delete a WhatsApp session on Node microservice and update DB state.
+     */
+    public function disconnectWhatsAppSession(Request $request, string $sessionId): JsonResponse
+    {
+        if (! preg_match('/^[a-zA-Z0-9_-]{1,64}$/', $sessionId)) {
+            return response()->json([
+                'message' => 'معرف الجلسة غير صالح.',
+            ], 422);
+        }
+
+        $nodeDeleted = false;
+        $nodeError = null;
+
+        try {
+            $serviceUrl = rtrim((string) config('services.whatsapp.service_url', 'http://127.0.0.1:3000'), '/');
+            $apiKey = config('services.whatsapp.api_key');
+            $req = Http::timeout(8);
+            if (! empty($apiKey)) {
+                $req = $req->withHeaders(['x-api-key' => $apiKey, 'Authorization' => 'Bearer '.$apiKey]);
+            }
+            $response = $req->delete("{$serviceUrl}/api/sessions/{$sessionId}");
+            $nodeDeleted = $response->successful();
+            if (! $nodeDeleted) {
+                $nodeError = $response->body();
+            }
+        } catch (\Throwable $e) {
+            $nodeError = $e->getMessage();
+        }
+
+        $account = WhatsappAccount::withoutGlobalScopes()->where('session_id', $sessionId)->first();
+        if ($account) {
+            $account->update([
+                'status' => 'disconnected',
+                'qr_code' => null,
+            ]);
+        }
+
+        $this->auditService->record(
+            $request->user(),
+            'whatsapp.disconnect',
+            "فصل وحذف جلسة واتساب {$sessionId}",
+            $account,
+            ['session_id' => $sessionId, 'node_deleted' => $nodeDeleted, 'node_error' => $nodeError]
+        );
+
+        return response()->json([
+            'data' => [
+                'session_id' => $sessionId,
+                'node_deleted' => $nodeDeleted,
+                'db_updated' => $account !== null,
+            ],
+            'message' => "تم فصل الجلسة {$sessionId} وتحديث حالتها في النظام بنجاح.",
+        ]);
+    }
+
+    /**
+     * Page 5 — Paginated list of failed queue jobs with exception previews.
+     */
+    public function indexFailedJobs(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        $query = DB::table('failed_jobs')->orderByDesc('failed_at');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('uuid', 'like', "%{$search}%")
+                    ->orWhere('queue', 'like', "%{$search}%")
+                    ->orWhere('payload', 'like', "%{$search}%")
+                    ->orWhere('exception', 'like', "%{$search}%");
+            });
+        }
+
+        $paginator = $query->paginate(15)->withQueryString();
+        $paginator->getCollection()->transform(function (object $job): array {
+            $payload = json_decode((string) $job->payload, true);
+            $displayName = is_array($payload)
+                ? (string) ($payload['displayName'] ?? $payload['job'] ?? 'UnknownJob')
+                : 'UnknownJob';
+            $exceptionText = (string) $job->exception;
+            $firstLine = trim((string) strtok($exceptionText, "\n"));
+
+            return [
+                'id' => $job->id,
+                'uuid' => $job->uuid,
+                'connection' => $job->connection,
+                'queue' => $job->queue,
+                'display_name' => $displayName,
+                'exception_preview' => Str::limit($firstLine !== '' ? $firstLine : $exceptionText, 180),
+                'exception' => $exceptionText,
+                'failed_at' => $job->failed_at,
+            ];
+        });
+
+        return response()->json([
+            'data' => [
+                'failedJobs' => $paginator,
+            ],
+        ]);
+    }
+
+    /**
+     * Retry a single failed job by UUID.
+     */
+    public function retryFailedJob(Request $request, string $uuid): JsonResponse
+    {
+        $exists = DB::table('failed_jobs')->where('uuid', $uuid)->exists();
+        if (! $exists) {
+            return response()->json([
+                'message' => 'المهمة الفاشلة غير موجودة.',
+            ], 404);
+        }
+
+        Artisan::call('queue:retry', ['id' => [$uuid]]);
+
+        $this->auditService->record(
+            $request->user(),
+            'job.retry',
+            "إعادة محاولة المهمة الفاشلة {$uuid}",
+            null,
+            ['uuid' => $uuid]
+        );
+
+        return response()->json([
+            'data' => ['uuid' => $uuid, 'retried' => true],
+            'message' => 'تم إرسال المهمة لإعادة المعالجة في الطابور.',
+        ]);
+    }
+
+    /**
+     * Delete a single failed job by UUID.
+     */
+    public function deleteFailedJob(Request $request, string $uuid): JsonResponse
+    {
+        $deleted = DB::table('failed_jobs')->where('uuid', $uuid)->delete();
+        if (! $deleted) {
+            return response()->json([
+                'message' => 'المهمة الفاشلة غير موجودة.',
+            ], 404);
+        }
+
+        $this->auditService->record(
+            $request->user(),
+            'job.delete',
+            "حذف المهمة الفاشلة {$uuid}",
+            null,
+            ['uuid' => $uuid]
+        );
+
+        return response()->json([
+            'data' => ['uuid' => $uuid, 'deleted' => true],
+            'message' => 'تم حذف المهمة الفاشلة من السجل.',
+        ]);
+    }
+
+    /**
+     * Retry all failed queue jobs.
+     */
+    public function retryAllFailedJobs(Request $request): JsonResponse
+    {
+        $count = (int) DB::table('failed_jobs')->count();
+        Artisan::call('queue:retry', ['id' => ['all']]);
+
+        $this->auditService->record(
+            $request->user(),
+            'job.retry_all',
+            "إعادة محاولة جميع المهام الفاشلة ({$count})",
+            null,
+            ['count' => $count]
+        );
+
+        return response()->json([
+            'data' => ['count' => $count],
+            'message' => "تمت جدولة إعادة محاولة {$count} مهمة فاشلة.",
+        ]);
+    }
+
+    /**
+     * Flush all failed queue jobs.
+     */
+    public function flushFailedJobs(Request $request): JsonResponse
+    {
+        $count = (int) DB::table('failed_jobs')->count();
+        Artisan::call('queue:flush');
+
+        $this->auditService->record(
+            $request->user(),
+            'job.flush',
+            "مسح جميع المهام الفاشلة ({$count})",
+            null,
+            ['count' => $count]
+        );
+
+        return response()->json([
+            'data' => ['flushed_count' => $count],
+            'message' => "تم مسح {$count} مهمة فاشلة من السجل.",
+        ]);
+    }
+
+    /**
+     * Page 6 — Paginated, filterable immutable admin audit logs.
+     */
+    public function auditLogs(Request $request): JsonResponse
+    {
+        $action = trim((string) $request->query('action', ''));
+        $adminId = $request->query('admin_id');
+        $search = trim((string) $request->query('search', ''));
+
+        $query = AdminAuditLog::with('admin:id,name,email')->latest('id');
+
+        if ($action !== '') {
+            $query->where('action', $action);
+        }
+
+        if ($adminId !== null && $adminId !== '' && is_numeric($adminId)) {
+            $query->where('admin_id', (int) $adminId);
+        }
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('summary', 'like', "%{$search}%")
+                    ->orWhere('action', 'like', "%{$search}%")
+                    ->orWhere('ip_address', 'like', "%{$search}%");
+            });
+        }
+
+        $logs = $query->paginate(20)->withQueryString();
+        $actions = AdminAuditLog::query()->select('action')->distinct()->orderBy('action')->pluck('action');
+        $admins = Admin::orderBy('name')->get(['id', 'name', 'email']);
+
+        return response()->json([
+            'data' => [
+                'auditLogs' => $logs,
+                'actions' => $actions,
+                'admins' => $admins,
+            ],
+        ]);
+    }
+
+    /**
+     * Page 6 — System announcement, maintenance mode, and simple user list for broadcasts.
+     */
+    public function systemSettings(): JsonResponse
+    {
+        $system = $this->superAdminService->getSystemAnnouncementAndMaintenance();
+
+        return response()->json([
+            'data' => [
+                'announcement' => $system['announcement'],
+                'maintenance' => $system['maintenance'],
+                'allUsersSimple' => User::select(['id', 'name', 'email'])->orderBy('name')->get(),
+            ],
+        ]);
+    }
+
+    /**
+     * Update global announcement banner settings.
+     */
+    public function updateAnnouncement(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'text' => ['nullable', 'string', 'max:1000'],
+            'type' => ['required', 'in:info,warning,danger'],
+        ]);
+
+        SystemSetting::set('global_announcement_enabled', (bool) $validated['enabled'], 'system');
+        SystemSetting::set('global_announcement_text', trim((string) ($validated['text'] ?? '')), 'system');
+        SystemSetting::set('global_announcement_type', (string) $validated['type'], 'system');
+
+        $this->auditService->record(
+            $request->user(),
+            'system.announcement',
+            $validated['enabled'] ? 'تفعيل/تحديث الإعلان العام للمنصة' : 'إيقاف الإعلان العام للمنصة',
+            null,
+            $validated
+        );
+
+        return response()->json([
+            'data' => [
+                'announcement' => $this->superAdminService->getSystemAnnouncementAndMaintenance()['announcement'],
+            ],
+            'message' => 'تم حفظ إعدادات الإعلان العام بنجاح.',
+        ]);
+    }
+
+    /**
+     * Toggle global maintenance mode and update displayed message.
+     */
+    public function updateMaintenance(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'message' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $message = trim((string) ($validated['message'] ?? '')) ?: 'المنصة في وضع الصيانة المؤقتة حالياً. يرجى المحاولة لاحقاً.';
+        SystemSetting::set('maintenance_mode_enabled', (bool) $validated['enabled'], 'system');
+        SystemSetting::set('maintenance_mode_message', $message, 'system');
+
+        $this->auditService->record(
+            $request->user(),
+            'system.maintenance',
+            $validated['enabled'] ? 'تفعيل وضع الصيانة الشامل للمنصة' : 'إيقاف وضع الصيانة وإعادة فتح المنصة',
+            null,
+            ['enabled' => (bool) $validated['enabled'], 'message' => $message]
+        );
+
+        return response()->json([
+            'data' => [
+                'maintenance' => $this->superAdminService->getSystemAnnouncementAndMaintenance()['maintenance'],
+            ],
+            'message' => $validated['enabled']
+                ? 'تم تفعيل وضع الصيانة بنجاح (المشرف العام غير متأثر).'
+                : 'تم إيقاف وضع الصيانة وإعادة تشغيل المنصة.',
+        ]);
+    }
+
+    /**
      * Store a new merchant user (never allows creating super admins via API).
      */
     public function storeUser(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email', 'unique:admins,email'],
             'password' => ['required', 'string', 'min:6'],
             'plan_id' => ['nullable', 'exists:plans,id'],
         ]);
@@ -122,7 +820,6 @@ class SuperAdminController extends Controller
                 'name' => $validated['name'],
                 'email' => $validated['email'],
                 'password' => Hash::make($validated['password']),
-                'is_super_admin' => false,
                 'email_verified_at' => now(),
             ]);
 
@@ -134,6 +831,8 @@ class SuperAdminController extends Controller
             return $user;
         });
 
+        $this->auditService->record($request->user(), 'user.create', "إنشاء المستخدم {$user->email}", $user);
+
         return response()->json([
             'data' => ['user' => $user->load('activeSubscription.plan')->loadCount('businesses')],
             'message' => "تم إنشاء المستخدم {$user->name} بنجاح.",
@@ -141,7 +840,7 @@ class SuperAdminController extends Controller
     }
 
     /**
-     * Update a user (never modifies is_super_admin).
+     * Update a merchant user.
      */
     public function updateUser(Request $request, User $user): JsonResponse
     {
@@ -175,6 +874,8 @@ class SuperAdminController extends Controller
             }
         });
 
+        $this->auditService->record($request->user(), 'user.update', "تحديث بيانات المستخدم {$user->email}", $user);
+
         return response()->json([
             'data' => ['user' => $user->fresh('activeSubscription.plan')->loadCount('businesses')],
             'message' => "تم تحديث بيانات المستخدم {$user->name} بنجاح.",
@@ -182,30 +883,19 @@ class SuperAdminController extends Controller
     }
 
     /**
-     * Delete a user with protection for self and last super admin.
+     * Delete a merchant user.
      */
     public function destroyUser(Request $request, User $user): JsonResponse
     {
         $currentAdmin = $request->user();
 
-        if ($currentAdmin->id === $user->id) {
-            return response()->json([
-                'message' => 'لا يمكنك حذف حسابك الشخصي الحالي.',
-            ], 422);
-        }
-
-        if ($user->is_super_admin) {
-            $otherAdminsCount = User::where('is_super_admin', true)->where('id', '!=', $user->id)->count();
-            if ($otherAdminsCount === 0) {
-                return response()->json([
-                    'message' => 'لا يمكنك حذف الأدمن الوحيد للنظام.',
-                ], 422);
-            }
-        }
-
         $userName = $user->name;
+        $userEmail = $user->email;
+        $userId = $user->id;
         $user->tokens()->delete();
         $user->delete();
+
+        $this->auditService->record($currentAdmin, 'user.delete', "حذف المستخدم {$userEmail}", null, ['deleted_user_id' => $userId]);
 
         return response()->json([
             'data' => null,
@@ -228,6 +918,14 @@ class SuperAdminController extends Controller
 
         $subscription = $this->superAdminService->activateSubscriptionForUser($user, $plan, $months);
 
+        $this->auditService->record(
+            $request->user(),
+            'subscription.assign',
+            "تعيين باقة {$plan->name} للمستخدم {$user->email} لمدة {$months} شهر",
+            $subscription,
+            ['user_id' => $user->id, 'plan_id' => $plan->id, 'duration_months' => $months]
+        );
+
         return response()->json([
             'data' => ['subscription' => $subscription->load('plan')],
             'message' => "تم تعيين الباقة للمستخدم {$user->name} بنجاح.",
@@ -248,6 +946,8 @@ class SuperAdminController extends Controller
             'name' => $validated['name'],
             'user_id' => $validated['user_id'],
         ]);
+
+        $this->auditService->record($request->user(), 'business.create', "إنشاء متجر {$business->name}", $business);
 
         return response()->json([
             'data' => ['business' => $business->load('user:id,name,email')->loadCount(['contacts', 'conversations'])],
@@ -270,6 +970,8 @@ class SuperAdminController extends Controller
             'user_id' => $validated['user_id'],
         ]);
 
+        $this->auditService->record($request->user(), 'business.update', "تحديث بيانات متجر {$business->name}", $business);
+
         return response()->json([
             'data' => ['business' => $business->fresh('user:id,name,email')->loadCount(['contacts', 'conversations'])],
             'message' => "تم تحديث بيانات المتجر {$business->name} بنجاح.",
@@ -279,10 +981,13 @@ class SuperAdminController extends Controller
     /**
      * Delete a business from Super Admin.
      */
-    public function destroyBusiness(Business $business): JsonResponse
+    public function destroyBusiness(Request $request, Business $business): JsonResponse
     {
         $name = $business->name;
+        $businessId = $business->id;
         $business->delete();
+
+        $this->auditService->record($request->user(), 'business.delete', "حذف متجر {$name}", null, ['deleted_business_id' => $businessId]);
 
         return response()->json([
             'data' => null,
@@ -343,6 +1048,8 @@ class SuperAdminController extends Controller
 
             return $plan;
         });
+
+        $this->auditService->record($request->user(), 'plan.create', "إنشاء باقة {$plan->name}", $plan);
 
         return response()->json([
             'data' => ['plan' => $plan->loadCount('subscriptions')],
@@ -405,6 +1112,8 @@ class SuperAdminController extends Controller
             }
         });
 
+        $this->auditService->record($request->user(), 'plan.update', "تحديث باقة {$plan->name}", $plan);
+
         return response()->json([
             'data' => ['plan' => $plan->fresh()->loadCount('subscriptions')],
             'message' => "تم تحديث باقة التسعير {$plan->name} بنجاح.",
@@ -414,7 +1123,7 @@ class SuperAdminController extends Controller
     /**
      * Delete a pricing plan.
      */
-    public function destroyPlan(Plan $plan): JsonResponse
+    public function destroyPlan(Request $request, Plan $plan): JsonResponse
     {
         if ($plan->subscriptions()->exists()) {
             return response()->json([
@@ -423,7 +1132,10 @@ class SuperAdminController extends Controller
         }
 
         $name = $plan->name;
+        $planId = $plan->id;
         $plan->delete();
+
+        $this->auditService->record($request->user(), 'plan.delete', "حذف باقة {$name}", null, ['deleted_plan_id' => $planId]);
 
         return response()->json([
             'data' => null,
@@ -434,12 +1146,13 @@ class SuperAdminController extends Controller
     /**
      * Toggle Plan active status.
      */
-    public function togglePlanActive(Plan $plan): JsonResponse
+    public function togglePlanActive(Request $request, Plan $plan): JsonResponse
     {
         $plan->is_active = ! $plan->is_active;
         $plan->save();
 
         $status = $plan->is_active ? 'تفعيل' : 'تعطيل';
+        $this->auditService->record($request->user(), 'plan.toggle', "{$status} باقة {$plan->name}", $plan, ['is_active' => $plan->is_active]);
 
         return response()->json([
             'data' => ['plan' => $plan->fresh()->loadCount('subscriptions')],
@@ -482,6 +1195,8 @@ class SuperAdminController extends Controller
             'is_active' => (bool) ($validated['is_active'] ?? true),
         ]);
 
+        $this->auditService->record($request->user(), 'addon.create', "إنشاء حزمة شحن {$pack->name}", $pack);
+
         return response()->json([
             'data' => ['addonPack' => $pack],
             'message' => "تمت إضافة حزمة الشحن {$pack->name} بنجاح.",
@@ -513,6 +1228,8 @@ class SuperAdminController extends Controller
                 : (bool) $addonPack->is_active,
         ]);
 
+        $this->auditService->record($request->user(), 'addon.update', "تحديث حزمة شحن {$addonPack->name}", $addonPack);
+
         return response()->json([
             'data' => ['addonPack' => $addonPack->fresh()],
             'message' => "تم تحديث حزمة الشحن {$addonPack->name} بنجاح.",
@@ -522,10 +1239,13 @@ class SuperAdminController extends Controller
     /**
      * Delete an add-on / top-up pack.
      */
-    public function destroyAddonPack(AddonPack $addonPack): JsonResponse
+    public function destroyAddonPack(Request $request, AddonPack $addonPack): JsonResponse
     {
         $name = $addonPack->name;
+        $packId = $addonPack->id;
         $addonPack->delete();
+
+        $this->auditService->record($request->user(), 'addon.delete', "حذف حزمة شحن {$name}", null, ['deleted_addon_pack_id' => $packId]);
 
         return response()->json([
             'data' => null,
@@ -571,6 +1291,8 @@ class SuperAdminController extends Controller
             SystemSetting::set('meta_webhook_verify_token', $verifyToken, 'meta');
         }
 
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات Meta OAuth');
+
         return response()->json([
             'data' => ['updated' => true],
             'message' => 'تم حفظ وتحديث إعدادات تطبيق Meta (Facebook & Instagram) بنجاح.',
@@ -599,6 +1321,8 @@ class SuperAdminController extends Controller
             SystemSetting::set('tiktok_scopes', trim((string) ($validated['scopes'] ?? '')), 'tiktok');
         }
 
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات TikTok OAuth');
+
         return response()->json([
             'data' => ['updated' => true],
             'message' => 'تم حفظ وتحديث إعدادات تطبيق TikTok بنجاح.',
@@ -625,6 +1349,8 @@ class SuperAdminController extends Controller
 
         SystemSetting::set('google_auth_enabled', $validated['enabled'], 'google');
 
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات Google OAuth');
+
         return response()->json([
             'data' => ['updated' => true],
             'message' => 'تم حفظ وتحديث إعدادات تطبيق Google بنجاح.',
@@ -650,6 +1376,8 @@ class SuperAdminController extends Controller
         SystemSetting::set('groq_model', trim((string) $validated['model']), 'groq');
         SystemSetting::set('groq_enabled', $validated['enabled'], 'groq');
 
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات Groq AI');
+
         return response()->json([
             'data' => ['updated' => true],
             'message' => 'تم حفظ وتحديث إعدادات Groq للذكاء الاصطناعي بنجاح.',
@@ -674,6 +1402,11 @@ class SuperAdminController extends Controller
             (float) $validated['ai_markup_percentage'],
             $validated['models']
         );
+
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث تسعير الذكاء الاصطناعي وسعر الصرف', null, [
+            'usd_to_egp_rate' => $validated['usd_to_egp_rate'],
+            'ai_markup_percentage' => $validated['ai_markup_percentage'],
+        ]);
 
         return response()->json([
             'data' => ['aiPricing' => $pricing],
@@ -703,6 +1436,14 @@ class SuperAdminController extends Controller
         );
 
         $typeLabel = $validated['balance_type'] === 'free' ? 'المجاني' : 'المدفوع';
+
+        $this->auditService->record(
+            $request->user(),
+            'wallet.adjust',
+            "تعديل الرصيد {$typeLabel} لمتجر {$updated->name} ({$validated['operation']} {$validated['amount']} ج.م)",
+            $updated,
+            $validated
+        );
 
         return response()->json([
             'data' => [
@@ -756,6 +1497,14 @@ class SuperAdminController extends Controller
             $updated = $user->fresh();
         }
 
+        $this->auditService->record(
+            $request->user(),
+            'wallet.adjust',
+            "تعديل محفظة {$user->email} ({$validated['balance_type']}: {$validated['operation']} {$amount} ج.م)",
+            $user,
+            ['balance_type' => $validated['balance_type'], 'operation' => $validated['operation'], 'amount' => $amount, 'description' => $description]
+        );
+
         return response()->json([
             'data' => [
                 'user' => $updated->only(['id', 'name', 'email', 'wallet_balance', 'free_ai_balance']),
@@ -778,6 +1527,8 @@ class SuperAdminController extends Controller
         SystemSetting::set('instapay_address', trim((string) ($validated['instapay_address'] ?? '')), 'payment_gateways');
         SystemSetting::set('instapay_name', trim((string) ($validated['instapay_name'] ?? '')), 'payment_gateways');
         SystemSetting::set('vodafone_cash_number', trim((string) ($validated['vodafone_cash_number'] ?? '')), 'payment_gateways');
+
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات InstaPay و Vodafone Cash');
 
         return response()->json([
             'data' => ['manualGateways' => $walletService->getManualGatewaySettings()],
@@ -870,6 +1621,14 @@ class SuperAdminController extends Controller
             ], 422);
         }
 
+        $this->auditService->record(
+            $admin,
+            'topup.approve',
+            "اعتماد طلب شحن #{$approved->id} بمبلغ {$approved->amount_egp} ج.م",
+            $approved,
+            ['user_id' => $approved->user_id, 'amount_egp' => (float) $approved->amount_egp, 'method' => $approved->method]
+        );
+
         $owner = User::find((int) $approved->user_id);
         if ($owner) {
             app(PushNotificationService::class)->notifyBillingEvent(
@@ -918,6 +1677,14 @@ class SuperAdminController extends Controller
             ], 422);
         }
 
+        $this->auditService->record(
+            $admin,
+            'topup.reject',
+            "رفض طلب شحن #{$rejected->id}",
+            $rejected,
+            ['user_id' => $rejected->user_id, 'admin_notes' => $rejected->admin_notes]
+        );
+
         $owner = User::find((int) $rejected->user_id);
         if ($owner) {
             app(PushNotificationService::class)->notifyBillingEvent(
@@ -954,6 +1721,8 @@ class SuperAdminController extends Controller
 
         SystemSetting::set('fawry_merchant_wallet', trim((string) ($validated['merchant_wallet'] ?? '')), 'fawry');
         SystemSetting::set('fawry_mode', $validated['mode'], 'fawry');
+
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات بوابة فوري (Fawry)');
 
         return response()->json([
             'data' => ['updated' => true],
@@ -1160,6 +1929,8 @@ class SuperAdminController extends Controller
 
         SystemSetting::set('firebase_push_enabled', (bool) $validated['enabled'], 'firebase');
 
+        $this->auditService->record($request->user(), 'settings.update', 'تحديث إعدادات Firebase FCM v1');
+
         return response()->json([
             'data' => ['firebase' => $pushService->getMaskedConfig()],
             'message' => 'تم حفظ إعدادات Firebase Cloud Messaging بنجاح.',
@@ -1216,6 +1987,14 @@ class SuperAdminController extends Controller
             );
         }
 
+        $this->auditService->record(
+            $request->user(),
+            'notification.broadcast',
+            "إرسال إشعار عام ({$target}) إلى ".count($descriptors).' مستلم',
+            null,
+            ['target' => $target, 'recipients_count' => count($descriptors), 'title' => $validated['title']]
+        );
+
         return response()->json([
             'data' => ['recipients_count' => count($descriptors)],
             'message' => 'تم إرسال الإشعار العام للطابور بنجاح.',
@@ -1225,13 +2004,182 @@ class SuperAdminController extends Controller
     /**
      * Clear application cache and optimize system.
      */
-    public function clearSystemCache(): JsonResponse
+    public function clearSystemCache(Request $request): JsonResponse
     {
         Artisan::call('optimize:clear');
+
+        $this->auditService->record($request->user(), 'system.optimize', 'تنظيف ذاكرة التخزين المؤقت وإعادة تهيئة النظام');
 
         return response()->json([
             'data' => ['cleared' => true],
             'message' => 'تم تنظيف ذاكرة التخزين المؤقت (Cache) وإعادة تهيئة النظام بنجاح.',
+        ]);
+    }
+
+    /**
+     * Personal Account — Return current Super Admin profile, active Sanctum tokens, and recent audit logs.
+     */
+    public function showAccount(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        $currentTokenId = $admin->currentAccessToken()?->id;
+
+        $tokens = $admin->tokens()
+            ->orderByDesc('last_used_at')
+            ->orderByDesc('id')
+            ->get(['id', 'name', 'last_used_at', 'created_at'])
+            ->map(fn ($token): array => [
+                'id' => $token->id,
+                'name' => $token->name,
+                'last_used_at' => $token->last_used_at?->toIso8601String(),
+                'created_at' => $token->created_at?->toIso8601String(),
+                'is_current' => $currentTokenId !== null && (int) $token->id === (int) $currentTokenId,
+            ])
+            ->values();
+
+        $recentLogs = AdminAuditLog::where('admin_id', $admin->id)
+            ->latest('id')
+            ->limit(10)
+            ->get();
+
+        return response()->json([
+            'data' => [
+                'user' => $admin->only(['id', 'name', 'email', 'last_login_at', 'created_at']),
+                'tokens' => $tokens,
+                'recentAuditLogs' => $recentLogs,
+            ],
+        ]);
+    }
+
+    /**
+     * Personal Account — Update current Super Admin name and email.
+     */
+    public function updateAccountProfile(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:admins,email,'.$admin->id],
+        ]);
+
+        $admin->update([
+            'name' => trim((string) $validated['name']),
+            'email' => strtolower(trim((string) $validated['email'])),
+        ]);
+
+        $this->auditService->record(
+            $admin,
+            'admin.profile_update',
+            'تحديث بيانات حساب المشرف العام',
+            $admin,
+            ['email' => $admin->email]
+        );
+
+        return response()->json([
+            'data' => ['user' => array_merge($admin->fresh()->only(['id', 'name', 'email', 'last_login_at', 'created_at']), ['is_super_admin' => true])],
+            'message' => 'تم تحديث بيانات حسابك بنجاح.',
+        ]);
+    }
+
+    /**
+     * Personal Account — Update current Super Admin password after verifying current password.
+     */
+    public function updateAccountPassword(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        if (! Hash::check((string) $validated['current_password'], (string) $admin->password)) {
+            return response()->json([
+                'message' => 'كلمة المرور الحالية غير صحيحة.',
+                'errors' => [
+                    'current_password' => ['كلمة المرور الحالية غير صحيحة.'],
+                ],
+            ], 422);
+        }
+
+        $admin->update([
+            'password' => Hash::make((string) $validated['password']),
+        ]);
+
+        $this->auditService->record(
+            $admin,
+            'admin.password_update',
+            'تغيير كلمة مرور المشرف العام',
+            $admin
+        );
+
+        return response()->json([
+            'data' => ['updated' => true],
+            'message' => 'تم تغيير كلمة المرور بنجاح.',
+        ]);
+    }
+
+    /**
+     * Personal Account — Revoke a specific non-current Sanctum session token.
+     */
+    public function revokeAccountSession(Request $request, int $tokenId): JsonResponse
+    {
+        $admin = $request->user();
+        $currentTokenId = $admin->currentAccessToken()?->id;
+
+        if ($currentTokenId !== null && (int) $tokenId === (int) $currentTokenId) {
+            return response()->json([
+                'message' => 'لا يمكنك إنهاء الجلسة الحالية من هنا. استخدم زر تسجيل الخروج.',
+            ], 422);
+        }
+
+        $deleted = $admin->tokens()->whereKey($tokenId)->delete();
+        if (! $deleted) {
+            return response()->json([
+                'message' => 'الجلسة غير موجودة.',
+            ], 404);
+        }
+
+        $this->auditService->record(
+            $admin,
+            'admin.session_revoke',
+            "إنهاء جلسة للمشرف العام (#{$tokenId})",
+            $admin,
+            ['token_id' => $tokenId]
+        );
+
+        return response()->json([
+            'data' => ['revoked' => true, 'token_id' => $tokenId],
+            'message' => 'تم إنهاء الجلسة بنجاح.',
+        ]);
+    }
+
+    /**
+     * Personal Account — Revoke all other active Sanctum session tokens except the current one.
+     */
+    public function revokeOtherAccountSessions(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        $currentTokenId = $admin->currentAccessToken()?->id;
+
+        $query = $admin->tokens();
+        if ($currentTokenId !== null) {
+            $query->where('id', '!=', $currentTokenId);
+        }
+
+        $revokedCount = $query->count();
+        $query->delete();
+
+        $this->auditService->record(
+            $admin,
+            'admin.session_revoke',
+            "إنهاء جميع جلسات المشرف العام الأخرى ({$revokedCount})",
+            $admin,
+            ['revoked_count' => $revokedCount]
+        );
+
+        return response()->json([
+            'data' => ['revoked_count' => $revokedCount],
+            'message' => "تم إنهاء {$revokedCount} جلسة أخرى بنجاح.",
         ]);
     }
 }

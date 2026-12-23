@@ -318,9 +318,8 @@ onUnmounted(() => {
                 <Sparkles class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>مرتبط مباشرة بالمساعد الذكي (AI)</span>
               </BaseBadge>
-              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight flex flex-wrap items-center gap-3">
-                <span>كتالوج المنتجات</span>
-                <BaseBadge tone="neutral">{{ stats.total }} منتج</BaseBadge>
+              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+                كتالوج المنتجات
               </h1>
               <p class="text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 أدر منتجاتك وأسعارك والمخزون بدقة. يقرأ الذكاء الاصطناعي المنتجات النشطة المتوفرة في المخزون فقط للرد على العملاء دون تخمين.
@@ -403,56 +402,27 @@ onUnmounted(() => {
 
       <!-- Main Content -->
       <div class="py-6 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 w-full">
-        <!-- Search & Filters -->
-        <BaseCard class="space-y-3">
-          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div class="relative flex-1">
-              <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-              <input
-                type="search"
-                v-model="searchQuery"
-                @input="onSearchInput"
-                placeholder="ابحث باسم المنتج أو رمز SKU..."
-                aria-label="بحث في المنتجات"
-                class="w-full min-h-[44px] ps-10 pe-12 py-2.5 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-soft)] transition"
-              />
-              <button
-                v-if="searchQuery"
-                type="button"
-                @click="clearSearch"
-                aria-label="مسح البحث"
-                class="absolute end-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                <X class="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div class="flex items-center gap-2 overflow-x-auto pb-0.5 text-sm">
-              <button
-                type="button"
-                @click="setStatusFilter('all')"
-                class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-                :class="statusFilter === 'all' ? 'bg-[var(--accent-primary)] text-white border-transparent' : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-              >
-                الكل ({{ stats.total }})
-              </button>
-              <button
-                type="button"
-                @click="setStatusFilter('active')"
-                class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-                :class="statusFilter === 'active' ? 'bg-emerald-600 text-white border-transparent' : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-              >
-                نشط ({{ stats.active }})
-              </button>
-              <button
-                type="button"
-                @click="setStatusFilter('inactive')"
-                class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-                :class="statusFilter === 'inactive' ? 'bg-slate-600 text-white border-transparent' : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-              >
-                متوقف ({{ stats.inactive }})
-              </button>
-            </div>
+        <!-- Search -->
+        <BaseCard>
+          <div class="relative">
+            <Search class="w-4 h-4 text-[var(--text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input
+              type="search"
+              v-model="searchQuery"
+              @input="onSearchInput"
+              placeholder="ابحث باسم المنتج أو رمز SKU..."
+              aria-label="بحث في المنتجات"
+              class="w-full min-h-[44px] ps-10 pe-12 py-2.5 bg-[var(--bg-input)] border border-[var(--border-strong)] rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] focus:ring-2 focus:ring-[var(--accent-soft)] transition"
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              @click="clearSearch"
+              aria-label="مسح البحث"
+              class="absolute end-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X class="w-4 h-4" aria-hidden="true" />
+            </button>
           </div>
         </BaseCard>
 

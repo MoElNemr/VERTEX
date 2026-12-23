@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\SystemSetting;
@@ -18,7 +19,7 @@ class CentralizedGroqAiTest extends TestCase
 
     public function test_superadmin_can_save_groq_settings(): void
     {
-        $superAdmin = User::factory()->create(['is_super_admin' => true]);
+        $superAdmin = Admin::factory()->create();
         Sanctum::actingAs($superAdmin, ['role:super_admin']);
 
         $response = $this->postJson('/api/v1/admin/settings/groq', [

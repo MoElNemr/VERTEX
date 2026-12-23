@@ -43,7 +43,7 @@ class AutoReplyService
             return null;
         }
 
-        if (! $owner->is_super_admin && ! $owner->activeSubscription()->exists()) {
+        if (! $owner->activeSubscription()->exists()) {
             Log::info("Auto-reply skipped for business {$business->id}: subscription inactive (read-only mode).");
 
             return null;
@@ -130,7 +130,7 @@ class AutoReplyService
             return false;
         }
 
-        if (! $owner->is_super_admin && ! $owner->activeSubscription()->exists()) {
+        if (! $owner->activeSubscription()->exists()) {
             return false;
         }
 
@@ -256,7 +256,7 @@ class AutoReplyService
             return false;
         }
 
-        if (! $owner->is_super_admin && ! $owner->activeSubscription()->exists()) {
+        if (! $owner->activeSubscription()->exists()) {
             Log::info("Comment auto-reply skipped for business {$business->id}: subscription inactive (read-only mode).");
 
             return false;

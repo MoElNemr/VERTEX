@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\Order;
 use App\Models\TeamMember;
@@ -11,6 +12,11 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 
 class OrderPolicy
 {
+    public function before(Authenticatable $actor, string $ability): ?bool
+    {
+        return $actor instanceof Admin ? true : null;
+    }
+
     /**
      * Determine whether the actor can list orders in the business.
      */
@@ -99,7 +105,7 @@ class OrderPolicy
     protected function canAccessBusiness(Authenticatable $actor, Business $business): bool
     {
         if ($actor instanceof User) {
-            return (bool) $actor->is_super_admin || (int) $business->user_id === (int) $actor->id;
+            return (int) $business->user_id === (int) $actor->id;
         }
 
         if ($actor instanceof TeamMember) {
@@ -113,7 +119,7 @@ class OrderPolicy
     protected function canManageBusiness(Authenticatable $actor, Business $business): bool
     {
         if ($actor instanceof User) {
-            return (bool) $actor->is_super_admin || (int) $business->user_id === (int) $actor->id;
+            return (int) $business->user_id === (int) $actor->id;
         }
 
         if ($actor instanceof TeamMember) {

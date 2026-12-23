@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\User;
+use App\Models\Admin;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +21,7 @@ class EnsureSuperAdminApi
     {
         $actor = $request->user();
 
-        if (! $actor instanceof User || ! (bool) $actor->is_super_admin || ! $actor->tokenCan('role:super_admin')) {
+        if (! $actor instanceof Admin || ! $actor->tokenCan('role:super_admin')) {
             return response()->json([
                 'message' => 'غير مصرح لك بالوصول إلى لوحة التحكم الرئيسية (Super Admin).',
             ], 403);

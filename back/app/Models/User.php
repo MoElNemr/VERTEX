@@ -20,7 +20,8 @@ class User extends Authenticatable
         'facebook_id',
         'avatar',
         'password',
-        'is_super_admin',
+        'is_suspended',
+        'suspended_reason',
         'wallet_balance',
         'free_ai_balance',
         'notification_preferences',
@@ -36,16 +37,11 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
-            'is_super_admin' => 'boolean',
+            'is_suspended' => 'boolean',
             'wallet_balance' => 'decimal:4',
             'free_ai_balance' => 'decimal:4',
             'notification_preferences' => 'array',
         ];
-    }
-
-    public function isSuperAdmin(): bool
-    {
-        return (bool) $this->is_super_admin;
     }
 
     public function subscriptions()

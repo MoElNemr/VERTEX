@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Events\MessageSent;
 use App\Jobs\SendOutboundMessageJob;
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
@@ -229,7 +230,7 @@ class ApiDomainEndpointsTest extends TestCase
             ->assertJsonPath('data.aiSetting.ai_enabled', true);
 
         // SuperAdmin API overview + TikTok scopes + Plan 0 quota preservation
-        $admin = User::factory()->create(['is_super_admin' => true]);
+        $admin = Admin::factory()->create();
         SystemSetting::set('groq_api_key', 'gsk_super_secret_1234', 'groq');
         $adminToken = $admin->createToken('admin', ['role:super_admin'])->plainTextToken;
         $this->app['auth']->forgetGuards();

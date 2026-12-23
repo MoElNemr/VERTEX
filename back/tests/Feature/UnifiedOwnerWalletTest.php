@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AddonPack;
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
@@ -58,7 +59,7 @@ class UnifiedOwnerWalletTest extends TestCase
     {
         Storage::fake('local');
 
-        $admin = User::factory()->create(['is_super_admin' => true]);
+        $admin = Admin::factory()->create();
         $owner = User::factory()->unpaid()->create();
         $otherOwner = User::factory()->unpaid()->create();
         Business::create(['user_id' => $owner->id, 'name' => 'Manual Topup Store']);

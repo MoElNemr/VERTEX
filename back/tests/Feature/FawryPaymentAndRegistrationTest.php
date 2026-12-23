@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
 use App\Models\SystemSetting;
@@ -227,7 +228,7 @@ class FawryPaymentAndRegistrationTest extends TestCase
 
     public function test_superadmin_can_update_fawry_settings(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true]);
+        $admin = Admin::factory()->create();
         Sanctum::actingAs($admin, ['role:super_admin']);
 
         $response = $this->postJson('/api/v1/admin/fawry/settings', [

@@ -37,6 +37,10 @@ registerApiHandlers({
     await authStore.clearAuth();
     router.replace({ name: 'team.login' });
   },
+  onAccountSuspended: async () => {
+    await authStore.clearAuth();
+    router.replace({ name: 'login' });
+  },
 });
 
 async function bootstrap() {

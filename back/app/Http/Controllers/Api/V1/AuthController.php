@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\BootstrapService;
@@ -34,7 +35,7 @@ class AuthController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class],
+            'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:'.User::class, 'unique:admins,email'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             'plan_id' => ['nullable', 'exists:plans,id'],
             'billing_cycle' => ['nullable', 'in:monthly,yearly'],
@@ -89,9 +90,13 @@ class AuthController extends Controller
         $user = User::where('email', $email)->first();
 
         if ($user && $user->password && Hash::check($validated['password'], $user->password)) {
-            if ((bool) $user->is_super_admin) {
+            if ((bool) $user->is_suspended) {
                 return response()->json([
-                    'message' => 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.',
+                    'message' => $user->suspended_reason
+                        ? "تم إيقاف حسابك: {$user->suspended_reason}"
+                        : 'تم إيقاف حسابك حالياً. يرجى التواصل مع إدارة المنصة.',
+                    'code' => 'ACCOUNT_SUSPENDED',
+                    'reason' => $user->suspended_reason,
                 ], 403);
             }
 
@@ -127,6 +132,14 @@ class AuthController extends Controller
                     'bootstrap' => $this->bootstrapService->build($teamMember),
                 ],
             ]);
+        }
+
+        $adminAccount = Admin::where('email', $email)->first();
+
+        if ($adminAccount && $adminAccount->password && Hash::check($validated['password'], $adminAccount->password)) {
+            return response()->json([
+                'message' => 'حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.',
+            ], 403);
         }
 
         RateLimiter::hit($throttleKey);
@@ -198,9 +211,18 @@ class AuthController extends Controller
 
         $this->ensureNotRateLimited($throttleKey);
 
-        $user = User::where('email', $email)->first();
+        $admin = Admin::where('email', $email)->first();
 
-        if (! $user || ! $user->password || ! Hash::check($validated['password'], $user->password)) {
+        if (! $admin || ! $admin->password || ! Hash::check($validated['password'], $admin->password)) {
+            $merchantUser = User::where('email', $email)->first();
+            if ($merchantUser && $merchantUser->password && Hash::check($validated['password'], $merchantUser->password)) {
+                RateLimiter::hit($throttleKey);
+
+                return response()->json([
+                    'message' => 'غير مصرح لك بالوصول. هذه البوابة مخصصة لمالك المنصة فقط.',
+                ], 403);
+            }
+
             RateLimiter::hit($throttleKey);
 
             throw ValidationException::withMessages([
@@ -208,21 +230,14 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! (bool) $user->is_super_admin) {
-            RateLimiter::hit($throttleKey);
-
-            return response()->json([
-                'message' => 'غير مصرح لك بالوصول. هذه البوابة مخصصة لمالك المنصة فقط.',
-            ], 403);
-        }
-
         RateLimiter::clear($throttleKey);
-        $token = $user->createToken((string) ($validated['device_name'] ?? 'api-admin'), ['role:super_admin'])->plainTextToken;
+        $admin->forceFill(['last_login_at' => now()])->save();
+        $token = $admin->createToken((string) ($validated['device_name'] ?? 'api-admin'), ['role:super_admin'])->plainTextToken;
 
         return response()->json([
             'data' => [
                 'token' => $token,
-                'bootstrap' => $this->bootstrapService->build($user),
+                'bootstrap' => $this->bootstrapService->build($admin),
             ],
         ]);
     }

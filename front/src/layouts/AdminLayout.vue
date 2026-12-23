@@ -1,10 +1,21 @@
 <script setup>
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import BaseBadge from '@/components/ui/BaseBadge.vue';
 import ThemeToggle from '@/components/ui/ThemeToggle.vue';
-import { Crown, LayoutDashboard, LogOut, Menu, X, ShieldAlert } from 'lucide-vue-next';
+import {
+  Crown,
+  LayoutDashboard,
+  Users,
+  CreditCard,
+  KeyRound,
+  Server,
+  ShieldCheck,
+  LogOut,
+  Menu,
+  X,
+} from 'lucide-vue-next';
 
 defineProps({
   health: {
@@ -13,9 +24,23 @@ defineProps({
   },
 });
 
+const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const isMobileNavOpen = ref(false);
+
+const navItems = [
+  { name: 'admin.overview', label: 'نظرة عامة', icon: LayoutDashboard },
+  { name: 'admin.tenants', label: 'المستخدمون والمتاجر', icon: Users },
+  { name: 'admin.finance', label: 'المالية والاشتراكات', icon: CreditCard },
+  { name: 'admin.integrations', label: 'التكاملات والمفاتيح', icon: KeyRound },
+  { name: 'admin.operations', label: 'العمليات والخوادم', icon: Server },
+  { name: 'admin.security', label: 'الأمان والنظام', icon: ShieldCheck },
+];
+
+function isActive(name) {
+  return route.name === name;
+}
 
 async function handleLogout() {
   isMobileNavOpen.value = false;
@@ -43,52 +68,54 @@ async function handleLogout() {
         </div>
       </div>
 
-      <nav class="flex-1 overflow-y-auto p-3 space-y-4" aria-label="قائمة الإدارة العليا">
-        <div class="space-y-1.5">
-          <span class="px-3 text-xs font-semibold text-[var(--text-muted)] block">
-            إدارة المنصة
-          </span>
-          <router-link
-            :to="{ name: 'admin.overview' }"
-            class="min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--accent-primary)] text-white shadow-sm shadow-indigo-500/20"
-          >
-            <LayoutDashboard class="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>لوحة التحكم الرئيسية</span>
-          </router-link>
-        </div>
-
-        <div class="p-3.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-2">
-          <div class="flex items-center gap-2 text-[var(--text-primary)] font-semibold">
-            <ShieldAlert class="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" aria-hidden="true" />
-            <span>منطقة سيادية</span>
-          </div>
-          <p class="text-xs text-[var(--text-secondary)] leading-relaxed">
-            أنت الآن في لوحة المالك المعزولة. أي تعديل ينعكس مباشرة على قاعدة بيانات وخوادم المنصة.
-          </p>
-        </div>
+      <nav class="flex-1 overflow-y-auto p-3 space-y-1" aria-label="قائمة الإدارة العليا">
+        <span class="px-3 text-xs font-semibold text-[var(--text-muted)] block mb-1.5">
+          مركز القيادة
+        </span>
+        <router-link
+          v-for="item in navItems"
+          :key="item.name"
+          :to="{ name: item.name }"
+          class="min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"
+          :class="isActive(item.name)
+            ? 'bg-[var(--accent-primary)] text-white shadow-sm shadow-indigo-500/20'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
+        >
+          <component :is="item.icon" class="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span class="truncate">{{ item.label }}</span>
+        </router-link>
       </nav>
 
-      <div class="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3">
+      <div class="p-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5">
         <ThemeToggle variant="segmented" />
 
-        <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-          <div class="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-500/20 border border-purple-200 dark:border-purple-500/35 flex items-center justify-center shrink-0">
-            <Crown class="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          </div>
-          <div class="min-w-0 text-start">
-            <span class="font-bold text-xs text-[var(--text-primary)] block truncate">{{ authStore.user?.name }}</span>
-            <span class="text-xs text-amber-700 dark:text-amber-300 block truncate">مالك المنصة</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          @click="handleLogout"
-          class="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/25 transition cursor-pointer"
+        <div
+          class="flex items-center justify-between gap-2 p-2 rounded-xl bg-[var(--bg-elevated)] border transition"
+          :class="isActive('admin.account') ? 'border-[var(--accent-primary)] ring-1 ring-[var(--accent-primary)]/25' : 'border-[var(--border-subtle)]'"
         >
-          <LogOut class="w-4 h-4" aria-hidden="true" />
-          <span>تسجيل خروج الأدمن</span>
-        </button>
+          <router-link
+            :to="{ name: 'admin.account' }"
+            class="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-90 transition"
+          >
+            <div class="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-500/20 border border-purple-200 dark:border-purple-500/35 flex items-center justify-center shrink-0">
+              <Crown class="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            </div>
+            <div class="min-w-0 text-start">
+              <span class="font-bold text-xs text-[var(--text-primary)] block truncate">{{ authStore.user?.name }}</span>
+              <span class="text-xs text-[var(--text-secondary)] block truncate">الحساب الشخصي</span>
+            </div>
+          </router-link>
+
+          <button
+            type="button"
+            @click="handleLogout"
+            aria-label="تسجيل الخروج"
+            title="تسجيل الخروج"
+            class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition cursor-pointer shrink-0"
+          >
+            <LogOut class="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -115,7 +142,7 @@ async function handleLogout() {
             <button
               type="button"
               @click="handleLogout"
-              aria-label="تسجيل خروج الأدمن"
+              aria-label="تسجيل الخروج"
               class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
             >
               <LogOut class="w-5 h-5" aria-hidden="true" />
@@ -153,35 +180,52 @@ async function handleLogout() {
             </button>
           </div>
 
-          <nav class="flex-1 overflow-y-auto space-y-3" aria-label="روابط الإدارة">
+          <nav class="flex-1 overflow-y-auto space-y-1.5" aria-label="روابط الإدارة">
             <router-link
-              :to="{ name: 'admin.overview' }"
+              v-for="item in navItems"
+              :key="'m-' + item.name"
+              :to="{ name: item.name }"
               @click="isMobileNavOpen = false"
-              class="min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-[var(--accent-primary)] text-white"
+              class="min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition"
+              :class="isActive(item.name)
+                ? 'bg-[var(--accent-primary)] text-white'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]'"
             >
-              <LayoutDashboard class="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>لوحة التحكم الرئيسية</span>
+              <component :is="item.icon" class="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{{ item.label }}</span>
             </router-link>
-
-            <div class="p-3.5 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs space-y-1.5">
-              <div class="flex items-center gap-2 text-[var(--text-primary)] font-semibold">
-                <ShieldAlert class="w-4 h-4 text-amber-500 dark:text-amber-400" aria-hidden="true" />
-                <span>{{ authStore.user?.name }}</span>
-              </div>
-              <p class="text-xs text-[var(--text-secondary)]">Super Admin — صلاحيات كاملة</p>
-            </div>
           </nav>
 
           <ThemeToggle variant="segmented" />
 
-          <button
-            type="button"
-            @click="handleLogout"
-            class="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/10 dark:hover:bg-rose-500/20 border border-rose-200 dark:border-rose-500/25 cursor-pointer"
+          <div
+            class="flex items-center justify-between gap-2 p-2 rounded-xl bg-[var(--bg-elevated)] border"
+            :class="isActive('admin.account') ? 'border-[var(--accent-primary)]' : 'border-[var(--border-subtle)]'"
           >
-            <LogOut class="w-4 h-4" aria-hidden="true" />
-            <span>تسجيل خروج الأدمن</span>
-          </button>
+            <router-link
+              :to="{ name: 'admin.account' }"
+              @click="isMobileNavOpen = false"
+              class="flex items-center gap-2.5 min-w-0 flex-1"
+            >
+              <div class="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-500/20 border border-purple-200 dark:border-purple-500/35 flex items-center justify-center shrink-0">
+                <Crown class="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+              </div>
+              <div class="min-w-0 text-start">
+                <span class="font-bold text-xs text-[var(--text-primary)] block truncate">{{ authStore.user?.name }}</span>
+                <span class="text-xs text-[var(--text-secondary)] block truncate">الحساب الشخصي</span>
+              </div>
+            </router-link>
+
+            <button
+              type="button"
+              @click="handleLogout"
+              aria-label="تسجيل الخروج"
+              title="تسجيل الخروج"
+              class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--text-secondary)] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition cursor-pointer shrink-0"
+            >
+              <LogOut class="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <div class="flex-1" @click="isMobileNavOpen = false"></div>
       </div>

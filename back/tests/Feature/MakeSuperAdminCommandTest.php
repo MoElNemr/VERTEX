@@ -2,7 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
+use App\Models\Admin;
+use App\Models\Subscription;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -11,7 +12,7 @@ class MakeSuperAdminCommandTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_make_superadmin_command_creates_superadmin_with_options(): void
+    public function test_make_superadmin_command_creates_admin_in_admins_table_only(): void
     {
         $this->artisan('make:superadmin', [
             '--name' => 'Root Administrator',
@@ -20,38 +21,37 @@ class MakeSuperAdminCommandTest extends TestCase
             '--no-interaction' => true,
         ])->assertSuccessful();
 
-        $this->assertDatabaseHas('users', [
+        $this->assertDatabaseHas('admins', [
             'name' => 'Root Administrator',
             'email' => 'root@vertex.app',
-            'is_super_admin' => true,
         ]);
+        $this->assertDatabaseMissing('users', [
+            'email' => 'root@vertex.app',
+        ]);
+        $this->assertSame(0, Subscription::count());
 
-        $user = User::where('email', 'root@vertex.app')->first();
-        $this->assertTrue($user->isSuperAdmin());
-        $this->assertTrue(Hash::check('secret123', $user->password));
-
-        $sub = $user->activeSubscription;
-        $this->assertNotNull($sub);
-        $this->assertEquals('active', $sub->status);
-        $this->assertNull($sub->messages_limit); // unlimited quota
+        $admin = Admin::where('email', 'root@vertex.app')->firstOrFail();
+        $this->assertTrue($admin->isSuperAdmin());
+        $this->assertTrue(Hash::check('secret123', $admin->password));
     }
 
-    public function test_make_superadmin_command_promotes_existing_user(): void
+    public function test_make_superadmin_command_updates_existing_admin(): void
     {
-        $user = User::factory()->create([
+        $admin = Admin::factory()->create([
             'email' => 'existing@vertex.app',
-            'is_super_admin' => false,
+            'name' => 'Old Admin',
         ]);
 
         $this->artisan('make:superadmin', [
             '--email' => 'existing@vertex.app',
-            '--name' => 'Promoted Admin',
-            '--password' => 'promoted123',
+            '--name' => 'Updated Admin',
+            '--password' => 'updated123',
             '--no-interaction' => true,
         ])->assertSuccessful();
 
-        $user->refresh();
-        $this->assertTrue($user->isSuperAdmin());
-        $this->assertEquals('Promoted Admin', $user->name);
+        $admin->refresh();
+        $this->assertSame('Updated Admin', $admin->name);
+        $this->assertTrue(Hash::check('updated123', $admin->password));
+        $this->assertDatabaseMissing('users', ['email' => 'existing@vertex.app']);
     }
 }

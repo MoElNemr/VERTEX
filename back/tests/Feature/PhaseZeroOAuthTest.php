@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -15,7 +16,7 @@ class PhaseZeroOAuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected User $superAdmin;
+    protected Admin $superAdmin;
 
     protected User $merchant;
 
@@ -25,8 +26,8 @@ class PhaseZeroOAuthTest extends TestCase
     {
         parent::setUp();
 
-        $this->superAdmin = User::factory()->create(['is_super_admin' => true]);
-        $this->merchant = User::factory()->create(['is_super_admin' => false]);
+        $this->superAdmin = Admin::factory()->create();
+        $this->merchant = User::factory()->create();
         $this->business = Business::create([
             'user_id' => $this->merchant->id,
             'name' => 'Phase Zero Store',

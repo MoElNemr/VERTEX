@@ -21,10 +21,6 @@ class MessageQuotaService
      */
     public function canSend(User $owner, int $count = 1, bool $isAi = false): bool
     {
-        if ($owner->isSuperAdmin()) {
-            return true;
-        }
-
         $sub = $owner->activeSubscription()->first();
         if (! $sub) {
             return false;
@@ -79,10 +75,6 @@ class MessageQuotaService
             return true;
         }
 
-        if ($owner->isSuperAdmin()) {
-            return true;
-        }
-
         return DB::transaction(function () use ($owner, $count, $isAi): bool {
             $sub = Subscription::where('user_id', $owner->id)
                 ->whereIn('status', ['active', 'trial'])
@@ -133,14 +125,6 @@ class MessageQuotaService
         $key = $this->summarizeRedisKey($businessId);
         $used = $this->getSummarizeUsage($key);
 
-        if ($owner->isSuperAdmin()) {
-            return [
-                'allowed' => true,
-                'used' => $used,
-                'limit' => null,
-            ];
-        }
-
         $sub = $owner->activeSubscription()->with('plan')->first();
         if (! $sub) {
             return [
@@ -172,10 +156,6 @@ class MessageQuotaService
      */
     public function consumeSummarize(User $owner, int $businessId): bool
     {
-        if ($owner->isSuperAdmin()) {
-            return true;
-        }
-
         $sub = $owner->activeSubscription()->with('plan')->first();
         if (! $sub) {
             return false;
@@ -216,20 +196,6 @@ class MessageQuotaService
                 'ai_used' => 0,
                 'ai_remaining' => null,
                 'ai_is_unlimited' => false,
-            ];
-        }
-
-        if ($owner->isSuperAdmin()) {
-            return [
-                'limit' => null,
-                'used' => 0,
-                'remaining' => null,
-                'resets_at' => null,
-                'is_unlimited' => true,
-                'ai_limit' => null,
-                'ai_used' => 0,
-                'ai_remaining' => null,
-                'ai_is_unlimited' => true,
             ];
         }
 

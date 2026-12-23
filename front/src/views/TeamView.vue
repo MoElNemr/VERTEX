@@ -15,9 +15,8 @@
                 <Sparkles class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>فريق العمل والصلاحيات</span>
               </BaseBadge>
-              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight flex flex-wrap items-center gap-3">
-                <span>فريق العمل والوكلاء</span>
-                <BaseBadge tone="neutral">{{ stats.total }} أعضاء</BaseBadge>
+              <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+                فريق العمل والوكلاء
               </h1>
               <p class="text-sm text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 أضف أعضاء الفريق ووكلاء الدعم وحدد أدوارهم والمتاجر المخصصة لهم مع عزل تام للبيانات.
@@ -144,49 +143,6 @@
                 </option>
               </BaseSelect>
             </div>
-          </div>
-
-          <div class="flex items-center gap-2 overflow-x-auto pb-0.5 pt-0.5 text-sm">
-            <button
-              type="button"
-              @click="setRoleFilter('')"
-              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-              :class="roleFilter === ''
-                ? 'bg-[var(--accent-primary)] text-white border-transparent shadow-xs'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-            >
-              الكل ({{ stats.total }})
-            </button>
-            <button
-              type="button"
-              @click="setRoleFilter('admin')"
-              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-              :class="roleFilter === 'admin'
-                ? 'bg-purple-600 text-white border-transparent shadow-xs'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-            >
-              مسؤول ({{ stats.admins }})
-            </button>
-            <button
-              type="button"
-              @click="setRoleFilter('supervisor')"
-              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-              :class="roleFilter === 'supervisor'
-                ? 'bg-amber-600 text-white border-transparent shadow-xs'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-            >
-              مشرف ({{ stats.supervisors }})
-            </button>
-            <button
-              type="button"
-              @click="setRoleFilter('agent')"
-              class="min-h-[44px] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer shrink-0 border"
-              :class="roleFilter === 'agent'
-                ? 'bg-emerald-600 text-white border-transparent shadow-xs'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'"
-            >
-              وكيل دعم ({{ stats.agents }})
-            </button>
           </div>
         </BaseCard>
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -59,6 +60,26 @@ class ResolveApiBusiness
         }
 
         if ($resolvedBusinessId !== null) {
+            $resolvedBusiness = Business::find($resolvedBusinessId);
+            $isSuperAdmin = $actor instanceof Admin;
+
+            if (
+                $resolvedBusiness
+                && (bool) $resolvedBusiness->is_suspended
+                && ! $isSuperAdmin
+                && ! $request->routeIs('api.v1.auth.logout')
+            ) {
+                $tenantContext->clear();
+
+                return response()->json([
+                    'message' => $resolvedBusiness->suspended_reason
+                        ? "تم إيقاف هذا المتجر: {$resolvedBusiness->suspended_reason}"
+                        : 'تم إيقاف هذا المتجر مؤقتاً. يرجى التواصل مع إدارة المنصة.',
+                    'code' => 'BUSINESS_SUSPENDED',
+                    'reason' => $resolvedBusiness->suspended_reason,
+                ], 403);
+            }
+
             $tenantContext->set($resolvedBusinessId);
         } else {
             $tenantContext->clear();
@@ -69,11 +90,11 @@ class ResolveApiBusiness
 
     protected function actorHasBusinessAccess(mixed $actor, int $businessId): bool
     {
-        if ($actor instanceof User) {
-            if ((bool) $actor->is_super_admin) {
-                return Business::whereKey($businessId)->exists();
-            }
+        if ($actor instanceof Admin) {
+            return Business::whereKey($businessId)->exists();
+        }
 
+        if ($actor instanceof User) {
             return Business::whereKey($businessId)
                 ->where('user_id', $actor->id)
                 ->exists();
@@ -90,17 +111,25 @@ class ResolveApiBusiness
 
     protected function resolveFirstBusiness(mixed $actor): ?Business
     {
+        if ($actor instanceof Admin) {
+            return Business::first();
+        }
+
         if ($actor instanceof User) {
-            $owned = Business::where('user_id', $actor->id)->first();
+            $owned = Business::where('user_id', $actor->id)
+                ->orderBy('is_suspended')
+                ->first();
             if ($owned) {
                 return $owned;
             }
 
-            return (bool) $actor->is_super_admin ? Business::first() : null;
+            return null;
         }
 
         if ($actor instanceof TeamMember && $actor->is_active) {
-            return $actor->businesses()->first();
+            return $actor->businesses()
+                ->orderBy('businesses.is_suspended')
+                ->first();
         }
 
         return null;

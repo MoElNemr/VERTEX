@@ -50,7 +50,7 @@ class SendIdleFollowUpsJob implements ShouldQueue
             return;
         }
 
-        if (! $owner->isSuperAdmin() && ! $owner->activeSubscription()->exists()) {
+        if (! $owner->activeSubscription()->exists()) {
             return;
         }
 

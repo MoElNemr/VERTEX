@@ -39,7 +39,7 @@ trait HandlesAiAutoReply
 
         app(PushNotificationService::class)->notifyNewCustomerMessage($conversation, $inboundMessage);
 
-        if (! $owner->is_super_admin && ! $owner->activeSubscription()->exists()) {
+        if (! $owner->activeSubscription()->exists()) {
             return;
         }
 

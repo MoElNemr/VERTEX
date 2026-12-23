@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendPushNotificationJob;
+use App\Models\Admin;
 use App\Models\AppNotification;
 use App\Models\Business;
 use App\Models\Contact;
@@ -295,8 +296,8 @@ class PushNotificationTest extends TestCase
     {
         Queue::fake([SendPushNotificationJob::class]);
 
-        $admin = User::factory()->create(['is_super_admin' => true]);
-        $owner = User::factory()->create(['is_super_admin' => false]);
+        $admin = Admin::factory()->create();
+        $owner = User::factory()->create();
         $business = Business::create(['user_id' => $owner->id, 'name' => 'Target Store']);
         TeamMember::create([
             'user_id' => $owner->id,
@@ -329,20 +330,20 @@ class PushNotificationTest extends TestCase
         $this->assertTrue($overview['configured']);
         $this->assertArrayNotHasKey('private_key', $overview);
 
-        // Broadcast to all (2 users + 1 active team member = 3)
+        // Broadcast to all (1 merchant user + 1 active team member = 2; Admin is isolated in admins table)
         $this->postJson('/api/v1/admin/notifications/broadcast', [
             'title' => 'تحديث هام',
             'body' => 'تم إطلاق ميزة الإشعارات!',
             'target' => 'all',
             'deep_link_route' => '/dashboard',
         ])->assertOk()
-            ->assertJsonPath('data.recipients_count', 3);
+            ->assertJsonPath('data.recipients_count', 2);
 
         Queue::assertPushed(SendPushNotificationJob::class, function (SendPushNotificationJob $job): bool {
             return $job->type === 'broadcast'
                 && $job->persistInApp === true
                 && $job->androidChannelId === 'broadcasts'
-                && count($job->recipients) === 3;
+                && count($job->recipients) === 2;
         });
     }
 }

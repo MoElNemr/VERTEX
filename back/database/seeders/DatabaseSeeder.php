@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
@@ -76,13 +77,21 @@ class DatabaseSeeder extends Seeder
             ['value' => '01000000000', 'group' => 'payment_gateways']
         );
 
-        // 2. إنشاء حساب المالك الرئيسي
-        $admin = User::firstOrCreate(
+        // 2. إنشاء حساب المشرف العام المعزول في جدول admins
+        Admin::firstOrCreate(
             ['email' => 'admin@vertex.app'],
             [
                 'name' => 'Mohamed Nemr',
                 'password' => Hash::make('password123'),
-                'is_super_admin' => true,
+            ]
+        );
+
+        // 2b. إنشاء حساب التاجر التجريبي في جدول users
+        $admin = User::firstOrCreate(
+            ['email' => 'merchant@vertex.app'],
+            [
+                'name' => 'Demo Merchant',
+                'password' => Hash::make('password123'),
                 'email_verified_at' => now(),
             ]
         );

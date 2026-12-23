@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
@@ -79,15 +80,13 @@ class ApiAuthAndTenancyTest extends TestCase
 
     public function test_three_role_auth_and_deactivated_team_member_token_revocation(): void
     {
-        $admin = User::factory()->create([
+        $admin = Admin::factory()->create([
             'email' => 'root@example.com',
             'password' => Hash::make('AdminPass123!'),
-            'is_super_admin' => true,
         ]);
         $owner = User::factory()->create([
             'email' => 'owner@example.com',
             'password' => Hash::make('OwnerPass123!'),
-            'is_super_admin' => false,
         ]);
         $store = Business::create(['user_id' => $owner->id, 'name' => 'Main Store']);
 

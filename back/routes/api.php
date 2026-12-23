@@ -28,24 +28,28 @@ Broadcast::routes([
 ]);
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
-    // Public routes
-    Route::get('/public/plans', [PublicController::class, 'plans'])->name('public.plans');
+    // Public routes (respect maintenance mode except Super Admin login)
+    Route::middleware(['api_maintenance'])->group(function (): void {
+        Route::get('/public/plans', [PublicController::class, 'plans'])->name('public.plans');
 
-    Route::prefix('auth')->name('auth.')->group(function (): void {
-        Route::post('/register', [AuthController::class, 'register'])->name('register');
-        Route::post('/login', [AuthController::class, 'login'])->name('login');
-        Route::post('/team/login', [AuthController::class, 'teamLogin'])->name('team.login');
-        Route::post('/admin/login', [AuthController::class, 'adminLogin'])->name('admin.login');
-        Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->name('forgot-password');
-        Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('reset-password');
-        Route::get('/google/url', [OAuthController::class, 'googleUrl'])->name('google.url');
-        Route::get('/facebook/url', [OAuthController::class, 'facebookUrl'])->name('facebook.url');
+        Route::prefix('auth')->name('auth.')->group(function (): void {
+            Route::post('/register', [AuthController::class, 'register'])->name('register');
+            Route::post('/login', [AuthController::class, 'login'])->name('login');
+            Route::post('/team/login', [AuthController::class, 'teamLogin'])->name('team.login');
+            Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->name('forgot-password');
+            Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('reset-password');
+            Route::get('/google/url', [OAuthController::class, 'googleUrl'])->name('google.url');
+            Route::get('/facebook/url', [OAuthController::class, 'facebookUrl'])->name('facebook.url');
+        });
+
+        Route::post('/oauth/exchange', [OAuthController::class, 'exchange'])->name('oauth.exchange');
     });
 
-    Route::post('/oauth/exchange', [OAuthController::class, 'exchange'])->name('oauth.exchange');
+    // Dedicated Super Admin login always bypasses maintenance mode
+    Route::post('/auth/admin/login', [AuthController::class, 'adminLogin'])->name('auth.admin.login');
 
     // Authenticated Sanctum API routes
-    Route::middleware(['auth:sanctum', 'api_active_actor', 'api_business'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'api_maintenance', 'api_active_actor', 'api_business'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::post('/auth/email/verification-notification', [AuthController::class, 'sendVerificationEmail'])
             ->middleware('throttle:6,1')
@@ -179,21 +183,34 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
 
         // Super Admin Command Center
         Route::middleware(['api_super_admin'])->prefix('admin')->name('admin.')->group(function (): void {
+            // Legacy overview endpoint (kept for backward compatibility)
             Route::get('/overview', [SuperAdminController::class, 'overview'])->name('overview');
-            Route::post('/businesses/{business}/impersonate', [SuperAdminController::class, 'impersonateBusiness'])->name('businesses.impersonate');
-            Route::post('/businesses/{business}/ai-wallet', [SuperAdminController::class, 'adjustBusinessAiWallet'])->name('businesses.ai-wallet');
-            Route::post('/whatsapp/{sessionId}/restart', [SuperAdminController::class, 'restartWhatsAppSession'])->name('whatsapp.restart');
 
+            // Page 1 — Overview
+            Route::get('/dashboard', [SuperAdminController::class, 'dashboard'])->name('dashboard');
+
+            // Page 2 — Tenants (Users & Businesses)
+            Route::get('/users', [SuperAdminController::class, 'indexUsers'])->name('users.index');
             Route::post('/users', [SuperAdminController::class, 'storeUser'])->name('users.store');
             Route::put('/users/{user}', [SuperAdminController::class, 'updateUser'])->name('users.update');
             Route::delete('/users/{user}', [SuperAdminController::class, 'destroyUser'])->name('users.destroy');
+            Route::post('/users/{user}/suspend', [SuperAdminController::class, 'suspendUser'])->name('users.suspend');
+            Route::post('/users/{user}/force-logout', [SuperAdminController::class, 'forceLogoutUser'])->name('users.force-logout');
             Route::post('/users/{user}/assign-plan', [SuperAdminController::class, 'assignUserPlan'])->name('users.assign-plan');
+            Route::patch('/users/{user}/subscription', [SuperAdminController::class, 'overrideUserSubscription'])->name('users.subscription.override');
             Route::post('/users/{user}/wallet-adjust', [SuperAdminController::class, 'adjustUserWallet'])->name('users.wallet-adjust');
 
+            Route::get('/businesses', [SuperAdminController::class, 'indexBusinesses'])->name('businesses.index');
             Route::post('/businesses', [SuperAdminController::class, 'storeBusiness'])->name('businesses.store');
             Route::put('/businesses/{business}', [SuperAdminController::class, 'updateBusiness'])->name('businesses.update');
             Route::delete('/businesses/{business}', [SuperAdminController::class, 'destroyBusiness'])->name('businesses.destroy');
+            Route::get('/businesses/{business}/team', [SuperAdminController::class, 'businessTeam'])->name('businesses.team');
+            Route::post('/businesses/{business}/suspend', [SuperAdminController::class, 'suspendBusiness'])->name('businesses.suspend');
+            Route::post('/businesses/{business}/impersonate', [SuperAdminController::class, 'impersonateBusiness'])->name('businesses.impersonate');
+            Route::post('/businesses/{business}/ai-wallet', [SuperAdminController::class, 'adjustBusinessAiWallet'])->name('businesses.ai-wallet');
 
+            // Page 3 — Finance & Subscriptions
+            Route::get('/finance', [SuperAdminController::class, 'finance'])->name('finance');
             Route::post('/plans', [SuperAdminController::class, 'storePlan'])->name('plans.store');
             Route::put('/plans/{plan}', [SuperAdminController::class, 'updatePlan'])->name('plans.update');
             Route::delete('/plans/{plan}', [SuperAdminController::class, 'destroyPlan'])->name('plans.destroy');
@@ -204,6 +221,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::put('/addon-packs/{addonPack}', [SuperAdminController::class, 'updateAddonPack'])->name('addon-packs.update');
             Route::delete('/addon-packs/{addonPack}', [SuperAdminController::class, 'destroyAddonPack'])->name('addon-packs.destroy');
 
+            Route::get('/topup-requests', [SuperAdminController::class, 'indexTopupRequests'])->name('topup-requests.index');
+            Route::get('/topup-requests/{topupRequest}/receipt', [SuperAdminController::class, 'showTopupReceipt'])->name('topup-requests.receipt');
+            Route::post('/topup-requests/{topupRequest}/approve', [SuperAdminController::class, 'approveTopupRequest'])->name('topup-requests.approve');
+            Route::post('/topup-requests/{topupRequest}/reject', [SuperAdminController::class, 'rejectTopupRequest'])->name('topup-requests.reject');
+
+            // Page 4 — Integrations & Keys
+            Route::get('/integrations', [SuperAdminController::class, 'integrations'])->name('integrations');
             Route::post('/fawry/settings', [SuperAdminController::class, 'updateFawrySettings'])->name('fawry.settings');
             Route::post('/settings/meta', [SuperAdminController::class, 'updateMetaSettings'])->name('settings.meta');
             Route::post('/settings/tiktok', [SuperAdminController::class, 'updateTikTokSettings'])->name('settings.tiktok');
@@ -212,14 +236,33 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             Route::post('/settings/ai-pricing', [SuperAdminController::class, 'updateAiPricingSettings'])->name('settings.ai-pricing');
             Route::post('/settings/payment-gateways', [SuperAdminController::class, 'updateManualGatewaySettings'])->name('settings.payment-gateways');
             Route::post('/settings/firebase', [SuperAdminController::class, 'updateFirebaseSettings'])->name('settings.firebase');
-            Route::post('/notifications/broadcast', [SuperAdminController::class, 'broadcastNotification'])->name('notifications.broadcast');
-            Route::get('/topup-requests', [SuperAdminController::class, 'indexTopupRequests'])->name('topup-requests.index');
-            Route::get('/topup-requests/{topupRequest}/receipt', [SuperAdminController::class, 'showTopupReceipt'])->name('topup-requests.receipt');
-            Route::post('/topup-requests/{topupRequest}/approve', [SuperAdminController::class, 'approveTopupRequest'])->name('topup-requests.approve');
-            Route::post('/topup-requests/{topupRequest}/reject', [SuperAdminController::class, 'rejectTopupRequest'])->name('topup-requests.reject');
             Route::post('/settings/oauth-health', [SuperAdminController::class, 'oauthHealth'])->name('settings.oauth-health');
 
+            // Page 5 — Operations & Servers
+            Route::get('/operations/whatsapp', [SuperAdminController::class, 'whatsappOperations'])->name('operations.whatsapp');
+            Route::post('/whatsapp/{sessionId}/restart', [SuperAdminController::class, 'restartWhatsAppSession'])->name('whatsapp.restart');
+            Route::delete('/whatsapp/{sessionId}', [SuperAdminController::class, 'disconnectWhatsAppSession'])->name('whatsapp.disconnect');
+
+            Route::get('/operations/failed-jobs', [SuperAdminController::class, 'indexFailedJobs'])->name('operations.failed-jobs.index');
+            Route::post('/operations/failed-jobs/retry-all', [SuperAdminController::class, 'retryAllFailedJobs'])->name('operations.failed-jobs.retry-all');
+            Route::delete('/operations/failed-jobs/flush', [SuperAdminController::class, 'flushFailedJobs'])->name('operations.failed-jobs.flush');
+            Route::post('/operations/failed-jobs/{uuid}/retry', [SuperAdminController::class, 'retryFailedJob'])->name('operations.failed-jobs.retry');
+            Route::delete('/operations/failed-jobs/{uuid}', [SuperAdminController::class, 'deleteFailedJob'])->name('operations.failed-jobs.delete');
+
+            // Page 6 — Security & System
+            Route::get('/audit-logs', [SuperAdminController::class, 'auditLogs'])->name('audit-logs.index');
+            Route::get('/system/settings', [SuperAdminController::class, 'systemSettings'])->name('system.settings');
+            Route::post('/system/announcement', [SuperAdminController::class, 'updateAnnouncement'])->name('system.announcement');
+            Route::post('/system/maintenance', [SuperAdminController::class, 'updateMaintenance'])->name('system.maintenance');
             Route::post('/system/optimize', [SuperAdminController::class, 'clearSystemCache'])->name('system.optimize');
+            Route::post('/notifications/broadcast', [SuperAdminController::class, 'broadcastNotification'])->name('notifications.broadcast');
+
+            // Page 7 — Personal Account (Super Admin Profile, Password, Sessions)
+            Route::get('/account', [SuperAdminController::class, 'showAccount'])->name('account.show');
+            Route::patch('/account/profile', [SuperAdminController::class, 'updateAccountProfile'])->name('account.profile');
+            Route::put('/account/password', [SuperAdminController::class, 'updateAccountPassword'])->name('account.password');
+            Route::post('/account/sessions/revoke-others', [SuperAdminController::class, 'revokeOtherAccountSessions'])->name('account.sessions.revoke-others');
+            Route::delete('/account/sessions/{tokenId}', [SuperAdminController::class, 'revokeAccountSession'])->whereNumber('tokenId')->name('account.sessions.revoke');
         });
     });
 });

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Admin;
 use App\Models\Conversation;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -9,14 +10,18 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 
 class ConversationPolicy
 {
+    public function before(Authenticatable $actor, string $ability): ?bool
+    {
+        return $actor instanceof Admin ? true : null;
+    }
+
     /**
      * Determine whether the actor can view the conversation.
      */
     public function view(Authenticatable $actor, Conversation $conversation): bool
     {
         if ($actor instanceof User) {
-            return (bool) $actor->is_super_admin
-                || (int) $conversation->business?->user_id === (int) $actor->id;
+            return (int) $conversation->business?->user_id === (int) $actor->id;
         }
 
         if ($actor instanceof TeamMember) {
@@ -70,8 +75,7 @@ class ConversationPolicy
     public function assign(Authenticatable $actor, Conversation $conversation): bool
     {
         if ($actor instanceof User) {
-            return (bool) $actor->is_super_admin
-                || (int) $conversation->business?->user_id === (int) $actor->id;
+            return (int) $conversation->business?->user_id === (int) $actor->id;
         }
 
         if ($actor instanceof TeamMember) {

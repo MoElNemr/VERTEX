@@ -36,6 +36,7 @@ export const useAuthStore = defineStore('auth', {
     },
     messageQuota: null,
     googleAuthEnabled: false,
+    announcement: { enabled: false, text: '', type: 'info' },
     bootstrapped: false,
     loading: false,
   }),
@@ -87,6 +88,7 @@ export const useAuthStore = defineStore('auth', {
       }
       this.messageQuota = payload.message_quota || null;
       this.googleAuthEnabled = Boolean(payload.google_auth_enabled);
+      this.announcement = payload.announcement || { enabled: false, text: '', type: 'info' };
 
       if (this.currentBusiness?.id) {
         await setBusinessId(this.currentBusiness.id);
@@ -134,6 +136,7 @@ export const useAuthStore = defineStore('auth', {
       this.messageQuota = null;
       this.wallet = { balance: 0, free_ai_balance: 0, total_ai_available: 0, currency: 'EGP' };
       this.unreadNotificationsCount = 0;
+      this.announcement = { enabled: false, text: '', type: 'info' };
       this.subscriptionState = { is_active: true, is_read_only: false };
       disconnectEcho();
       await clearSessionStorage();

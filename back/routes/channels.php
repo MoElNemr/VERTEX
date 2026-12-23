@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Admin;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
@@ -9,11 +10,11 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id): bool {
 }, ['guards' => ['sanctum']]);
 
 Broadcast::channel('business.{businessId}', function ($user, $businessId): bool {
-    if ($user instanceof User) {
-        if ($user->is_super_admin) {
-            return true;
-        }
+    if ($user instanceof Admin) {
+        return true;
+    }
 
+    if ($user instanceof User) {
         return $user->businesses()->where('businesses.id', (int) $businessId)->exists();
     }
 

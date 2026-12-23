@@ -13,9 +13,21 @@ class Business extends Model
     protected $fillable = [
         'user_id',
         'name',
+        'is_suspended',
+        'suspended_reason',
         'logo',
         'order_webhook_url',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_suspended' => 'boolean',
+        ];
+    }
 
     public function totalAiBalance(): float
     {

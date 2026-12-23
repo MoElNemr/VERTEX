@@ -602,8 +602,15 @@ onMounted(() => {
               <span class="text-xs text-[var(--text-muted)]">طلب مؤكد</span>
             </div>
             <div class="mt-4 pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
-              <span>معدل التحويل:</span>
-              <span class="font-mono font-bold text-[var(--accent-primary)]">{{ revenue.conversion_rate ?? 0 }}%</span>
+              <span>متوسط قيمة الطلب:</span>
+              <span class="font-mono font-bold text-[var(--accent-primary)]" dir="ltr">
+                {{
+                  (Number(revenue.confirmed_orders_count || 0) > 0
+                    ? Number(revenue.total_revenue || 0) / Number(revenue.confirmed_orders_count || 1)
+                    : 0
+                  ).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                }} EGP
+              </span>
             </div>
           </BaseCard>
 

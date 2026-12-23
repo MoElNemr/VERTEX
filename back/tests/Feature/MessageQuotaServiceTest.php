@@ -116,29 +116,6 @@ class MessageQuotaServiceTest extends TestCase
         $this->assertTrue($sub->quota_resets_at->isFuture());
     }
 
-    public function test_super_admin_bypasses_all_quota_limits(): void
-    {
-        $admin = User::factory()->create([
-            'is_super_admin' => true,
-        ]);
-        $admin->subscriptions()->update([
-            'messages_limit' => 0,
-            'messages_used' => 0,
-        ]);
-
-        $this->assertTrue($this->quotaService->canSend($admin, 100000));
-
-        $consumed = $this->quotaService->consumeQuota(
-            $admin,
-            $this->business->id,
-            'whatsapp',
-            500,
-            'Super admin free send'
-        );
-
-        $this->assertTrue($consumed);
-    }
-
     public function test_unlimited_plan_allows_sending(): void
     {
         $this->user->subscriptions()->update([

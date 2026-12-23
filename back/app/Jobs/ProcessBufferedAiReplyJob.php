@@ -59,7 +59,7 @@ class ProcessBufferedAiReplyJob implements ShouldQueue
             return;
         }
 
-        if (! $owner->is_super_admin && ! $owner->activeSubscription()->exists()) {
+        if (! $owner->activeSubscription()->exists()) {
             return;
         }
 

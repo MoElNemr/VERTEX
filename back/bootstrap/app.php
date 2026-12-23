@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CheckPlatformMaintenanceMode;
 use App\Http\Middleware\EnsureActiveApiActor;
 use App\Http\Middleware\EnsureOwnerApi;
 use App\Http\Middleware\EnsureSuperAdminApi;
@@ -53,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'api_business' => ResolveApiBusiness::class,
             'api_super_admin' => EnsureSuperAdminApi::class,
             'api_owner' => EnsureOwnerApi::class,
+            'api_maintenance' => CheckPlatformMaintenanceMode::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

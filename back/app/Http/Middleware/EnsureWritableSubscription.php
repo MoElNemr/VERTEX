@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Admin;
 use App\Models\TeamMember;
 use App\Models\User;
 use Closure;
@@ -29,7 +30,7 @@ class EnsureWritableSubscription
             return $next($request);
         }
 
-        if ($actor instanceof User && $actor->is_super_admin) {
+        if ($actor instanceof Admin) {
             return $next($request);
         }
 

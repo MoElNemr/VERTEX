@@ -58,6 +58,34 @@ const notifLoading = ref(false);
 const notificationsList = ref([]);
 const unreadNotificationsCount = computed(() => Number(authStore.unreadNotificationsCount || 0));
 
+const dismissedAnnouncementKey = ref(
+  typeof window !== 'undefined' ? sessionStorage.getItem('vertex_dismissed_announcement') || '' : ''
+);
+const announcementSignature = computed(() => {
+  const ann = authStore.announcement;
+  if (!ann?.enabled || !ann?.text) return '';
+  return `${ann.type || 'info'}:${ann.text}`;
+});
+const showAnnouncementBanner = computed(() => {
+  return Boolean(announcementSignature.value) && dismissedAnnouncementKey.value !== announcementSignature.value;
+});
+const announcementBannerClass = computed(() => {
+  const t = authStore.announcement?.type || 'info';
+  if (t === 'danger') {
+    return 'bg-rose-50 dark:bg-rose-950/75 border-rose-200 dark:border-rose-500/35 text-rose-900 dark:text-rose-100';
+  }
+  if (t === 'warning') {
+    return 'bg-amber-50 dark:bg-amber-950/75 border-amber-200 dark:border-amber-500/35 text-amber-900 dark:text-amber-100';
+  }
+  return 'bg-sky-50 dark:bg-sky-950/75 border-sky-200 dark:border-sky-500/35 text-sky-900 dark:text-sky-100';
+});
+function dismissAnnouncement() {
+  dismissedAnnouncementKey.value = announcementSignature.value;
+  if (typeof window !== 'undefined') {
+    sessionStorage.setItem('vertex_dismissed_announcement', announcementSignature.value);
+  }
+}
+
 async function fetchNotifications() {
   notifLoading.value = true;
   try {
@@ -730,6 +758,24 @@ async function handleLogout() {
           <span class="text-sm font-semibold text-[var(--text-secondary)]">{{ currentBusiness?.name || '' }}</span>
           <ThemeToggle variant="compact" />
         </div>
+      </div>
+
+      <!-- Global Announcement Banner -->
+      <div
+        v-if="showAnnouncementBanner"
+        class="shrink-0 border-b px-4 py-2.5 flex items-center justify-between gap-3 text-sm"
+        :class="announcementBannerClass"
+        role="status"
+      >
+        <span class="font-medium leading-relaxed">{{ authStore.announcement.text }}</span>
+        <button
+          type="button"
+          @click="dismissAnnouncement"
+          aria-label="إغلاق الإعلان"
+          class="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer shrink-0"
+        >
+          <X class="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
 
       <!-- Read-Only Subscription Banner -->

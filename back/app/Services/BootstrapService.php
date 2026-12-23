@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\SystemSetting;
 use App\Models\TeamMember;
@@ -22,22 +23,27 @@ class BootstrapService
      *
      * @return array<string, mixed>
      */
-    public function build(User|TeamMember $actor, ?int $preferredBusinessId = null): array
+    public function build(User|TeamMember|Admin $actor, ?int $preferredBusinessId = null): array
     {
+        $isSuperAdmin = $actor instanceof Admin;
         $isOwner = $actor instanceof User;
         $isTeam = $actor instanceof TeamMember;
         $currentBusinessId = $preferredBusinessId ?? app(TenantContext::class)->id();
 
-        $businesses = $isOwner
-            ? $actor->businesses()->get(['id', 'name', 'logo'])
-            : $actor->businesses()->get(['businesses.id', 'businesses.name', 'businesses.logo']);
+        if ($isSuperAdmin) {
+            $businesses = collect();
+        } elseif ($isOwner) {
+            $businesses = $actor->businesses()->get(['id', 'name', 'logo']);
+        } else {
+            $businesses = $actor->businesses()->get(['businesses.id', 'businesses.name', 'businesses.logo']);
+        }
 
         $currentBusiness = null;
 
         if ($currentBusinessId) {
             $currentBusiness = $businesses->firstWhere('id', $currentBusinessId);
 
-            if (! $currentBusiness && $isOwner && (bool) $actor->is_super_admin) {
+            if (! $currentBusiness && $isSuperAdmin) {
                 $impersonated = Business::select(['id', 'name', 'logo'])->find($currentBusinessId);
                 if ($impersonated) {
                     $currentBusiness = $impersonated;
@@ -51,7 +57,9 @@ class BootstrapService
             app(TenantContext::class)->set((int) $currentBusiness->id);
         }
 
-        if ($isOwner) {
+        if ($isSuperAdmin) {
+            $role = 'super_admin';
+        } elseif ($isOwner) {
             $role = 'owner';
         } elseif ($isTeam && $currentBusiness) {
             $role = $actor->roleForBusiness((int) $currentBusiness->id) ?? ($actor->role ?? 'agent');
@@ -63,13 +71,11 @@ class BootstrapService
         $groqApiKey = trim((string) (SystemSetting::get('groq_api_key') ?: config('services.groq.key')));
         $hasAi = $groqEnabled && $groqApiKey !== '';
 
-        $subscriptionOwner = $isOwner ? $actor : $actor->owner;
+        $subscriptionOwner = $isOwner ? $actor : ($isTeam ? $actor->owner : null);
         $isSubActive = true;
         if ($subscriptionOwner) {
-            $isSubActive = (bool) $subscriptionOwner->is_super_admin || $subscriptionOwner->activeSubscription()->exists();
+            $isSubActive = $subscriptionOwner->activeSubscription()->exists();
         }
-
-        $isSuperAdmin = $isOwner && (bool) $actor->is_super_admin;
 
         $walletOwner = $subscriptionOwner
             ? User::whereKey($subscriptionOwner->id)->first(['id', 'wallet_balance', 'free_ai_balance'])
@@ -84,10 +90,10 @@ class BootstrapService
                 'is_team' => $isTeam,
                 'role' => $role,
                 'is_super_admin' => $isSuperAdmin,
-                'can_manage_team' => $isOwner || $role === 'admin',
-                'can_manage_channels' => $isOwner || $role === 'admin',
-                'can_manage_businesses' => $isOwner,
-                'can_view_all_conversations' => $isOwner || in_array($role, ['admin', 'supervisor'], true),
+                'can_manage_team' => $isOwner || $isSuperAdmin || $role === 'admin',
+                'can_manage_channels' => $isOwner || $isSuperAdmin || $role === 'admin',
+                'can_manage_businesses' => $isOwner || $isSuperAdmin,
+                'can_view_all_conversations' => $isOwner || $isSuperAdmin || in_array($role, ['admin', 'supervisor'], true),
             ],
             'currentBusiness' => $currentBusiness,
             'businesses' => $businesses->values(),
@@ -106,6 +112,13 @@ class BootstrapService
             'notification_preferences' => $actor->resolvedNotificationPreferences(),
             'message_quota' => $this->quotaService->getQuotaSummary($subscriptionOwner),
             'google_auth_enabled' => $this->googleAuthService->isEnabled(),
+            'announcement' => [
+                'enabled' => filter_var(SystemSetting::get('global_announcement_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'text' => trim((string) SystemSetting::get('global_announcement_text', '')),
+                'type' => in_array((string) SystemSetting::get('global_announcement_type', 'info'), ['info', 'warning', 'danger'], true)
+                    ? (string) SystemSetting::get('global_announcement_type', 'info')
+                    : 'info',
+            ],
         ];
     }
 }

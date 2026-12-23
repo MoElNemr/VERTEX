@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -344,14 +345,18 @@ class TeamMemberController extends Controller
         $actor = $this->resolveActor($request);
         $currentBusinessId = app(TenantContext::class)->id();
 
-        if ($actor instanceof User) {
-            if ((bool) $actor->is_super_admin && $currentBusinessId) {
+        if ($actor instanceof Admin) {
+            if ($currentBusinessId) {
                 $currentBiz = Business::find($currentBusinessId);
                 if ($currentBiz) {
                     return $currentBiz->user_id;
                 }
             }
 
+            abort(403, 'يرجى تحديد المتجر النشط أولاً.');
+        }
+
+        if ($actor instanceof User) {
             return $actor->id;
         }
 

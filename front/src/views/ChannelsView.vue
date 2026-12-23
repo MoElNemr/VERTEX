@@ -174,7 +174,6 @@ onMounted(() => {
 
           <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div class="space-y-1.5">
-              <BaseBadge tone="primary">متجر: {{ business.name }}</BaseBadge>
               <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 {{
                   activeTab === 'channels'

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\User;
 use App\Services\GoogleAuthService;
 use App\Services\MetaOAuthService;
@@ -83,11 +84,11 @@ class SocialAuthController extends Controller
                 throw new Exception('Facebook profile ID missing.');
             }
 
-            $user = User::where('facebook_id', $fbId)->first();
-
-            if ($user && $user->is_super_admin) {
+            if ($rawEmail !== '' && Admin::where('email', $rawEmail)->exists()) {
                 return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
             }
+
+            $user = User::where('facebook_id', $fbId)->first();
 
             if (! $user) {
                 if ($rawEmail === '') {
@@ -97,10 +98,6 @@ class SocialAuthController extends Controller
                 $existingByEmail = User::where('email', $rawEmail)->first();
 
                 if ($existingByEmail) {
-                    if ($existingByEmail->is_super_admin) {
-                        return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
-                    }
-
                     return $errorRedirect('يوجد حساب مسجل بهذا البريد الإلكتروني بالفعل. يرجى تسجيل الدخول بالبريد وكلمة المرور أو عبر Google.');
                 }
 
@@ -192,13 +189,13 @@ class SocialAuthController extends Controller
             $name = $profile['name'] ?: explode('@', $email)[0];
             $avatar = $profile['avatar'];
 
+            if (Admin::where('email', $email)->exists()) {
+                return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
+            }
+
             $user = User::where('email', $email)->first();
 
             if ($user) {
-                if ($user->is_super_admin) {
-                    return $errorRedirect('حسابات الإدارة العليا (Super Admin) يجب أن تسجل الدخول حصراً من بوابة الإدارة المخصصة.');
-                }
-
                 if ($avatar && ! $user->avatar) {
                     $user->update(['avatar' => $avatar]);
                 }
@@ -210,7 +207,6 @@ class SocialAuthController extends Controller
                         'avatar' => $avatar,
                         'email_verified_at' => now(),
                         'password' => null,
-                        'is_super_admin' => false,
                     ]);
 
                     $this->onboardingService->provisionMerchant($newUser);

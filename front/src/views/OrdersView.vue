@@ -56,14 +56,56 @@ const webhookForm = reactive({
 
 const isReadOnly = computed(() => authStore.isReadOnly);
 
-const statusPills = [
-  { id: 'all', label: 'الكل' },
-  { id: 'pending', label: 'معلق' },
-  { id: 'confirmed', label: 'مؤكد' },
-  { id: 'shipped', label: 'تم الشحن' },
-  { id: 'delivered', label: 'تم التسليم' },
-  { id: 'cancelled', label: 'ملغي' },
-];
+const statusCards = computed(() => [
+  {
+    id: 'all',
+    label: 'إجمالي الطلبات',
+    count: stats.value.total || 0,
+    labelClass: 'text-[var(--text-secondary)]',
+    countClass: 'text-[var(--text-primary)]',
+    activeClass: 'ring-2 ring-[var(--accent-soft)] border-[var(--accent-primary)]',
+  },
+  {
+    id: 'pending',
+    label: 'قيد الانتظار',
+    count: stats.value.pending || 0,
+    labelClass: 'text-amber-700 dark:text-amber-300',
+    countClass: 'text-amber-600 dark:text-amber-400',
+    activeClass: 'ring-2 ring-amber-500/30 border-amber-500',
+  },
+  {
+    id: 'confirmed',
+    label: 'مؤكد',
+    count: stats.value.confirmed || 0,
+    labelClass: 'text-indigo-700 dark:text-indigo-300',
+    countClass: 'text-[var(--accent-primary)]',
+    activeClass: 'ring-2 ring-[var(--accent-soft)] border-[var(--accent-primary)]',
+  },
+  {
+    id: 'shipped',
+    label: 'تم الشحن',
+    count: stats.value.shipped || 0,
+    labelClass: 'text-sky-700 dark:text-sky-300',
+    countClass: 'text-sky-600 dark:text-sky-400',
+    activeClass: 'ring-2 ring-sky-500/30 border-sky-500',
+  },
+  {
+    id: 'delivered',
+    label: 'تم التسليم',
+    count: stats.value.delivered || 0,
+    labelClass: 'text-emerald-700 dark:text-emerald-300',
+    countClass: 'text-emerald-600 dark:text-emerald-400',
+    activeClass: 'ring-2 ring-emerald-500/30 border-emerald-500',
+  },
+  {
+    id: 'cancelled',
+    label: 'ملغي',
+    count: stats.value.cancelled || 0,
+    labelClass: 'text-rose-700 dark:text-rose-300',
+    countClass: 'text-rose-600 dark:text-rose-400',
+    activeClass: 'ring-2 ring-rose-500/30 border-rose-500',
+  },
+]);
 
 const platformOptions = [
   { id: 'all', label: 'كل المنصات' },
@@ -320,45 +362,23 @@ onUnmounted(() => {
       </template>
 
       <div class="max-w-7xl mx-auto px-4 py-5 sm:px-6 lg:px-8 space-y-5 pb-24 md:pb-8">
-        <!-- Stats Row -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <BaseCard class="p-4">
-            <p class="text-xs text-[var(--text-secondary)] font-medium">إجمالي الطلبات</p>
-            <p class="text-2xl font-black text-[var(--text-primary)] mt-1">{{ stats.total }}</p>
-          </BaseCard>
-          <BaseCard class="p-4">
-            <p class="text-xs text-amber-700 dark:text-amber-300 font-medium">قيد الانتظار</p>
-            <p class="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">{{ stats.pending }}</p>
-          </BaseCard>
-          <BaseCard class="p-4">
-            <p class="text-xs text-indigo-700 dark:text-indigo-300 font-medium">مؤكد</p>
-            <p class="text-2xl font-black text-[var(--accent-primary)] mt-1">{{ stats.confirmed }}</p>
-          </BaseCard>
-          <BaseCard class="p-4">
-            <p class="text-xs text-emerald-700 dark:text-emerald-300 font-medium">تم التسليم</p>
-            <p class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{{ stats.delivered }}</p>
-          </BaseCard>
+        <!-- Interactive Status Stats Strip (Single filter control) -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <button
+            v-for="card in statusCards"
+            :key="card.id"
+            type="button"
+            @click="setStatusFilter(card.id)"
+            class="text-start bg-[var(--bg-surface)] border rounded-2xl p-4 cursor-pointer transition shadow-[var(--shadow-card)]"
+            :class="statusFilter === card.id ? card.activeClass : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'"
+          >
+            <p class="text-xs font-semibold" :class="card.labelClass">{{ card.label }}</p>
+            <p class="text-2xl font-black font-mono mt-1" :class="card.countClass">{{ card.count }}</p>
+          </button>
         </div>
 
         <!-- Filters -->
-        <BaseCard class="p-4 space-y-4">
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              v-for="pill in statusPills"
-              :key="pill.id"
-              type="button"
-              @click="setStatusFilter(pill.id)"
-              class="min-h-[38px] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer"
-              :class="
-                statusFilter === pill.id
-                  ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
-                  : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-              "
-            >
-              {{ pill.label }}
-            </button>
-          </div>
-
+        <BaseCard class="p-4">
           <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
             <div class="relative">
               <Search class="w-4 h-4 text-[var(--text-muted)] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none" aria-hidden="true" />

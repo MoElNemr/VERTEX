@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ProcessBufferedAiReplyJob;
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\Contact;
@@ -176,7 +177,7 @@ class AiBillingWalletTest extends TestCase
 
     public function test_package_credit_superadmin_pricing_and_manual_wallet_adjustment(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true]);
+        $admin = Admin::factory()->create();
         $owner = User::factory()->unpaid()->create();
         $plan = Plan::create([
             'name' => 'Growth AI Plan',

@@ -18,6 +18,7 @@ let handlers = {
   onUnauthorized: null,
   onReadOnly: null,
   onAccountDisabled: null,
+  onAccountSuspended: null,
 };
 
 export function registerApiHandlers(newHandlers) {
@@ -62,6 +63,13 @@ api.interceptors.response.use(
     } else if (status === 403 && code === 'ACCOUNT_DISABLED') {
       showToast(message || 'تم تعطيل حسابك.', 'error');
       handlers.onAccountDisabled?.();
+    } else if (status === 403 && code === 'ACCOUNT_SUSPENDED') {
+      showToast(message || 'تم إيقاف حسابك.', 'error');
+      handlers.onAccountSuspended?.();
+    } else if (status === 403 && code === 'BUSINESS_SUSPENDED') {
+      showToast(message || 'تم إيقاف هذا المتجر مؤقتاً.', 'error');
+    } else if (status === 503 && code === 'MAINTENANCE_MODE') {
+      showToast(message || 'المنصة في وضع الصيانة المؤقتة حالياً.', 'warning');
     }
 
     return Promise.reject(error);

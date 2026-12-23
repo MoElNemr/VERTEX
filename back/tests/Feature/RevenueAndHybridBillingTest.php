@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AddonPack;
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\Contact;
 use App\Models\Conversation;
@@ -363,9 +364,8 @@ class RevenueAndHybridBillingTest extends TestCase
 
     public function test_super_admin_crud_for_addon_packs_and_forbids_non_admin(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true]);
-        $merchant = User::factory()->create(['is_super_admin' => false]);
-        Business::create(['user_id' => $admin->id, 'name' => 'Admin Store']);
+        $admin = Admin::factory()->create();
+        $merchant = User::factory()->create();
         Business::create(['user_id' => $merchant->id, 'name' => 'Merchant Store']);
 
         // Non-admin is forbidden

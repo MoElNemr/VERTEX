@@ -29,7 +29,13 @@ const routes = [
   { path: '/businesses/:businessId/channels', name: 'channels.index', component: () => import('@/views/ChannelsView.vue'), meta: { requiresAuth: true, requiresCanManageChannels: true } },
   { path: '/team', name: 'team.index', component: () => import('@/views/TeamView.vue'), meta: { requiresAuth: true, requiresCanManageTeam: true } },
 
-  { path: '/admin', name: 'admin.overview', component: () => import('@/views/SuperAdminView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin', name: 'admin.overview', component: () => import('@/views/admin/AdminOverviewView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin/tenants', name: 'admin.tenants', component: () => import('@/views/admin/AdminTenantsView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin/finance', name: 'admin.finance', component: () => import('@/views/admin/AdminFinanceView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin/integrations', name: 'admin.integrations', component: () => import('@/views/admin/AdminIntegrationsView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin/operations', name: 'admin.operations', component: () => import('@/views/admin/AdminOperationsView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin/security', name: 'admin.security', component: () => import('@/views/admin/AdminSecurityView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+  { path: '/admin/account', name: 'admin.account', component: () => import('@/views/admin/AdminAccountView.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
 ];
 
 const router = createRouter({

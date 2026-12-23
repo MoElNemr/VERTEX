@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\PaymentTransaction;
 use App\Models\Plan;
@@ -17,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
 use Laravel\Horizon\Contracts\WorkloadRepository;
@@ -401,7 +403,7 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
 
     public function test_superadmin_masks_secrets_preserves_empty_secret_edits_and_uses_restart_endpoint(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true]);
+        $admin = Admin::factory()->create();
 
         SystemSetting::set('meta_app_secret', 'super_secret_meta_9876', 'meta');
         SystemSetting::set('tiktok_client_secret', 'super_secret_tt_5432', 'tiktok');
@@ -482,7 +484,7 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
 
     public function test_superadmin_plan_zero_vs_null_and_user_plan_assignment_cancels_old_subscriptions(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true]);
+        $admin = Admin::factory()->create();
         Sanctum::actingAs($admin, ['role:super_admin']);
 
         // Create plan with 0 monthly_message_quota (not converted to null!) and is_trial_default
@@ -558,17 +560,17 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
 
     public function test_superadmin_cannot_create_or_promote_users_to_super_admin_via_api_endpoints(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true]);
-        $merchant = User::factory()->create(['is_super_admin' => false]);
+        $admin = Admin::factory()->create();
+        $merchant = User::factory()->create();
         Sanctum::actingAs($admin, ['role:super_admin']);
+
+        $this->assertFalse(Schema::hasColumn('users', 'is_super_admin'));
 
         // 1. Toggle super admin endpoint removed
         $this->postJson("/api/v1/admin/users/{$merchant->id}/toggle-super-admin")
             ->assertNotFound();
 
-        $this->assertFalse($merchant->fresh()->is_super_admin);
-
-        // 2. storeUser ignores is_super_admin payload and forces false
+        // 2. storeUser creates a normal merchant user and NEVER creates an Admin
         $this->postJson('/api/v1/admin/users', [
             'name' => 'Attempted Admin',
             'email' => 'attempt_admin@example.com',
@@ -576,28 +578,23 @@ class PhaseThreeOnboardingBillingQuotaTest extends TestCase
             'is_super_admin' => true,
         ])->assertCreated();
 
-        $created = User::where('email', 'attempt_admin@example.com')->firstOrFail();
-        $this->assertFalse($created->is_super_admin);
+        $this->assertDatabaseHas('users', ['email' => 'attempt_admin@example.com']);
+        $this->assertDatabaseMissing('admins', ['email' => 'attempt_admin@example.com']);
+        $this->assertSame(1, Admin::count());
 
-        // 3. updateUser ignores is_super_admin payload on normal users and existing admins
+        // 3. updateUser updates merchant user without touching admins table
         $this->putJson("/api/v1/admin/users/{$merchant->id}", [
             'name' => $merchant->name,
             'email' => $merchant->email,
             'is_super_admin' => true,
         ])->assertOk();
-        $this->assertFalse($merchant->fresh()->is_super_admin);
-
-        $this->putJson("/api/v1/admin/users/{$admin->id}", [
-            'name' => $admin->name,
-            'email' => $admin->email,
-            'is_super_admin' => false,
-        ])->assertOk();
-        $this->assertTrue($admin->fresh()->is_super_admin);
+        $this->assertDatabaseMissing('admins', ['email' => $merchant->email]);
+        $this->assertSame(1, Admin::count());
     }
 
     public function test_superadmin_overview_supports_server_side_search_for_businesses_and_users(): void
     {
-        $admin = User::factory()->create(['is_super_admin' => true, 'name' => 'Root Admin']);
+        $admin = Admin::factory()->create(['name' => 'Root Admin']);
         $alphaOwner = User::factory()->create(['name' => 'Alpha Merchant', 'email' => 'alpha@example.com']);
         $betaOwner = User::factory()->create(['name' => 'Beta Merchant', 'email' => 'beta@example.com']);
 

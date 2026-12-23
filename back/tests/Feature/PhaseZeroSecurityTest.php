@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Admin;
 use App\Models\Business;
 use App\Models\BusinessAiSetting;
 use App\Models\Plan;
@@ -23,10 +24,9 @@ class PhaseZeroSecurityTest extends TestCase
 
     public function test_admin_login_is_throttled_after_consecutive_failed_attempts(): void
     {
-        User::factory()->create([
+        Admin::factory()->create([
             'email' => 'master@vertex.com',
             'password' => Hash::make('correct_pass'),
-            'is_super_admin' => true,
         ]);
 
         for ($i = 0; $i < 5; $i++) {
@@ -304,9 +304,8 @@ class PhaseZeroSecurityTest extends TestCase
 
     public function test_super_admin_cannot_be_linked_or_logged_in_via_facebook(): void
     {
-        User::factory()->create([
+        Admin::factory()->create([
             'email' => 'admin_super@vertex.com',
-            'is_super_admin' => true,
         ]);
 
         $metaMock = Mockery::mock(MetaOAuthService::class);
